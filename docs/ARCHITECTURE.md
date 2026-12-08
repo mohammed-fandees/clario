@@ -147,7 +147,19 @@ Rules behind the IDs:
 | Method on typed receiver `user.save()` | TS checker resolves the declaration (works on JS via `allowJs` + JSDoc inference) | certain / likely |
 
 ### 4.3 Module resolution
-Use the **TypeScript program's own resolution** (`moduleResolution: "bundler"` or project tsconfig/jsconfig). It already handles ESM, CJS `require`, `exports` maps, `paths` aliases, index files and re-exports. For bundler-only aliases (Vite/webpack `resolve.alias`) that tsconfig does not know, the user declares them in `clario.config.ts`; `oxc-resolver` handles that fallback. Unresolvable imports become `external` or `unresolved` module nodes, never crashes.
+Implemented in `@clario/lang-js` (`resolveModules`); `packages/lang-js/tests/resolve.test.ts` is the specification.
+
+One TypeScript program per project, with the project's own `tsconfig.json` or `jsconfig.json` on top of `moduleResolution: "bundler"`. That covers ESM, CommonJS `require`, `exports` maps, `paths` aliases, index files and extension probing. The program loads only the scanned files (`noResolve`, no lib or `@types`), so large `node_modules` trees cost nothing.
+
+Each import specifier resolves in this order:
+
+1. Node built-in (`fs`, `node:fs/promises`) → `pkg:node:<name>`.
+2. TypeScript resolution → a project file, or `pkg:<package name>` when it lands in `node_modules`. A project file that isn't in the scanned list (ignored, generated) becomes `unresolved:<specifier>`, so the document never points at a module it doesn't contain.
+3. Bundler aliases passed in by the caller (`{ "~": "src" }`, matched exactly or as a `~/` prefix, longest first). They come from `clario.config.ts` for aliases tsconfig doesn't know (Vite/webpack `resolve.alias`).
+4. A specifier that is a valid npm name → `pkg:<name>` (the package isn't installed, but the intent is clear).
+5. Anything else → `unresolved:<specifier>`. Never a crash.
+
+Computed specifiers (``import(`./${name}.js`)``, `require(path)`) are skipped here; they become `dynamic` edges in M4.
 
 ### 4.4 Entry points (detectors)
 Each detector is a small plugin, tested against its own fixture:

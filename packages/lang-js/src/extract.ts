@@ -1,5 +1,6 @@
 import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
+import { scriptKindOf } from './languages.ts';
 
 export interface SourceInput {
   /** Module id: project-relative path with forward slashes, e.g. "src/routes/auth.js". */
@@ -27,24 +28,10 @@ interface Context {
   exportRoot: string | null;
 }
 
-const SCRIPT_KINDS: Record<string, ts.ScriptKind> = {
-  '.js': ts.ScriptKind.JS,
-  '.mjs': ts.ScriptKind.JS,
-  '.cjs': ts.ScriptKind.JS,
-  '.jsx': ts.ScriptKind.JSX,
-  '.ts': ts.ScriptKind.TS,
-  '.mts': ts.ScriptKind.TS,
-  '.cts': ts.ScriptKind.TS,
-  '.tsx': ts.ScriptKind.TSX,
-};
-
 const MAX_PARAM_LENGTH = 40;
 
 export function extractModule({ path, text }: SourceInput): ModuleFacts {
-  const extension = path.slice(path.lastIndexOf('.'));
-  const scriptKind = SCRIPT_KINDS[extension];
-  if (scriptKind === undefined) throw new Error(`Unsupported file type: ${path}`);
-
+  const scriptKind = scriptKindOf(path);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind);
   const collector = new Collector(sourceFile, path);
   for (const statement of sourceFile.statements) {
