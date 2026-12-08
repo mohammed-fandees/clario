@@ -14,7 +14,12 @@ const fakePackage = (overrides: Partial<WorkspacePackage['manifest']>, dir = 'pa
       name: '@clario/core',
       version: '0.0.0',
       type: 'module',
-      license: 'MIT',
+      license: 'Apache-2.0',
+      repository: {
+        type: 'git',
+        url: 'git+https://github.com/mohammed-fandees/clario.git',
+        directory: dir,
+      },
       files: ['dist'],
       engines: { node: '>=22' },
       exports: { '.': './dist/index.mjs' },
@@ -40,17 +45,33 @@ describe('findConventionViolations', () => {
     );
   });
 
-  it('requires the MIT license, dist in files and node >=22', () => {
+  it('requires the Apache-2.0 license, dist in files and node >=22', () => {
     const violations = findConventionViolations(
-      fakePackage({ license: 'ISC', files: ['src'], engines: { node: '>=18' } }),
+      fakePackage({ license: 'MIT', files: ['src'], engines: { node: '>=18' } }),
     );
     expect(violations).toEqual(
       expect.arrayContaining([
-        'license must be "MIT"',
+        'license must be "Apache-2.0"',
         'files must include "dist"',
         'engines.node must be ">=22"',
       ]),
     );
+  });
+
+  it('requires repository metadata pointing at the package folder, for npm provenance', () => {
+    const { repository: _omitted, ...missing } = fakePackage({}).manifest;
+    expect(findConventionViolations({ dir: 'packages/core', manifest: missing })).toContain(
+      'repository must be { type: "git", url: "git+https://github.com/mohammed-fandees/clario.git", directory: "packages/core" }',
+    );
+
+    const wrongDir = fakePackage({
+      repository: {
+        type: 'git',
+        url: 'git+https://github.com/mohammed-fandees/clario.git',
+        directory: 'packages/cli',
+      },
+    });
+    expect(findConventionViolations(wrongDir)).toHaveLength(1);
   });
 
   it('requires build, test and typecheck scripts', () => {

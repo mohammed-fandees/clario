@@ -42,9 +42,12 @@ Each step = write failing test(s) → make them pass → refactor → commit. Ea
 ### M1 — Schema → `@clario/schema@0.1.0`
 Tests first:
 - valid example document passes; each required field removed fails with a precise path.
-- unknown `x-*` fields accepted; unknown enum values rejected.
-- generated TS types match the JSON Schema (type tests with `expectTypeOf`).
-Then: JSON Schema, type generation, Ajv validator, `migrate()` skeleton with a v0→v1 test.
+- unknown `x-*` fields accepted; unknown enum values rejected; newer minor versions read leniently, other majors rejected.
+- reference integrity: unique ids, edge endpoints, modules, action steps, feature ↔ action agreement, stats.
+- TS types expose precise unions (`expectTypeOf`, checked by `tsc`).
+- the published JSON Schema validates the same documents under Ajv, an independent validator.
+Then: schema defined once in TypeBox (types come from it, no codegen), JSON Schema emitted at build, `parseCgraph`.
+No `migrate()` yet: there is only one major version, and a migration with nothing to migrate would be untested scaffolding.
 
 ### M2 — JS extraction → `@clario/lang-js@0.1.0`
 Fixtures and tests first, one per shape: function declaration, arrow/const, async, generator, class method/static/getter, object method, default export, inline callback naming, nested functions.
