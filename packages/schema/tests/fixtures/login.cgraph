@@ -1,0 +1,164 @@
+{
+  "$schema": "https://unpkg.com/@clario/schema/dist/cgraph.schema.json",
+  "format": "cgraph",
+  "formatVersion": "1.0.0",
+  "generator": { "name": "clario", "version": "0.1.0" },
+  "project": {
+    "name": "shop-api",
+    "languages": ["javascript"],
+    "commit": "a1b2c3d",
+    "generatedAt": "2026-12-08T10:00:00Z"
+  },
+  "stats": { "modules": 4, "nodes": 5, "edges": 4, "actions": 1, "features": 1 },
+  "features": [
+    {
+      "id": "feat:auth",
+      "name": "Auth",
+      "source": "route-prefix",
+      "actions": ["act:POST /auth/login"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "act:POST /auth/login",
+      "name": "Log in",
+      "feature": "feat:auth",
+      "trigger": { "kind": "http", "detector": "express", "method": "POST", "path": "/auth/login" },
+      "entry": "src/routes/auth.js#router.post('/auth/login')$0",
+      "nodes": [
+        "pkg:bcrypt#compare",
+        "src/lib/token.js#signToken",
+        "src/routes/auth.js#router.post('/auth/login')$0",
+        "src/services/auth.js#AuthService.login"
+      ],
+      "steps": [
+        { "edge": "e:1a2b", "depth": 1 },
+        { "edge": "e:3c4d", "depth": 2 },
+        { "edge": "e:5e6f", "depth": 2 }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "src/lib/logger.js",
+      "language": "javascript",
+      "hash": "sha1:4b1f0c",
+      "imports": [],
+      "exports": ["log"]
+    },
+    {
+      "id": "src/lib/token.js",
+      "language": "javascript",
+      "hash": "sha1:77ac02",
+      "imports": [{ "from": "pkg:jsonwebtoken", "names": ["default"], "kind": "esm" }],
+      "exports": ["signToken"]
+    },
+    {
+      "id": "src/routes/auth.js",
+      "language": "javascript",
+      "hash": "sha1:0d9e51",
+      "imports": [{ "from": "src/services/auth.js", "names": ["AuthService"], "kind": "esm" }],
+      "exports": []
+    },
+    {
+      "id": "src/services/auth.js",
+      "language": "javascript",
+      "hash": "sha1:9e1c33",
+      "imports": [
+        { "from": "pkg:bcrypt", "names": ["default"], "kind": "esm" },
+        { "from": "src/lib/logger.js", "names": ["log"], "kind": "esm" },
+        { "from": "src/lib/token.js", "names": ["signToken"], "kind": "esm" }
+      ],
+      "exports": ["AuthService"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pkg:bcrypt#compare",
+      "kind": "external",
+      "name": "compare",
+      "module": "pkg:bcrypt"
+    },
+    {
+      "id": "src/lib/logger.js#log",
+      "kind": "function",
+      "name": "log",
+      "module": "src/lib/logger.js",
+      "span": [3, 0, 9, 1],
+      "exported": true,
+      "params": ["level", "msg"],
+      "tags": ["utility"]
+    },
+    {
+      "id": "src/lib/token.js#signToken",
+      "kind": "function",
+      "name": "signToken",
+      "module": "src/lib/token.js",
+      "span": [4, 0, 8, 1],
+      "exported": true,
+      "params": ["payload"]
+    },
+    {
+      "id": "src/routes/auth.js#router.post('/auth/login')$0",
+      "kind": "callback",
+      "name": "router.post('/auth/login')$0",
+      "module": "src/routes/auth.js",
+      "span": [7, 32, 11, 1],
+      "async": true,
+      "params": ["req", "res"],
+      "tags": ["entry"]
+    },
+    {
+      "id": "src/services/auth.js#AuthService.login",
+      "kind": "method",
+      "name": "login",
+      "module": "src/services/auth.js",
+      "span": [12, 2, 22, 3],
+      "async": true,
+      "exported": true,
+      "params": ["email", "password"]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:1a2b",
+      "from": "src/routes/auth.js#router.post('/auth/login')$0",
+      "to": "src/services/auth.js#AuthService.login",
+      "kind": "call",
+      "at": [8, 22],
+      "await": true,
+      "args": [
+        { "expr": "req.body.email", "param": "email" },
+        { "expr": "req.body.password", "param": "password" }
+      ],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:3c4d",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "pkg:bcrypt#compare",
+      "kind": "call",
+      "at": [16, 18],
+      "await": true,
+      "args": [{ "expr": "password" }, { "expr": "user.passwordHash" }],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:5e6f",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "src/lib/token.js#signToken",
+      "kind": "call",
+      "at": [19, 11],
+      "args": [{ "expr": "{ sub: user.id }", "param": "payload" }],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:7a8b",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "src/lib/logger.js#log",
+      "kind": "call",
+      "at": [20, 4],
+      "confidence": "certain"
+    }
+  ]
+}

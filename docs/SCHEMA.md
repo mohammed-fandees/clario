@@ -1,146 +1,61 @@
-# `.cgraph` format — v1 (draft)
+# `.cgraph` format — v1.0.0
+
+The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
+
+A complete, valid example lives in [packages/schema/tests/fixtures/login.cgraph](../packages/schema/tests/fixtures/login.cgraph). It is checked by the test suite, so it never drifts from the schema.
 
 One JSON document, two reading levels:
 
 1. **Summary layer** (`project`, `features`, `actions`) — small, human-readable IDs. An agent can read just this part and understand what the project does and where each feature starts.
 2. **Graph layer** (`modules`, `nodes`, `edges`) — full detail for the viewer, impact analysis and queries.
 
-Rules:
+## Rules
 
 - **Deterministic.** Arrays sorted by `id`; edges sorted by `(from, at)`. Same input, byte-identical output. Diffs in git stay readable.
-- **Stable, readable IDs.** `path#Symbol.path`. No line numbers in IDs.
-- **References by ID, never by array index.** Slightly larger file, but any slice of the file still makes sense on its own (important for agents and for partial loading).
-- **No layout, no source code.** Positions belong to the viewer. Code is read on demand through `span`. `clario scan --embed-source` exists for portable sharing.
-- **Spans** are `[startLine, startCol, endLine, endCol]`, lines 1-based, columns 0-based (matches editors' line display and LSP column math).
+- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs.
+- **References by ID, never by array index.** Any slice of the file still makes sense on its own (important for agents and for partial loading).
+- **No layout, no source code.** Positions belong to the viewer. Code is read on demand through `span`.
+- **Spans** are `[startLine, startCol, endLine, endCol]`; call sites (`edge.at`) are `[line, col]`. Lines 1-based, columns 0-based. Every node needs a span except `external` and `dynamic` ones.
+- **Modules outside the project** are referenced, not listed: `pkg:<name>` for dependencies, `unresolved:<specifier>` for imports that could not be resolved.
+- **Closed objects.** Unknown keys are errors, so generator bugs surface early. Keys starting with `x-` are always allowed for extensions.
 
-## Example
+## What `parseCgraph` checks
 
-```json
-{
-  "$schema": "https://unpkg.com/@clario/schema/cgraph.schema.json",
-  "format": "cgraph",
-  "formatVersion": "1.0.0",
-  "generator": { "name": "clario", "version": "0.1.0" },
-  "project": {
-    "name": "shop-api",
-    "languages": ["javascript"],
-    "commit": "a1b2c3d",
-    "generatedAt": "2026-12-08T10:00:00Z"
-  },
-  "stats": { "modules": 42, "nodes": 318, "edges": 701, "entries": 17, "features": 5 },
+| Check | Issue kind | Example message |
+|---|---|---|
+| Version gate | `version` | `/formatVersion` is 2.0.0, but this reader supports 1.x only |
+| Structure (JSON Schema) | `schema` | `/nodes/2/span` is required |
+| Unique ids | `reference` | `/edges/3/id` duplicates id "e:1a2b" |
+| Cross-references | `reference` | `/edges/0/to` points to unknown node "…" |
+| Action integrity | `reference` | `/actions/0/steps/3/edge` connects "…", which is not in the action's nodes |
+| Feature ↔ action agreement | `reference` | `/actions/0/feature` is "feat:account", but feature "feat:auth" lists this action |
+| Stats match section sizes | `reference` | `/stats/edges` is 40, but there are 4 edges |
 
-  "features": [
-    {
-      "id": "feat:auth",
-      "name": "Auth",
-      "source": "route-prefix",
-      "actions": ["act:POST /auth/login", "act:POST /auth/logout"],
-      "summary": null
-    }
-  ],
-
-  "actions": [
-    {
-      "id": "act:POST /auth/login",
-      "name": "Log in",
-      "feature": "feat:auth",
-      "trigger": { "kind": "http", "method": "POST", "path": "/auth/login", "detector": "express" },
-      "entry": "src/routes/auth.js#router.post('/auth/login')$0",
-      "nodes": [
-        "src/routes/auth.js#router.post('/auth/login')$0",
-        "src/services/auth.js#AuthService.login",
-        "src/repo/users.js#findByEmail",
-        "src/lib/token.js#signToken"
-      ],
-      "steps": [
-        { "edge": "e:7f3a", "depth": 1 },
-        { "edge": "e:91c2", "depth": 2 },
-        { "edge": "e:04bd", "depth": 2 }
-      ],
-      "externals": ["bcrypt.compare", "jsonwebtoken.sign"]
-    }
-  ],
-
-  "modules": [
-    {
-      "id": "src/services/auth.js",
-      "language": "javascript",
-      "hash": "sha1:9e1c…",
-      "imports": [
-        { "from": "src/repo/users.js", "names": ["findByEmail"], "kind": "esm" },
-        { "from": "pkg:bcrypt", "names": ["default"], "kind": "esm" }
-      ],
-      "exports": ["AuthService"]
-    }
-  ],
-
-  "nodes": [
-    {
-      "id": "src/services/auth.js#AuthService.login",
-      "kind": "method",
-      "name": "login",
-      "module": "src/services/auth.js",
-      "span": [12, 2, 38, 3],
-      "async": true,
-      "exported": true,
-      "params": ["email", "password"],
-      "tags": []
-    },
-    {
-      "id": "src/lib/logger.js#log",
-      "kind": "function",
-      "name": "log",
-      "module": "src/lib/logger.js",
-      "span": [3, 0, 9, 1],
-      "params": ["level", "msg"],
-      "tags": ["utility"]
-    }
-  ],
-
-  "edges": [
-    {
-      "id": "e:91c2",
-      "from": "src/services/auth.js#AuthService.login",
-      "to": "src/repo/users.js#findByEmail",
-      "kind": "call",
-      "at": [15, 23],
-      "await": true,
-      "args": [{ "expr": "email", "param": "email" }],
-      "confidence": "certain"
-    },
-    {
-      "id": "e:5d10",
-      "from": "src/services/order.js#placeOrder",
-      "to": "src/listeners/mail.js#sendReceipt",
-      "kind": "event",
-      "via": "order:placed",
-      "at": [40, 4],
-      "confidence": "likely"
-    }
-  ]
-}
-```
+Issues carry a JSON Pointer `path`, are reported once per path, and are sorted by path.
 
 ## Enumerations
 
 | Field | Values |
 |---|---|
 | `node.kind` | `function`, `method`, `callback`, `constructor`, `module-init`, `external`, `dynamic` |
-| `node.tags` | `utility`, `entry`, `test`, `generated`, `deprecated` (open set, namespaced custom tags allowed: `x-myteam:foo`) |
+| `node.modifiers` | `static`, `get`, `set`, `private` |
+| `node.tags` | `utility`, `entry`, `test`, `generated`, `deprecated`, or a namespaced custom tag `x-<namespace>:<tag>` |
 | `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (callee runs its param), `then`, `event`, `dynamic` |
 | `edge.confidence` | `certain`, `likely`, `guess`, `unknown` |
 | `trigger.kind` | `http`, `cli`, `event`, `ui`, `cron`, `bin`, `export`, `test` |
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
+| `import.kind` | `esm`, `cjs`, `dynamic` |
 
 ## Edge ID
 
-`e:` + first 4–8 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs.
+`e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs.
 
 ## Versioning
 
-- `formatVersion` follows semver. Additive optional fields → minor. Renames/removals → major.
-- `@clario/schema` ships `migrate(doc)` that upgrades any older major to the current one. Consumers call it before reading.
-- Unknown fields must be ignored by readers (forward compatibility). Custom data goes under `x-*` keys.
+- `formatVersion` follows semver, independent of package versions.
+- **Minor** (1.0 → 1.1): new optional fields or new enum values. **Major**: renames, removals, new required fields, changed meaning.
+- A reader accepts any `1.x`. For a newer minor than it knows, `parseCgraph` returns `compatibility: "newer-minor"`: unknown keys and enum values are tolerated (treat them as opaque), while required fields, types and references are still enforced.
+- A different major is rejected with a `version` issue. Migrations between majors will be added when a second major exists.
 
 ## Size budget
 
