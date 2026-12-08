@@ -1,5 +1,7 @@
 # Contributing
 
+> External pull requests open once a Contributor License Agreement (CLA) is in place. Issues and discussions are welcome now.
+
 ## Workflow
 
 1. Branch from `main`.
@@ -22,7 +24,8 @@ See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md) for the full rules.
 
 `tooling/workspace-check` enforces these in CI:
 
-- Names are `clario` or `@clario/*`, ESM only, MIT, Node `>=22`, ship only `dist`.
+- Names are `clario` or `@clario/*`, ESM only, Apache-2.0, Node `>=22`, ship only `dist`.
+- `repository` points at this repo and the package's own folder (npm provenance checks it).
 - Internal dependencies use `workspace:^`.
 - Layer boundaries follow `ALLOWED_INTERNAL_DEPS` (mirrors the architecture doc). A new package must be added there first.
 

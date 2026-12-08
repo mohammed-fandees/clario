@@ -9,3 +9,6 @@ coverage/
 .env.*
 !.env.example
 .clario/
+
+# Private planning notes; never published
+.private/

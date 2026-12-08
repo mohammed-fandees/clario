@@ -10,6 +10,7 @@ export interface PackageManifest {
   private?: boolean;
   type?: string;
   license?: string;
+  repository?: { type?: string; url?: string; directory?: string };
   files?: string[];
   engines?: { node?: string };
   bin?: string | Record<string, string>;
@@ -51,6 +52,9 @@ export const ALLOWED_INTERNAL_DEPS: Readonly<Record<string, readonly string[]>> 
 
 const REQUIRED_SCRIPTS = ['build', 'test', 'typecheck'] as const;
 
+export const LICENSE = 'Apache-2.0';
+export const REPOSITORY_URL = 'git+https://github.com/mohammed-fandees/clario.git';
+
 const isInternal = (name: string) => name === 'clario' || name.startsWith('@clario/');
 
 const allDependencies = (manifest: PackageManifest): DependencyMap => ({
@@ -72,12 +76,20 @@ const binTargets = (bin: PackageManifest['bin']): string[] => {
   return typeof bin === 'string' ? [bin] : Object.values(bin);
 };
 
-export function findConventionViolations({ manifest }: WorkspacePackage): string[] {
+export function findConventionViolations({ dir, manifest }: WorkspacePackage): string[] {
   const violations: string[] = [];
 
   if (!isInternal(manifest.name)) violations.push('name must be "clario" or start with "@clario/"');
   if (manifest.type !== 'module') violations.push('type must be "module"');
-  if (manifest.license !== 'MIT') violations.push('license must be "MIT"');
+  if (manifest.license !== LICENSE) violations.push(`license must be "${LICENSE}"`);
+
+  // npm provenance verifies the package against this repository and folder.
+  const repo = manifest.repository;
+  if (repo?.type !== 'git' || repo.url !== REPOSITORY_URL || repo.directory !== dir) {
+    violations.push(
+      `repository must be { type: "git", url: "${REPOSITORY_URL}", directory: "${dir}" }`,
+    );
+  }
   if (!manifest.files?.includes('dist')) violations.push('files must include "dist"');
   if (manifest.engines?.node !== '>=22') violations.push('engines.node must be ">=22"');
 

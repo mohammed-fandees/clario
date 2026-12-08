@@ -2,7 +2,12 @@
   "name": "@clario/schema",
   "version": "0.0.0",
   "description": "The .cgraph format: JSON Schema, TypeScript types and validation.",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohammed-fandees/clario.git",
+    "directory": "packages/schema"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {

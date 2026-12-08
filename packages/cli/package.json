@@ -3,7 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "description": "Map how your code actually runs: entry points, call paths and features.",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohammed-fandees/clario.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "bin": {
     "clario": "./dist/cli.mjs"
