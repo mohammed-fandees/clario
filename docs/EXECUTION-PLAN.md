@@ -70,6 +70,8 @@ Done: `@clario/detectors` with `node-bin`, `express`, `commander` and `fallback`
 
 ### M6 — Derive: actions, steps, features, noise, impact
 Tests: step order follows call-site order and `await`; slice stops at externals and depth limit; logger in 5/5 actions gets `utility`; features grouped by route prefix and directory; config override wins; `impact` on a changed span returns the right actions and features.
+Done in `@clario/core` (`derive`, `sliceFrom`, `findUtilities`, `groupFeatures`, `impact`) instead of a new package: it is pure and language-neutral, and the layer order stays as it was. Unit tests in `packages/core/tests/derive/` (one file per concern, with fast-check properties for slices); `tooling/integration/tests/derive.test.ts` runs lang-js → `assembleGraph` → `detectEntries` → `derive` on `fixtures/js/express-auth`, assembles the document and validates it with `parseCgraph`.
+Decisions worth knowing: an unawaited call to an async function defers its body in the step order; the depth limit is measured along the shortest path; community detection is left out because the directory rule always produces a group; the config file that supplies feature rules and noise thresholds is read by the CLI in M7, `derive` takes them as plain options.
 
 ### M7 — CLI → `clario@0.1.0` (first public release)
 e2e tests: `scan` writes a schema-valid file; second run is byte-identical; `validate` exit codes; `query --json` callers/callees; `context auth` prints a compact digest; `impact --base` on a fixture git repo.
