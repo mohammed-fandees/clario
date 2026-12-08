@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clario, copyFixture } from './helpers.ts';
+import { clario, copyFixture, writeProject } from './helpers.ts';
 
 const scanned = async () => {
   const dir = copyFixture('express-auth');
@@ -60,6 +60,29 @@ javascript · 1 feature · 2 actions
 
 Ask for one with: clario context <feature or action>
 `);
+  });
+
+  it('tells apart actions that share a name, and asks which one is meant', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"twins"}',
+      'src/jobs/run.js': 'export function run() {}\n',
+      'src/tasks/run.js': 'export function run() {}\n',
+    });
+    await clario(['scan'], { cwd: dir });
+
+    const overview = await clario(['context'], { cwd: dir });
+    expect(overview.stdout).toContain('- run (src/jobs/run.js:1)\n');
+    expect(overview.stdout).toContain('- run (src/tasks/run.js:1)\n');
+
+    const ambiguous = await clario(['context', 'run'], { cwd: dir });
+    expect(ambiguous.code).toBe(1);
+    expect(ambiguous.stderr).toBe(
+      '"run" matches 2 actions. Pick one by id:\n  act:run  src/jobs/run.js:1\n  act:run~2  src/tasks/run.js:1\n',
+    );
+
+    const picked = await clario(['context', 'act:run~2'], { cwd: dir });
+    expect(picked.code).toBe(0);
+    expect(picked.stdout).toContain('Starts at run (src/tasks/run.js:1)');
   });
 
   it('lists what exists when the name matches nothing', async () => {

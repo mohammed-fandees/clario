@@ -79,6 +79,10 @@ describe('clario scan', () => {
       'dist/app.js': 'export function built() {}\n',
       'generated/api.js': 'export function api() {}\n',
       'src/app.test.js': 'export function spec() {}\n',
+      'tests/helpers.js': 'export function helper() {}\n',
+      'test/setup.js': 'export function setup() {}\n',
+      'fixtures/demo/index.js': 'export function demo() {}\n',
+      'src/__mocks__/db.js': 'export function mockDb() {}\n',
       'src/types.d.ts': 'export declare function typed(): void;\n',
     });
     await clario(['scan'], { cwd: dir });

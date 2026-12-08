@@ -93,6 +93,15 @@ describe('groupFeatures: directory', () => {
     expect(features.map((f) => f.id)).toEqual(['feat:a', 'feat:tools']);
   });
 
+  it('looks past monorepo container folders to the package name', () => {
+    const features = groupFeatures([
+      cli('build', 'packages/compiler/src/build.ts'),
+      cli('serve', 'apps/web/src/server.ts'),
+      cli('format', 'libs/text/format.ts'),
+    ]);
+    expect(features.map((f) => f.id)).toEqual(['feat:compiler', 'feat:text', 'feat:web']);
+  });
+
   it('puts a lone action at the project root under its file name', () => {
     expect(summary(groupFeatures([cli('run', 'index.js')]))).toEqual([
       'feat:index | Index | directory | act:run',

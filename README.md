@@ -37,7 +37,7 @@ Exit codes: `0` ok, `1` the command couldn't do its job, `2` the command line wa
 
 ### What gets scanned
 
-Every `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` file, except `node_modules`, build output, tests (`*.test.*`, `*.spec.*`, `__tests__`), type declarations, and anything your `.gitignore` lists.
+Every `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` file, except `node_modules`, build output, tests and their data (`*.test.*`, `*.spec.*`, `__tests__`, `__mocks__`, `test/`, `tests/`, `fixtures/`), type declarations, and anything your `.gitignore` lists.
 
 Entry points come from Express routes, Commander commands, `bin` entries in `package.json`, and exported functions nothing else calls.
 
