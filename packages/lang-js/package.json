@@ -1,6 +1,6 @@
 {
   "name": "@clario/lang-js",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "JavaScript and TypeScript adapter for Clario, built on the TypeScript compiler.",
   "license": "Apache-2.0",
