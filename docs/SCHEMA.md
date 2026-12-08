@@ -46,6 +46,22 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
 | `import.kind` | `esm`, `cjs`, `dynamic` |
 
+## Imports
+
+`module.imports` has one entry per `(from, kind)` pair, in the order the file first imports it. `names` are the names taken from the source module, sorted:
+
+| Source | `names` | `kind` |
+|---|---|---|
+| `import x from 'a'` | `["default"]` | `esm` |
+| `import { a, b as c } from 'm'` | `["a", "b"]` (original names, not local aliases) | `esm` |
+| `import * as ns from 'm'`, `export * from 'm'` | `["*"]` | `esm` |
+| `import 'm'` | `[]` (side effect only) | `esm` |
+| `const { a } = require('m')`, `require('m').a` | `["a"]` | `cjs` |
+| `const m = require('m')` | `["*"]` | `cjs` |
+| `await import('m')` | `["*"]` | `dynamic` |
+
+Type-only imports and exports are left out: they don't exist at runtime. `module.exports` lists runtime names only; `module.exports = value` and `export = value` appear as `default`.
+
 ## Edge ID
 
 `e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs.

@@ -56,6 +56,7 @@ Done with a per-file parse (`ts.createSourceFile`, TypeScript 6). The `LanguageA
 
 ### M3 — Module resolution
 Tests: named/default/namespace imports, re-exports (`export * from`), CommonJS `require` + `module.exports`, dynamic `import()`, `jsconfig.json` `paths` alias, config-declared bundler alias, unresolvable import → `unresolved` (no throw).
+Done with one `ts.Program` per project (`resolveModules`). Bundler aliases arrive as a plain option; reading them from `clario.config.ts` belongs to the CLI (M7). Fixtures: `fixtures/js/resolve-*`, one concern each.
 
 ### M4 — Linking and indirect edges → `@clario/core@0.1.0`
 Tests: direct cross-file call; method on typed receiver; callback passed and invoked; `.then/.catch` chain ordering; `await` flag; EventEmitter emit/on pairing with `likely` confidence; `obj[key]()` → `dynamic`.

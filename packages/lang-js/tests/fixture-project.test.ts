@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type CgraphDocument, parseCgraph } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
-import { extractModule } from '../src/index.ts';
+import { extractModule, resolveModules } from '../src/index.ts';
 
 const projectRoot = fileURLToPath(new URL('../../../fixtures/js/express-auth/', import.meta.url));
 
@@ -19,6 +19,8 @@ const modules = listFiles(projectRoot)
   }))
   .sort((a, b) => (a.path < b.path ? -1 : 1))
   .map(extractModule);
+
+const links = resolveModules({ root: projectRoot, files: modules.map((module) => module.path) });
 
 const allIds = modules.flatMap((module) => module.nodes.map((node) => node.id));
 
@@ -37,7 +39,43 @@ describe('express-auth fixture project', () => {
     ]);
   });
 
-  it('produces nodes that are valid in a .cgraph document', () => {
+  it('links every module to what it imports and lists what it exports', () => {
+    expect(links.map(({ id, imports, exports }) => ({ id, imports, exports }))).toEqual([
+      { id: 'src/lib/logger.js', imports: [], exports: ['log'] },
+      {
+        id: 'src/lib/token.js',
+        imports: [{ from: 'pkg:jsonwebtoken', names: ['default'], kind: 'esm' }],
+        exports: ['signToken', 'verifyToken'],
+      },
+      {
+        id: 'src/middleware/session.js',
+        imports: [{ from: 'src/lib/token.js', names: ['verifyToken'], kind: 'esm' }],
+        exports: ['requireUser'],
+      },
+      { id: 'src/repo/users.js', imports: [], exports: ['findByEmail'] },
+      {
+        id: 'src/routes/auth.js',
+        imports: [
+          { from: 'pkg:express', names: ['Router'], kind: 'esm' },
+          { from: 'src/middleware/session.js', names: ['requireUser'], kind: 'esm' },
+          { from: 'src/services/auth.js', names: ['AuthService'], kind: 'esm' },
+        ],
+        exports: ['router'],
+      },
+      {
+        id: 'src/services/auth.js',
+        imports: [
+          { from: 'pkg:bcrypt', names: ['default'], kind: 'esm' },
+          { from: 'src/lib/logger.js', names: ['log'], kind: 'esm' },
+          { from: 'src/lib/token.js', names: ['signToken'], kind: 'esm' },
+          { from: 'src/repo/users.js', names: ['findByEmail'], kind: 'esm' },
+        ],
+        exports: ['AuthService'],
+      },
+    ]);
+  });
+
+  it('produces modules and nodes that are valid in a .cgraph document', () => {
     const nodes = modules.flatMap((module) => module.nodes);
     const document: CgraphDocument = {
       format: 'cgraph',
@@ -51,13 +89,7 @@ describe('express-auth fixture project', () => {
       stats: { modules: modules.length, nodes: nodes.length, edges: 0, actions: 0, features: 0 },
       features: [],
       actions: [],
-      modules: modules.map((module) => ({
-        id: module.path,
-        language: 'javascript',
-        hash: 'sha1:0',
-        imports: [],
-        exports: [],
-      })),
+      modules: links.map((module) => ({ ...module, hash: 'sha1:0' })),
       nodes,
       edges: [],
     };
