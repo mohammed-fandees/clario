@@ -1,5 +1,16 @@
 # @clario/lang-js
 
+## 0.2.0
+
+### Minor Changes
+
+- 46c6ca5: Link calls across a project with `analyzeProject` (also exposed as `jsAdapter`). Direct calls, methods on typed receivers, constructors, package calls, callbacks (`passes`/`invokes`), promise chains, events and computed calls become edges, each with its call site, awaited flag, arguments mapped to parameters, and a confidence level.
+
+### Patch Changes
+
+- Updated dependencies [46c6ca5]
+  - @clario/core@0.1.0
+
 ## 0.1.0
 
 ### Minor Changes
