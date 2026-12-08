@@ -1,6 +1,7 @@
 {
   "name": "@clario/schema",
   "version": "0.0.0",
+  "private": true,
   "description": "The .cgraph format: JSON Schema, TypeScript types and validation.",
   "license": "Apache-2.0",
   "repository": {
