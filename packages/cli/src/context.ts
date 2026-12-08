@@ -74,10 +74,21 @@ function overview(doc: CgraphDocument): string {
     `# ${doc.project.name}`,
     `${doc.project.languages.join(', ')} · ${plural(features.length, 'feature')} · ${plural(actions.length, 'action')}`,
   ];
+  const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
+  const seen = new Map<string, number>();
+  for (const action of actions) seen.set(action.name, (seen.get(action.name) ?? 0) + 1);
   for (const feature of features) {
     lines.push('', `## ${feature.name}`);
-    for (const id of feature.actions)
-      lines.push(`- ${doc.actions.find((a) => a.id === id)?.name ?? id}`);
+    for (const id of feature.actions) {
+      const action = actions.find((a) => a.id === id);
+      if (!action) {
+        lines.push(`- ${id}`);
+        continue;
+      }
+      // Repeated names get their place, so each line points at one action.
+      const place = (seen.get(action.name) ?? 0) > 1 ? ` (${where(nodes.get(action.entry))})` : '';
+      lines.push(`- ${action.name}${place}`);
+    }
   }
   lines.push('', 'Ask for one with: clario context <feature or action>');
   return `${lines.join('\n')}\n`;
@@ -103,11 +114,20 @@ export function renderContext(doc: CgraphDocument, query: string | undefined): s
     return `${lines.join('\n')}\n`;
   }
 
-  const action = doc.actions.find((a) =>
-    [a.id.toLowerCase(), a.id.toLowerCase().replace(/^act:/, ''), a.name.toLowerCase()].includes(
-      wanted,
-    ),
-  );
+  const byId = doc.actions.find((a) => a.id.toLowerCase() === wanted);
+  const matches = byId
+    ? [byId]
+    : doc.actions.filter((a) =>
+        [a.id.toLowerCase().replace(/^act:/, ''), a.name.toLowerCase()].includes(wanted),
+      );
+  if (matches.length > 1) {
+    const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
+    const choices = matches.map((a) => `  ${a.id}  ${where(nodes.get(a.entry))}`);
+    throw new Failure(
+      `"${query}" matches ${plural(matches.length, 'action')}. Pick one by id:\n${choices.join('\n')}`,
+    );
+  }
+  const action = matches[0];
   if (action) {
     const owner = doc.features.find((f) => f.id === action.feature);
     return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;

@@ -16,11 +16,16 @@ const ALWAYS_SKIPPED = new Set([
   '.clario',
 ]);
 
-/** Tests and type declarations aren't part of how the product runs. */
+/** Tests, their fixtures and type declarations aren't part of how the product runs. */
 const DEFAULT_EXCLUDES = [
   '*.test.*',
   '*.spec.*',
   '__tests__/',
+  '__mocks__/',
+  'test/',
+  'tests/',
+  'fixtures/',
+  '__fixtures__/',
   '*.d.ts',
   '*.d.mts',
   '*.d.cts',
