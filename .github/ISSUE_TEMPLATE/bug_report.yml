@@ -1,0 +1,60 @@
+name: Bug report
+description: Clario mapped something wrong, crashed, or the viewer misbehaved.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Don't paste private source code, secrets or internal paths.**
+        A small snippet that reproduces the problem is worth more than a whole project.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Analysis (missing or wrong functions, calls, entry points)
+        - .cgraph file (schema, validation)
+        - CLI
+        - Viewer
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The command you ran and the smallest code that triggers the problem.
+      placeholder: |
+        1. Save this as src/app.ts: ...
+        2. Run `clario scan .`
+        3. Open the result in `clario view`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the CLI output or the relevant part of the .cgraph file.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Clario version
+      placeholder: output of `clario --version`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Node version
+      placeholder: e.g. Windows 11, Node 24.1
+    validations:
+      required: true
