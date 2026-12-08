@@ -1,5 +1,17 @@
 # @clario/lang-js
 
+## 0.3.0
+
+### Minor Changes
+
+- ad95b05: Adapters now return `calls`: every call site as a language-neutral fact (callee, resolved target, receiver and arguments as values, call chains). Core adds the `EntryDetector` contract and the `CallSite`/`ValueRef` types detectors read.
+
+### Patch Changes
+
+- Updated dependencies [ad95b05]
+- Updated dependencies [990a73b]
+  - @clario/core@0.2.0
+
 ## 0.2.0
 
 ### Minor Changes
