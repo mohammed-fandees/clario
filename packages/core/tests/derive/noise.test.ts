@@ -112,6 +112,20 @@ describe('findUtilities', () => {
     ]);
   });
 
+  it('does not read the folders a file sits in as names: src/console/users.js is not noise', () => {
+    const id = 'src/console/users.js#listUsers';
+    const { graph, slices } = project(5, [id], [fn(id, { span: [1, 0, 99, 1] })]);
+    const one = slices.map((slice, i) => (i === 0 ? slice : { ...slice, nodes: [slice.entry] }));
+    expect(findUtilities(graph, one).size).toBe(0);
+  });
+
+  it('still reads the file name: src/console/debug.js is noise', () => {
+    const id = 'src/console/debug.js#dump';
+    const { graph, slices } = project(5, [id], [fn(id, { span: [1, 0, 99, 1] })]);
+    const one = slices.map((slice, i) => (i === 0 ? slice : { ...slice, nodes: [slice.entry] }));
+    expect([...findUtilities(graph, one)]).toEqual([id]);
+  });
+
   it('never tags an entry or an external', () => {
     const logger = 'src/logger.js#log';
     const graph = graphOf([fn(logger), external('pkg:debug#debug')], []);

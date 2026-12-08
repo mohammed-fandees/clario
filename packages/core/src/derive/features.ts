@@ -57,7 +57,7 @@ const globToRegExp = (pattern: string): RegExp =>
 
 const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 
-/** First path segment that names something: not , a version, or a parameter. */
+/** First path segment that names something: not `api`, a version, or a parameter. */
 function routePrefix(path: string | undefined): string | undefined {
   const segment = path
     ?.split('/')

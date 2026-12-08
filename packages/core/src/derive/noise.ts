@@ -27,12 +27,18 @@ export interface ActionSlice {
   nodes: readonly string[];
 }
 
-/** `src/lib/logger.js#assertAdmin` -> `src`, `lib`, `logger`, `js`, `assert`, `admin`. */
-const words = (id: string): string[] =>
-  id
+/**
+ * `src/lib/logger.js#assertAdmin` -> `logger`, `js`, `assert`, `admin`. Folders are left out:
+ * a file under `src/console/` is not noise because of where it lives.
+ */
+const words = (id: string): string[] => {
+  const hash = id.indexOf('#');
+  const file = (hash < 0 ? '' : id.slice(0, hash)).split('/').at(-1) ?? '';
+  return `${file}#${hash < 0 ? id : id.slice(hash + 1)}`
     .split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
     .filter(Boolean)
     .map((word) => word.toLowerCase());
+};
 
 /**
  * Nodes that clutter every action without being what it does. A node qualifies when

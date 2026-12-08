@@ -128,6 +128,12 @@ describe('impact', () => {
     expect(impact(doc, [{ file: 'src/routes.js', lines: [6, 6] }]).changed).toEqual([]);
   });
 
+  it('rejects a range that ends before it starts', () => {
+    expect(() => impact(doc, [{ file: 'src/routes.js', lines: [9, 4] }])).toThrow(
+      'Changed lines for "src/routes.js" run backwards: 9-4',
+    );
+  });
+
   it('takes every node of a file when no lines are given', () => {
     expect(impact(doc, [{ file: 'src/routes.js' }]).changed).toEqual([H1, H2]);
   });

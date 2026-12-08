@@ -38,6 +38,9 @@ export function impact(
 ): ImpactResult {
   const changed = new Set<string>();
   for (const { file, lines } of changes) {
+    if (lines && lines[0] > lines[1]) {
+      throw new Error(`Changed lines for "${file}" run backwards: ${lines[0]}-${lines[1]}`);
+    }
     const range = lines ?? ([1, Number.POSITIVE_INFINITY] as const);
     const hit = doc.nodes.flatMap((node) =>
       node.module === file && node.span && overlaps(node.span, range) ? [node as Spanned] : [],
@@ -59,7 +62,11 @@ export function impact(
 
   const callers = new Map<string, string[]>();
   for (const [from, edges] of outgoing({ modules: [], nodes: doc.nodes, edges: doc.edges })) {
-    for (const edge of edges) callers.set(edge.to, [...(callers.get(edge.to) ?? []), from]);
+    for (const edge of edges) {
+      const list = callers.get(edge.to);
+      if (list) list.push(from);
+      else callers.set(edge.to, [from]);
+    }
   }
   const affected = new Set(changed);
   for (const queue = [...changed]; queue.length > 0; ) {
