@@ -52,6 +52,7 @@ No `migrate()` yet: there is only one major version, and a migration with nothin
 ### M2 — JS extraction → `@clario/lang-js@0.1.0`
 Fixtures and tests first, one per shape: function declaration, arrow/const, async, generator, class method/static/getter, object method, default export, inline callback naming, nested functions.
 Each test asserts exact node IDs, kinds, spans and params.
+Done with a per-file parse (`ts.createSourceFile`, TypeScript 6). The `LanguageAdapter` session and the `ts.Program` arrive in M3/M4, when module resolution and call linking first need them. The first shared fixture project is `fixtures/js/express-auth`.
 
 ### M3 — Module resolution
 Tests: named/default/namespace imports, re-exports (`export * from`), CommonJS `require` + `module.exports`, dynamic `import()`, `jsconfig.json` `paths` alias, config-declared bundler alias, unresolvable import → `unresolved` (no throw).

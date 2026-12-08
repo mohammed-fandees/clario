@@ -1,0 +1,440 @@
+import type { CgraphNode } from '@clario/schema';
+import ts from 'typescript';
+
+export interface SourceInput {
+  /** Module id: project-relative path with forward slashes, e.g. "src/routes/auth.js". */
+  path: string;
+  text: string;
+}
+
+export interface ModuleFacts {
+  path: string;
+  /** Every function-like declaration in the file, sorted by id. */
+  nodes: CgraphNode[];
+}
+
+type NodeKind = CgraphNode['kind'];
+type Modifier = NonNullable<CgraphNode['modifiers']>[number];
+type FunctionNode = ts.SignatureDeclaration & { body?: ts.Node | undefined };
+
+/**
+ * Where a node sits. `exportRoot` is the top-level name a declaration hangs off
+ * (a class, object or function), or null inside function bodies, where nothing
+ * can be exported.
+ */
+interface Context {
+  scope: string[];
+  exportRoot: string | null;
+}
+
+const SCRIPT_KINDS: Record<string, ts.ScriptKind> = {
+  '.js': ts.ScriptKind.JS,
+  '.mjs': ts.ScriptKind.JS,
+  '.cjs': ts.ScriptKind.JS,
+  '.jsx': ts.ScriptKind.JSX,
+  '.ts': ts.ScriptKind.TS,
+  '.mts': ts.ScriptKind.TS,
+  '.cts': ts.ScriptKind.TS,
+  '.tsx': ts.ScriptKind.TSX,
+};
+
+const MAX_PARAM_LENGTH = 40;
+
+export function extractModule({ path, text }: SourceInput): ModuleFacts {
+  const extension = path.slice(path.lastIndexOf('.'));
+  const scriptKind = SCRIPT_KINDS[extension];
+  if (scriptKind === undefined) throw new Error(`Unsupported file type: ${path}`);
+
+  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind);
+  const collector = new Collector(sourceFile, path);
+  for (const statement of sourceFile.statements) {
+    collector.visit(statement, { scope: [], exportRoot: null }, true);
+  }
+  return { path, nodes: collector.finish() };
+}
+
+class Collector {
+  private readonly emitted: { node: CgraphNode; exportRoot: string | null }[] = [];
+  private readonly exportedNames = new Set<string>();
+  private readonly symbolCounts = new Map<string, number>();
+  private readonly anonymousCounts = new Map<string, number>();
+
+  constructor(
+    private readonly sourceFile: ts.SourceFile,
+    private readonly path: string,
+  ) {}
+
+  finish(): CgraphNode[] {
+    return (
+      this.emitted
+        .map(({ node, exportRoot }) =>
+          exportRoot !== null && this.exportedNames.has(exportRoot)
+            ? { ...node, exported: true }
+            : node,
+        )
+        // Ids are unique (see emit), so no two entries compare equal.
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+    );
+  }
+
+  visit(node: ts.Node, ctx: Context, topLevel = false): void {
+    if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+      return;
+    }
+
+    if (ts.isFunctionDeclaration(node)) {
+      if (!node.body) return;
+      const name = node.name?.text ?? 'default';
+      this.trackExport(node, name, topLevel);
+      this.emit(ctx, name, node, 'function', { exportRoot: topLevel ? name : null });
+      return;
+    }
+
+    if (ts.isClassDeclaration(node)) {
+      const name = node.name?.text ?? 'default';
+      this.trackExport(node, name, topLevel);
+      this.visitClass(node, { scope: [...ctx.scope, name], exportRoot: topLevel ? name : null });
+      return;
+    }
+
+    if (ts.isVariableStatement(node)) {
+      const exported = topLevel && hasModifier(node, ts.SyntaxKind.ExportKeyword);
+      for (const declaration of node.declarationList.declarations) {
+        if (!declaration.initializer) continue;
+        if (!ts.isIdentifier(declaration.name)) {
+          this.visit(declaration.initializer, inBody(ctx));
+          continue;
+        }
+        const name = declaration.name.text;
+        if (exported) this.exportedNames.add(name);
+        this.visitNamedValue(declaration.initializer, ctx, name, topLevel ? name : null);
+      }
+      return;
+    }
+
+    if (ts.isExportAssignment(node)) {
+      const expression = unwrap(node.expression);
+      if (ts.isIdentifier(expression)) {
+        this.exportedNames.add(expression.text);
+        return;
+      }
+      this.exportedNames.add('default');
+      this.visitNamedValue(expression, ctx, 'default', 'default');
+      return;
+    }
+
+    if (ts.isExportDeclaration(node)) {
+      // Re-exports from other modules are resolved with imports, not here.
+      if (!node.moduleSpecifier && node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const element of node.exportClause.elements) {
+          this.exportedNames.add((element.propertyName ?? element.name).getText(this.sourceFile));
+        }
+      }
+      return;
+    }
+
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      this.visitAssignment(node, ctx)
+    ) {
+      return;
+    }
+
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      this.visitCall(node, ctx);
+      return;
+    }
+
+    if (isFunctionExpression(node)) {
+      this.emit(ctx, this.nextAnonymous(ctx, 'fn'), node, 'function', { exportRoot: null });
+      return;
+    }
+
+    if (ts.isClassExpression(node)) {
+      const name = node.name?.text ?? this.nextAnonymous(ctx, 'class');
+      this.visitClass(node, { scope: [...ctx.scope, name], exportRoot: null });
+      return;
+    }
+
+    if (ts.isObjectLiteralExpression(node)) {
+      this.visitObject(node, inBody(ctx));
+      return;
+    }
+
+    ts.forEachChild(node, (child) => this.visit(child, ctx));
+  }
+
+  /** A value bound to a name: `const name = value`, `export default value`, `name: value`. */
+  private visitNamedValue(
+    value: ts.Expression,
+    ctx: Context,
+    name: string,
+    exportRoot: string | null,
+    kind: NodeKind = 'function',
+  ): void {
+    const expression = unwrap(value);
+    if (isFunctionExpression(expression)) {
+      this.emit(ctx, name, expression, kind, { exportRoot });
+    } else if (ts.isClassExpression(expression)) {
+      this.visitClass(expression, { scope: [...ctx.scope, name], exportRoot });
+    } else if (ts.isObjectLiteralExpression(expression)) {
+      this.visitObject(expression, { scope: [...ctx.scope, name], exportRoot });
+    } else {
+      this.visit(expression, inBody(ctx));
+    }
+  }
+
+  private visitClass(node: ts.ClassLikeDeclaration, ctx: Context): void {
+    for (const member of node.members) {
+      const isStatic = hasModifier(member, ts.SyntaxKind.StaticKeyword);
+      const isPrivate =
+        (member.name !== undefined && ts.isPrivateIdentifier(member.name)) ||
+        hasModifier(member, ts.SyntaxKind.PrivateKeyword);
+      const modifiers: Modifier[] = [];
+      if (isStatic) modifiers.push('static');
+      if (isPrivate) modifiers.push('private');
+      const prefix = isStatic ? 'static:' : '';
+
+      if (ts.isConstructorDeclaration(member)) {
+        if (member.body)
+          this.emit(ctx, 'constructor', member, 'constructor', { exportRoot: ctx.exportRoot });
+      } else if (ts.isMethodDeclaration(member)) {
+        if (!member.body) continue;
+        const name = this.memberName(member.name);
+        this.emit(ctx, `${prefix}${name}`, member, 'method', {
+          exportRoot: ctx.exportRoot,
+          name,
+          modifiers,
+        });
+      } else if (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) {
+        if (!member.body) continue;
+        const accessor = ts.isGetAccessorDeclaration(member) ? 'get' : 'set';
+        const name = this.memberName(member.name);
+        this.emit(ctx, `${prefix}${accessor}:${name}`, member, 'method', {
+          exportRoot: ctx.exportRoot,
+          name,
+          modifiers: [...modifiers, accessor],
+        });
+      } else if (ts.isPropertyDeclaration(member) && member.initializer) {
+        const initializer = unwrap(member.initializer);
+        if (isFunctionExpression(initializer)) {
+          const name = this.memberName(member.name);
+          this.emit(ctx, `${prefix}${name}`, initializer, 'method', {
+            exportRoot: ctx.exportRoot,
+            name,
+            modifiers,
+          });
+        } else {
+          this.visit(initializer, inBody(ctx));
+        }
+      } else {
+        ts.forEachChild(member, (child) => this.visit(child, inBody(ctx)));
+      }
+    }
+  }
+
+  private visitObject(node: ts.ObjectLiteralExpression, ctx: Context): void {
+    for (const property of node.properties) {
+      if (ts.isMethodDeclaration(property)) {
+        this.emit(ctx, this.memberName(property.name), property, 'method', {
+          exportRoot: ctx.exportRoot,
+        });
+      } else if (ts.isGetAccessorDeclaration(property) || ts.isSetAccessorDeclaration(property)) {
+        const accessor = ts.isGetAccessorDeclaration(property) ? 'get' : 'set';
+        const name = this.memberName(property.name);
+        this.emit(ctx, `${accessor}:${name}`, property, 'method', {
+          exportRoot: ctx.exportRoot,
+          name,
+          modifiers: [accessor],
+        });
+      } else if (ts.isPropertyAssignment(property)) {
+        const name = this.memberName(property.name);
+        this.visitNamedValue(property.initializer, ctx, name, ctx.exportRoot, 'method');
+      } else {
+        ts.forEachChild(property, (child) => this.visit(child, inBody(ctx)));
+      }
+    }
+  }
+
+  private visitCall(node: ts.CallExpression | ts.NewExpression, ctx: Context): void {
+    const callee = unwrap(node.expression);
+    const args = node.arguments ?? ts.factory.createNodeArray<ts.Expression>();
+
+    if (ts.isCallExpression(node) && isFunctionExpression(callee)) {
+      this.emit(ctx, this.nextAnonymous(ctx, 'iife'), callee, 'function', { exportRoot: null });
+      for (const arg of args) this.visit(arg, inBody(ctx));
+      return;
+    }
+
+    // Chained calls such as `promise.then(a).catch(b)` hold callbacks in the callee too.
+    this.visit(node.expression, inBody(ctx));
+
+    const label = `${ts.isNewExpression(node) ? 'new ' : ''}${calleeLabel(callee)}`;
+    const first = args[0];
+    const literal =
+      first && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
+        ? `'${first.text.replaceAll("'", "\\'")}'`
+        : '';
+    const call = `${label}(${literal})`;
+
+    let callbackIndex = 0;
+    for (const arg of args) {
+      const expression = unwrap(arg);
+      if (isFunctionExpression(expression)) {
+        const segment = `${call}$${callbackIndex++}`;
+        const ownName = ts.isFunctionExpression(expression) ? expression.name?.text : undefined;
+        this.emit(ctx, segment, expression, 'callback', {
+          exportRoot: null,
+          name: ownName ?? segment,
+        });
+      } else if (ts.isClassExpression(expression)) {
+        const segment = `${call}$${callbackIndex++}`;
+        this.visitClass(expression, { scope: [...ctx.scope, segment], exportRoot: null });
+      } else if (ts.isObjectLiteralExpression(expression)) {
+        this.visitObject(expression, { scope: [...ctx.scope, call], exportRoot: null });
+      } else {
+        this.visit(expression, inBody(ctx));
+      }
+    }
+  }
+
+  /** Handles `X.prototype.m = fn`, `name = fn` and `a.b = fn`; returns false for anything else. */
+  private visitAssignment(node: ts.BinaryExpression, ctx: Context): boolean {
+    const value = unwrap(node.right);
+    if (
+      !isFunctionExpression(value) &&
+      !ts.isObjectLiteralExpression(value) &&
+      !ts.isClassExpression(value)
+    ) {
+      return false;
+    }
+    const target = unwrap(node.left);
+
+    if (
+      ts.isPropertyAccessExpression(target) &&
+      ts.isPropertyAccessExpression(target.expression) &&
+      target.expression.name.text === 'prototype'
+    ) {
+      const owner = calleeLabel(target.expression.expression);
+      this.visitNamedValue(
+        value,
+        { scope: [...ctx.scope, owner], exportRoot: null },
+        target.name.text,
+        null,
+        'method',
+      );
+      return true;
+    }
+
+    if (ts.isIdentifier(target) || ts.isPropertyAccessExpression(target)) {
+      this.visitNamedValue(value, ctx, calleeLabel(target), null);
+      return true;
+    }
+    return false;
+  }
+
+  private emit(
+    ctx: Context,
+    segment: string,
+    fn: FunctionNode,
+    kind: NodeKind,
+    options: { exportRoot: string | null; name?: string; modifiers?: Modifier[] },
+  ): void {
+    const base = [...ctx.scope, segment].join('.');
+    const count = (this.symbolCounts.get(base) ?? 0) + 1;
+    this.symbolCounts.set(base, count);
+    const unique = count === 1 ? segment : `${segment}~${count}`;
+    const scope = [...ctx.scope, unique];
+
+    const node: CgraphNode = {
+      id: `${this.path}#${scope.join('.')}`,
+      kind,
+      name: options.name ?? segment,
+      module: this.path,
+      span: this.spanOf(fn),
+      params: fn.parameters
+        .filter((p) => p.name.getText(this.sourceFile) !== 'this')
+        .map((p) => this.paramLabel(p)),
+    };
+    if (hasModifier(fn, ts.SyntaxKind.AsyncKeyword)) node.async = true;
+    if ((fn as { asteriskToken?: ts.AsteriskToken }).asteriskToken) node.generator = true;
+    if (options.modifiers && options.modifiers.length > 0) node.modifiers = options.modifiers;
+    this.emitted.push({ node, exportRoot: options.exportRoot });
+
+    const bodyCtx: Context = { scope, exportRoot: null };
+    for (const parameter of fn.parameters) {
+      if (parameter.initializer) this.visit(parameter.initializer, bodyCtx);
+    }
+    if (fn.body) this.visit(fn.body, bodyCtx);
+  }
+
+  private trackExport(node: ts.Node, name: string, topLevel: boolean): void {
+    if (topLevel && hasModifier(node, ts.SyntaxKind.ExportKeyword)) this.exportedNames.add(name);
+  }
+
+  private nextAnonymous(ctx: Context, prefix: string): string {
+    const key = `${ctx.scope.join('.')}|${prefix}`;
+    const index = this.anonymousCounts.get(key) ?? 0;
+    this.anonymousCounts.set(key, index + 1);
+    return `${prefix}$${index}`;
+  }
+
+  private memberName(name: ts.PropertyName): string {
+    if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
+    if (ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+    return name.getText(this.sourceFile);
+  }
+
+  private paramLabel(parameter: ts.ParameterDeclaration): string {
+    const raw = parameter.name.getText(this.sourceFile).replace(/\s+/g, ' ');
+    const label = parameter.dotDotDotToken ? `...${raw}` : raw;
+    return label.length > MAX_PARAM_LENGTH ? `${label.slice(0, MAX_PARAM_LENGTH - 1)}…` : label;
+  }
+
+  private spanOf(node: ts.Node): [number, number, number, number] {
+    const start = this.sourceFile.getLineAndCharacterOfPosition(node.getStart(this.sourceFile));
+    const end = this.sourceFile.getLineAndCharacterOfPosition(node.getEnd());
+    return [start.line + 1, start.character, end.line + 1, end.character];
+  }
+}
+
+const inBody = (ctx: Context): Context => ({ scope: ctx.scope, exportRoot: null });
+
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+  return (
+    ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((m) => m.kind === kind) ?? false)
+  );
+}
+
+function isFunctionExpression(node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression {
+  return ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+}
+
+/** Strips parentheses and type-only wrappers that do not change the runtime value. */
+function unwrap(expression: ts.Expression): ts.Expression {
+  let current = expression;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+/** A short, stable label for a callee: `router.post`, `app.route().get`, `items[].map`. */
+function calleeLabel(expression: ts.Expression): string {
+  const node = unwrap(expression);
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) return node.text;
+  if (node.kind === ts.SyntaxKind.ThisKeyword) return 'this';
+  if (node.kind === ts.SyntaxKind.SuperKeyword) return 'super';
+  if (ts.isPropertyAccessExpression(node))
+    return `${calleeLabel(node.expression)}.${node.name.text}`;
+  if (ts.isElementAccessExpression(node)) return `${calleeLabel(node.expression)}[]`;
+  if (ts.isCallExpression(node)) return `${calleeLabel(node.expression)}()`;
+  return 'expr';
+}
