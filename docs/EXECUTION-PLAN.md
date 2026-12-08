@@ -61,6 +61,7 @@ Done with one `ts.Program` per project (`resolveModules`). Bundler aliases arriv
 ### M4 — Linking and indirect edges → `@clario/core@0.1.0`
 Tests: direct cross-file call; method on typed receiver; callback passed and invoked; `.then/.catch` chain ordering; `await` flag; EventEmitter emit/on pairing with `likely` confidence; `obj[key]()` → `dynamic`.
 Property tests: determinism, no dangling edge endpoints.
+Done: `@clario/core` (`assembleGraph`, adapter contract) and `analyzeProject`/`jsAdapter` in lang-js. Fixtures: `fixtures/js/link-*`, one concern each. The adapter analyzes the whole project in one call instead of the session/`resolveCall` shape first sketched, since the TypeScript checker already holds every file.
 
 ### M5 — Entry detectors → `@clario/detectors@0.1.0`
 Fixtures: `node-bin`, `express` (with `router.use` prefixes), `commander`, exported-function fallback.

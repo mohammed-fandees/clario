@@ -12,7 +12,7 @@ One JSON document, two reading levels:
 ## Rules
 
 - **Deterministic.** Arrays sorted by `id`; edges sorted by `(from, at)`. Same input, byte-identical output. Diffs in git stay readable.
-- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs.
+- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs. Special nodes: `path#<module>` (top-level code), `path#<dynamic>` (computed calls in that module), `pkg:<name>#<export path>` (external, e.g. `pkg:bcrypt#compare`).
 - **References by ID, never by array index.** Any slice of the file still makes sense on its own (important for agents and for partial loading).
 - **No layout, no source code.** Positions belong to the viewer. Code is read on demand through `span`.
 - **Spans** are `[startLine, startCol, endLine, endCol]`; call sites (`edge.at`) are `[line, col]`. Lines 1-based, columns 0-based. Every node needs a span except `external` and `dynamic` ones.

@@ -1,22 +1,10 @@
-import { isBuiltin } from 'node:module';
-import { isAbsolute, join, relative } from 'node:path';
+import type { ModuleLinks, ProjectInput } from '@clario/core';
 import type { CgraphModule } from '@clario/schema';
 import ts from 'typescript';
 import { languageOf } from './languages.ts';
+import { createProject, type Project } from './project.ts';
 
-export interface ProjectInput {
-  /** Absolute path of the project root. Module ids are relative to it. */
-  root: string;
-  /** Source files to analyze: project-relative paths with forward slashes. */
-  files: readonly string[];
-  /**
-   * Bundler aliases tsconfig doesn't know (Vite/webpack `resolve.alias`):
-   * `{ "~": "src" }` maps `~/lib/store` to `src/lib/store`.
-   */
-  aliases?: Readonly<Record<string, string>>;
-}
-
-export type ModuleLinks = Pick<CgraphModule, 'id' | 'language' | 'imports' | 'exports'>;
+export type { ModuleLinks, ProjectInput };
 
 type ImportKind = CgraphModule['imports'][number]['kind'];
 
@@ -26,11 +14,6 @@ interface ImportSite {
   kind: ImportKind;
 }
 
-const CONFIG_FILES = ['tsconfig.json', 'jsconfig.json'];
-
-/** npm package name at the start of a bare specifier; the rest is a subpath. */
-const PACKAGE_NAME = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*(?=\/|$)/;
-
 const ALL = '*';
 
 /**
@@ -38,98 +21,26 @@ const ALL = '*';
  * Uses one TypeScript program, so resolution matches what the project's own
  * tsconfig/jsconfig would do (`paths`, index files, extension probing).
  */
-export function resolveModules({ root, files, aliases = {} }: ProjectInput): ModuleLinks[] {
-  for (const file of files) languageOf(file);
+export function resolveModules(input: ProjectInput): ModuleLinks[] {
+  return moduleLinks(createProject(input));
+}
 
-  const options = compilerOptions(root);
-  const host = ts.createCompilerHost(options);
-  const program = ts.createProgram({
-    rootNames: files.map((file) => join(root, file)),
-    options,
-    host,
-  });
-  const checker = program.getTypeChecker();
-  const known = new Set(files);
-  const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
-
-  const toProjectPath = (absolute: string): string =>
-    relative(root, absolute).split('\\').join('/');
-
-  const resolveWith = (specifier: string, containingFile: string): string | null => {
-    const { resolvedModule } = ts.resolveModuleName(specifier, containingFile, options, host);
-    if (!resolvedModule) return null;
-    if (resolvedModule.isExternalLibraryImport) {
-      return `pkg:${resolvedModule.packageId?.name ?? packageName(specifier) ?? specifier}`;
-    }
-    const path = toProjectPath(resolvedModule.resolvedFileName);
-    return known.has(path) ? path : `unresolved:${specifier}`;
-  };
-
-  const resolveSpecifier = (specifier: string, containingFile: string): string => {
-    if (isBuiltin(specifier)) return `pkg:node:${specifier.replace(/^node:/, '')}`;
-
-    const viaProject = resolveWith(specifier, containingFile);
-    if (viaProject) return viaProject;
-
-    for (const [alias, target] of aliasEntries) {
-      if (specifier !== alias && !specifier.startsWith(`${alias}/`)) continue;
-      const rewritten = join(root, target, specifier.slice(alias.length));
-      return resolveWith(rewritten, containingFile) ?? `unresolved:${specifier}`;
-    }
-
-    const name = packageName(specifier);
-    return name ? `pkg:${name}` : `unresolved:${specifier}`;
-  };
-
-  return [...new Set(files)].sort().map((id) => {
-    const sourceFile = program.getSourceFile(join(root, id));
-    if (!sourceFile) throw new Error(`Could not read ${id}`);
+export function moduleLinks(project: Project): ModuleLinks[] {
+  return project.ids.map((id) => {
+    const sourceFile = project.sourceFile(id);
     return {
       id,
       language: languageOf(id),
       imports: mergeImports(
         collectImports(sourceFile).map((site) => ({
-          from: resolveSpecifier(site.specifier, sourceFile.fileName),
+          from: project.resolveSpecifier(site.specifier, sourceFile.fileName),
           names: site.names,
           kind: site.kind,
         })),
       ),
-      exports: collectExports(sourceFile, checker),
+      exports: collectExports(sourceFile, project.checker),
     };
   });
-}
-
-function compilerOptions(root: string): ts.CompilerOptions {
-  const defaults: ts.CompilerOptions = {
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    target: ts.ScriptTarget.ESNext,
-    allowImportingTsExtensions: true,
-    resolveJsonModule: true,
-  };
-  const configPath = CONFIG_FILES.map((name) => join(root, name)).find(ts.sys.fileExists);
-  const fromConfig = configPath
-    ? ts.parseJsonConfigFileContent(
-        ts.readConfigFile(configPath, ts.sys.readFile).config,
-        ts.sys,
-        root,
-      ).options
-    : {};
-  return {
-    ...defaults,
-    ...fromConfig,
-    allowJs: true,
-    noEmit: true,
-    // Only the given files are analyzed: don't pull in node_modules, @types or lib files.
-    noResolve: true,
-    noLib: true,
-    types: [],
-  };
-}
-
-function packageName(specifier: string): string | null {
-  if (specifier.startsWith('.') || isAbsolute(specifier)) return null;
-  return PACKAGE_NAME.exec(specifier)?.[0] ?? null;
 }
 
 function collectImports(sourceFile: ts.SourceFile): ImportSite[] {

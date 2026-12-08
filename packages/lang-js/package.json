@@ -29,11 +29,13 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clario/core": "workspace:^",
     "@clario/schema": "workspace:^",
     "typescript": "~6.0.3"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^4.11.0",
     "tsdown": "^0.23.9"
   }
 }

@@ -33,11 +33,21 @@ const MAX_PARAM_LENGTH = 40;
 export function extractModule({ path, text }: SourceInput): ModuleFacts {
   const scriptKind = scriptKindOf(path);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind);
+  return { path, nodes: collectNodes(sourceFile, path).nodes };
+}
+
+export interface CollectedNodes {
+  nodes: CgraphNode[];
+  /** The function-like syntax node behind each node id, for linking calls to it. */
+  declarations: Map<ts.Node, string>;
+}
+
+export function collectNodes(sourceFile: ts.SourceFile, path: string): CollectedNodes {
   const collector = new Collector(sourceFile, path);
   for (const statement of sourceFile.statements) {
     collector.visit(statement, { scope: [], exportRoot: null }, true);
   }
-  return { path, nodes: collector.finish() };
+  return { nodes: collector.finish(), declarations: collector.declarations };
 }
 
 class Collector {
@@ -45,6 +55,7 @@ class Collector {
   private readonly exportedNames = new Set<string>();
   private readonly symbolCounts = new Map<string, number>();
   private readonly anonymousCounts = new Map<string, number>();
+  readonly declarations = new Map<ts.Node, string>();
 
   constructor(
     private readonly sourceFile: ts.SourceFile,
@@ -348,6 +359,7 @@ class Collector {
     if ((fn as { asteriskToken?: ts.AsteriskToken }).asteriskToken) node.generator = true;
     if (options.modifiers && options.modifiers.length > 0) node.modifiers = options.modifiers;
     this.emitted.push({ node, exportRoot: options.exportRoot });
+    this.declarations.set(fn, node.id);
 
     const bodyCtx: Context = { scope, exportRoot: null };
     for (const parameter of fn.parameters) {
@@ -399,7 +411,7 @@ function isFunctionExpression(node: ts.Node): node is ts.ArrowFunction | ts.Func
 }
 
 /** Strips parentheses and type-only wrappers that do not change the runtime value. */
-function unwrap(expression: ts.Expression): ts.Expression {
+export function unwrap(expression: ts.Expression): ts.Expression {
   let current = expression;
   while (
     ts.isParenthesizedExpression(current) ||

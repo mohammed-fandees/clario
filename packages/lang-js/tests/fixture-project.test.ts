@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assembleGraph } from '@clario/core';
 import { type CgraphDocument, parseCgraph } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
-import { extractModule, resolveModules } from '../src/index.ts';
+import { analyzeProject, extractModule, resolveModules } from '../src/index.ts';
 
 const projectRoot = fileURLToPath(new URL('../../../fixtures/js/express-auth/', import.meta.url));
 
@@ -75,8 +76,35 @@ describe('express-auth fixture project', () => {
     ]);
   });
 
-  it('produces modules and nodes that are valid in a .cgraph document', () => {
-    const nodes = modules.flatMap((module) => module.nodes);
+  it('links the login route through the service to its helpers and packages', () => {
+    const graph = assembleGraph(
+      analyzeProject({ root: projectRoot, files: modules.map((module) => module.path) }),
+    );
+    const fromLogin = (from: string) =>
+      graph.edges
+        .filter((edge) => edge.from === from)
+        .map(({ to, kind, confidence, await: awaited }) => ({ to, kind, confidence, awaited }));
+
+    expect(fromLogin("src/routes/auth.js#router.post('/auth/login')$0")).toEqual([
+      {
+        to: 'src/services/auth.js#AuthService.login',
+        kind: 'call',
+        confidence: 'likely',
+        awaited: true,
+      },
+    ]);
+    expect(fromLogin('src/services/auth.js#AuthService.login')).toEqual([
+      { to: 'src/repo/users.js#findByEmail', kind: 'call', confidence: 'certain', awaited: true },
+      { to: 'pkg:bcrypt#compare', kind: 'call', confidence: 'certain', awaited: true },
+      { to: 'src/lib/logger.js#log', kind: 'call', confidence: 'certain', awaited: undefined },
+      { to: 'src/lib/token.js#signToken', kind: 'call', confidence: 'certain', awaited: undefined },
+    ]);
+  });
+
+  it('produces a whole graph that is valid as a .cgraph document', () => {
+    const graph = assembleGraph(
+      analyzeProject({ root: projectRoot, files: modules.map((module) => module.path) }),
+    );
     const document: CgraphDocument = {
       format: 'cgraph',
       formatVersion: '1.0.0',
@@ -86,12 +114,18 @@ describe('express-auth fixture project', () => {
         languages: ['javascript'],
         generatedAt: '2026-12-08T10:00:00Z',
       },
-      stats: { modules: modules.length, nodes: nodes.length, edges: 0, actions: 0, features: 0 },
+      stats: {
+        modules: graph.modules.length,
+        nodes: graph.nodes.length,
+        edges: graph.edges.length,
+        actions: 0,
+        features: 0,
+      },
       features: [],
       actions: [],
-      modules: links.map((module) => ({ ...module, hash: 'sha1:0' })),
-      nodes,
-      edges: [],
+      modules: graph.modules.map((module) => ({ ...module, hash: 'sha1:0' })),
+      nodes: graph.nodes,
+      edges: graph.edges,
     };
     expect(parseCgraph(document)).toMatchObject({ ok: true });
   });

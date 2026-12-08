@@ -1,0 +1,39 @@
+{
+  "name": "@clario/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Language-neutral core of Clario: adapter contract and graph assembly.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohammed-fandees/clario.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clario/schema": "workspace:^"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^4.11.0",
+    "tsdown": "^0.23.9"
+  }
+}
