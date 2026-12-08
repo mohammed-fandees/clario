@@ -1,6 +1,6 @@
 # Contributing
 
-> External pull requests open once a Contributor License Agreement (CLA) is in place. Issues and discussions are welcome now.
+> External pull requests open once a Contributor License Agreement (CLA) is in place. Issues are welcome now. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Workflow
 
@@ -9,7 +9,7 @@
 3. Write the smallest code that makes it pass. Refactor with the test green.
 4. `pnpm check` must pass locally.
 5. If a package under `packages/` changed, add a changeset: `pnpm changeset`.
-6. Open a PR. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `test:`, `chore:` …). Hooks check this locally.
+6. Open a PR and fill in the template. PRs are squash-merged, so the PR title becomes the commit on `main`. Titles and commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `test:`, `chore:` …). Hooks check this locally.
 
 ## Test rules
 
@@ -31,4 +31,4 @@ See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md) for the full rules.
 
 ## Releases
 
-Changesets drives versioning. Merging to `main` opens a "Version Packages" PR; merging that publishes to npm with provenance and creates GitHub releases. Packages marked `"private": true` are versioned but not published.
+Changesets drives versioning. See [docs/RELEASING.md](docs/RELEASING.md).

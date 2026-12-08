@@ -4,7 +4,7 @@ See what your AI actually built.
 
 Clario scans a codebase, finds its entry points, traces every call path, groups them into features, and writes a portable `.cgraph` map. AI agents read the map instead of the whole repo. You open it in a viewer that lights up one path at a time.
 
-> Status: early development (milestone M0). Nothing is published to npm yet.
+> Status: early development. The `.cgraph` format and JavaScript/TypeScript function extraction are in; call graphs, entry points and the viewer come next. Nothing is published to npm yet.
 
 ## Docs
 
@@ -12,7 +12,9 @@ Clario scans a codebase, finds its entry points, traces every call path, groups 
 - [`.cgraph` format](docs/SCHEMA.md)
 - [Execution plan](docs/EXECUTION-PLAN.md)
 - [Brand](docs/BRAND.md)
+- [Releasing](docs/RELEASING.md)
 - [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Develop
 
