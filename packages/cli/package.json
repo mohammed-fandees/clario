@@ -1,0 +1,29 @@
+{
+  "name": "clario",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Map how your code actually runs: entry points, call paths and features.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "clario": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "citty": "^0.2.2"
+  },
+  "devDependencies": {
+    "execa": "^10.2.1",
+    "tsdown": "^0.23.9"
+  }
+}

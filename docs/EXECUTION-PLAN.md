@@ -1,0 +1,92 @@
+# Execution plan — v0.1 (MVP)
+
+Test-first throughout. Every milestone ends in a tagged release.
+
+## TDD rules (and how we keep tests honest)
+
+Writing the test first is necessary but not enough to prevent fake tests. A test can be written first and still assert nothing useful. These rules close the gap:
+
+1. **Red for the right reason.** Run the new test before writing code. It must fail with the *expected* assertion error, not an import error or a typo. Paste the failing output in the PR description for non-trivial steps.
+2. **Assert behaviour, not implementation.** Tests call public APIs (`extract`, `link`, `slice`, CLI) and check outputs. No mocking of our own modules inside `core`.
+3. **Explicit expectations first, snapshots second.** Core cases use hand-written expected values (`expect(ids).toEqual([...])`). Snapshots/golden files are only for regression of large outputs, and a changed golden file must be reviewed in the diff like code. CI fails on `-u` style auto-updates (`vitest --ci`).
+4. **Real fixtures, not fake ASTs.** Adapter tests read small real JS projects from `fixtures/`. One concern per fixture (`fixtures/js/arrow-functions`, `fixtures/js/event-emitter`, …).
+5. **Property tests for algorithms** (fast-check): every node in a slice is reachable from its entry; `impact(n)` equals reverse reachability; output is identical across two runs (determinism); `migrate(validDoc)` stays valid.
+6. **Mutation testing** (Stryker) on `@clario/core` and `@clario/lang-js` in a nightly job. Target mutation score ≥ 80%. A surviving mutant means a test that runs but does not check. This is the strongest guard against fake tests.
+7. **Coverage is a floor, not a goal.** 90% lines on `core`/`schema`, 80% on adapters. Coverage alone proves nothing; mutation score is the real metric.
+8. **Dogfooding.** CI runs `clario scan` on the Clario repo itself and on 2–3 pinned open-source JS projects, validates the output, and tracks scan time and node counts over time.
+
+## Test pyramid
+
+| Level | Tool | Scope |
+|---|---|---|
+| Unit | Vitest | pure functions in `schema`, `core`, detectors |
+| Adapter integration | Vitest + `fixtures/` | real files → `FileFacts` / resolved edges |
+| Pipeline integration | Vitest | fixture project → full `.cgraph` → schema-valid + expected actions/features |
+| CLI e2e | Vitest + `execa` | real binary on a temp copy of a fixture; exit codes, stdout JSON, written file |
+| Component | Vitest browser mode + Testing Library | sidebar, inspector, timeline behaviour |
+| Viewer e2e | Playwright | `clario view` on a fixture: select feature → path lights up → step forward → inspector shows code |
+
+## Milestones
+
+Each step = write failing test(s) → make them pass → refactor → commit. Each milestone = PR(s) + changeset + release.
+
+### M0 — Repo foundation → `v0.0.1`
+- pnpm + Turborepo + shared tsconfig + Biome + Vitest preset.
+- CI on Ubuntu + Windows, Node 22 + 24: install, lint, typecheck, build, test.
+- `tooling/workspace-check`: tested rules for package conventions and layer boundaries (the architecture defines boundaries per package, so checking manifests is enough and avoids another tool that parses TypeScript).
+- Changesets release workflow publishing to npm with provenance. The `clario` package stays `"private": true` until M7, so nothing is published before then.
+- Conventional Commits with commitlint (lefthook locally, CI on PRs); branch protection on `main` (PR + green CI).
+- First tests: the built `clario` binary has a shebang, answers `--version` and `--help`. Proves build → bin → run works end to end.
+- Coverage thresholds start in M1, when there is library code to measure.
+
+### M1 — Schema → `@clario/schema@0.1.0`
+Tests first:
+- valid example document passes; each required field removed fails with a precise path.
+- unknown `x-*` fields accepted; unknown enum values rejected.
+- generated TS types match the JSON Schema (type tests with `expectTypeOf`).
+Then: JSON Schema, type generation, Ajv validator, `migrate()` skeleton with a v0→v1 test.
+
+### M2 — JS extraction → `@clario/lang-js@0.1.0`
+Fixtures and tests first, one per shape: function declaration, arrow/const, async, generator, class method/static/getter, object method, default export, inline callback naming, nested functions.
+Each test asserts exact node IDs, kinds, spans and params.
+
+### M3 — Module resolution
+Tests: named/default/namespace imports, re-exports (`export * from`), CommonJS `require` + `module.exports`, dynamic `import()`, `jsconfig.json` `paths` alias, config-declared bundler alias, unresolvable import → `unresolved` (no throw).
+
+### M4 — Linking and indirect edges → `@clario/core@0.1.0`
+Tests: direct cross-file call; method on typed receiver; callback passed and invoked; `.then/.catch` chain ordering; `await` flag; EventEmitter emit/on pairing with `likely` confidence; `obj[key]()` → `dynamic`.
+Property tests: determinism, no dangling edge endpoints.
+
+### M5 — Entry detectors → `@clario/detectors@0.1.0`
+Fixtures: `node-bin`, `express` (with `router.use` prefixes), `commander`, exported-function fallback.
+Tests assert trigger metadata (`method`, `path`, command name) and entry node ID.
+
+### M6 — Derive: actions, steps, features, noise, impact
+Tests: step order follows call-site order and `await`; slice stops at externals and depth limit; logger in 5/5 actions gets `utility`; features grouped by route prefix and directory; config override wins; `impact` on a changed span returns the right actions and features.
+
+### M7 — CLI → `clario@0.1.0` (first public release)
+e2e tests: `scan` writes a schema-valid file; second run is byte-identical; `validate` exit codes; `query --json` callers/callees; `context auth` prints a compact digest; `impact --base` on a fixture git repo.
+Release: README with a 30-second GIF, npm publish, GitHub Release from changesets.
+
+### M8 — Viewer → `clario@0.2.0`
+Component tests first (sidebar filters, inspector renders params/args, timeline step controls, keyboard shortcuts, reduced-motion path).
+Playwright e2e for the full flow. Visual regression on 3 key screens with Playwright screenshots.
+`clario view` serves the built viewer via Hono.
+
+### After v0.2
+- Phase 2: `apps/vscode` with a VS Code `HostBridge`, `.cgraph` file association, "Reveal in Clario" command.
+- Phase 3: `@clario/mcp`, `@clario/lang-scip` (Python/Go/C#), `.ctrace` runtime traces, AI feature summaries.
+
+## Release process
+
+- Every PR that changes a published package adds a changeset (`pnpm changeset`).
+- Merging to `main` opens/updates a "Version Packages" PR. Merging that PR publishes to npm and creates GitHub Releases with changelogs.
+- Pre-1.0: minor = features, patch = fixes. The `.cgraph` `formatVersion` is versioned separately from package versions.
+
+## Definition of done (per PR)
+
+- Tests written first and seen failing for the right reason.
+- Lint, typecheck, tests, boundaries green.
+- No TODOs, no skipped tests, no `any` without a reason in a comment.
+- Changeset added if a package changed.
+- Docs updated when behaviour or the format changes.

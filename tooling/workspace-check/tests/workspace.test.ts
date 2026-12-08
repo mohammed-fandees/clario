@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ALLOWED_INTERNAL_DEPS,
+  findBoundaryViolations,
+  findConventionViolations,
+  loadWorkspacePackages,
+  type WorkspacePackage,
+} from '../src/workspace.ts';
+
+const fakePackage = (overrides: Partial<WorkspacePackage['manifest']>, dir = 'packages/core') =>
+  ({
+    dir,
+    manifest: {
+      name: '@clario/core',
+      version: '0.0.0',
+      type: 'module',
+      license: 'MIT',
+      files: ['dist'],
+      engines: { node: '>=22' },
+      exports: { '.': './dist/index.mjs' },
+      scripts: { build: 'tsdown', test: 'vitest run', typecheck: 'tsc' },
+      ...overrides,
+    },
+  }) satisfies WorkspacePackage;
+
+describe('findConventionViolations', () => {
+  it('accepts a package that follows every convention', () => {
+    expect(findConventionViolations(fakePackage({}))).toEqual([]);
+  });
+
+  it('rejects names outside the clario namespace', () => {
+    expect(findConventionViolations(fakePackage({ name: 'core' }))).toContain(
+      'name must be "clario" or start with "@clario/"',
+    );
+  });
+
+  it('rejects CommonJS packages', () => {
+    expect(findConventionViolations(fakePackage({ type: 'commonjs' }))).toContain(
+      'type must be "module"',
+    );
+  });
+
+  it('requires the MIT license, dist in files and node >=22', () => {
+    const violations = findConventionViolations(
+      fakePackage({ license: 'ISC', files: ['src'], engines: { node: '>=18' } }),
+    );
+    expect(violations).toEqual(
+      expect.arrayContaining([
+        'license must be "MIT"',
+        'files must include "dist"',
+        'engines.node must be ">=22"',
+      ]),
+    );
+  });
+
+  it('requires build, test and typecheck scripts', () => {
+    expect(findConventionViolations(fakePackage({ scripts: { build: 'tsdown' } }))).toEqual(
+      expect.arrayContaining(['missing script "test"', 'missing script "typecheck"']),
+    );
+  });
+
+  it('rejects bin or exports targets outside dist', () => {
+    const violations = findConventionViolations(
+      fakePackage({ exports: { '.': './src/index.ts' }, bin: { clario: './bin/cli.js' } }),
+    );
+    expect(violations).toEqual(
+      expect.arrayContaining([
+        'exports target "./src/index.ts" must be inside ./dist/',
+        'bin target "./bin/cli.js" must be inside ./dist/',
+      ]),
+    );
+  });
+
+  it('requires internal dependencies to use the workspace protocol', () => {
+    expect(
+      findConventionViolations(fakePackage({ dependencies: { '@clario/schema': '^0.1.0' } })),
+    ).toContain('internal dependency "@clario/schema" must use "workspace:^"');
+  });
+});
+
+describe('findBoundaryViolations', () => {
+  it('allows a dependency listed in the architecture map', () => {
+    const core = fakePackage({ dependencies: { '@clario/schema': 'workspace:^' } });
+    expect(findBoundaryViolations(core)).toEqual([]);
+  });
+
+  it('rejects a dependency that crosses a layer', () => {
+    const schema = fakePackage(
+      { name: '@clario/schema', dependencies: { '@clario/core': 'workspace:^' } },
+      'packages/schema',
+    );
+    expect(findBoundaryViolations(schema)).toEqual([
+      '@clario/schema must not depend on @clario/core',
+    ]);
+  });
+
+  it('rejects the viewer importing the analysis engine', () => {
+    const viewer = fakePackage(
+      { name: '@clario/viewer', devDependencies: { '@clario/core': 'workspace:^' } },
+      'packages/viewer',
+    );
+    expect(findBoundaryViolations(viewer)).toEqual([
+      '@clario/viewer must not depend on @clario/core',
+    ]);
+  });
+
+  it('flags packages missing from the architecture map', () => {
+    expect(findBoundaryViolations(fakePackage({ name: '@clario/unknown' }))).toEqual([
+      '@clario/unknown is not in ALLOWED_INTERNAL_DEPS; add it to the architecture map',
+    ]);
+  });
+});
+
+describe('this repository', () => {
+  const packages = loadWorkspacePackages();
+  const published = packages.filter((pkg) => pkg.dir.startsWith('packages/'));
+
+  it('contains the clario CLI package', () => {
+    expect(published.map((pkg) => pkg.manifest.name)).toContain('clario');
+  });
+
+  it('maps every package under packages/ in the architecture', () => {
+    for (const pkg of published) {
+      expect(Object.keys(ALLOWED_INTERNAL_DEPS)).toContain(pkg.manifest.name);
+    }
+  });
+
+  it.each(published.map((pkg) => [pkg.manifest.name, pkg] as const))(
+    '%s follows package conventions and layer boundaries',
+    (_name, pkg) => {
+      expect([...findConventionViolations(pkg), ...findBoundaryViolations(pkg)]).toEqual([]);
+    },
+  );
+});

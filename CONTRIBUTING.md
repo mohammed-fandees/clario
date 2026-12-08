@@ -1,0 +1,31 @@
+# Contributing
+
+## Workflow
+
+1. Branch from `main`.
+2. **Write the test first.** Run it and confirm it fails for the expected reason (an assertion, not a typo or missing import, once the module exists).
+3. Write the smallest code that makes it pass. Refactor with the test green.
+4. `pnpm check` must pass locally.
+5. If a package under `packages/` changed, add a changeset: `pnpm changeset`.
+6. Open a PR. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `test:`, `chore:` …). Hooks check this locally.
+
+## Test rules
+
+- Assert behaviour through public APIs. Don't mock our own modules.
+- Prefer explicit expected values. Snapshots only for large regression outputs, and review every snapshot diff like code.
+- Analyzer tests use real fixture projects in `fixtures/`, one concern per fixture.
+- Graph algorithms also get property tests (fast-check).
+
+See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md) for the full rules.
+
+## Package rules
+
+`tooling/workspace-check` enforces these in CI:
+
+- Names are `clario` or `@clario/*`, ESM only, MIT, Node `>=22`, ship only `dist`.
+- Internal dependencies use `workspace:^`.
+- Layer boundaries follow `ALLOWED_INTERNAL_DEPS` (mirrors the architecture doc). A new package must be added there first.
+
+## Releases
+
+Changesets drives versioning. Merging to `main` opens a "Version Packages" PR; merging that publishes to npm with provenance and creates GitHub releases. Packages marked `"private": true` are versioned but not published.

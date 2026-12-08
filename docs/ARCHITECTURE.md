@@ -1,0 +1,263 @@
+# Clario — Architecture
+
+> **Clario** (CLI `clario`, map file `.cgraph`). See [BRAND.md](BRAND.md) for the naming rationale.
+
+Clario scans a codebase, builds a language-agnostic graph of functions, calls, entry points and features, and writes it to a `.cgraph` file. Two consumers read that file: AI agents / CI (via CLI queries and later MCP), and an interactive dark-mode viewer.
+
+---
+
+## 1. Design principles
+
+1. **One IR, many languages.** Adapters turn source into a neutral *fact set*. Everything after that (linking, entries, features, slicing, impact) is language-agnostic and lives in `core`.
+2. **The file is a contract.** `.cgraph` is versioned, validated, deterministic (sorted, stable IDs) so it diffs cleanly in git and never breaks consumers silently.
+3. **Pure core, thin shells.** `core` does no I/O. The CLI, viewer server, VS Code extension and MCP server are thin shells around it. This keeps 90% of logic unit-testable without disk or network.
+4. **Confidence over false certainty.** Static analysis of JS is undecidable in general. Every inferred edge carries a `confidence` so the UI and agents know what is proven versus guessed.
+5. **Layout is a view concern.** Node positions never go into `.cgraph`. The viewer computes layout; the file stays stable across UI changes.
+
+---
+
+## 2. Monorepo structure
+
+pnpm workspaces + Turborepo.
+
+```
+clario/
+├─ packages/
+│  ├─ schema/           @clario/schema      JSON Schema, TS types, validator, migrations
+│  ├─ core/             @clario/core        IR, linker, passes (entries, features, slicing, noise, impact), serializer
+│  ├─ lang-js/          @clario/lang-js     JS + TS adapter (TypeScript Compiler API)
+│  ├─ detectors/        @clario/detectors   framework entry detectors (express, fastify, next, commander, node-bin…)
+│  ├─ cli/              clario              binary: scan, view, query, impact, context, validate
+│  ├─ viewer/           @clario/viewer      React app, built to static assets; shipped inside the CLI
+│  ├─ host-bridge/      @clario/host-bridge viewer <-> host contract (browser server, VS Code webview)
+│  ├─ mcp/              @clario/mcp         phase 3: MCP server over core queries
+│  └─ lang-scip/        @clario/lang-scip   phase 3: generic adapter that ingests SCIP indexes (Python, Go, C#, Java…)
+├─ apps/
+│  └─ vscode/           phase 2: VS Code extension embedding @clario/viewer in a webview
+├─ fixtures/            small real projects used by integration tests (one concern per fixture)
+├─ tooling/             shared tsconfig, vitest preset, biome config
+├─ .changeset/
+└─ .github/workflows/   ci.yml, release.yml, dogfood.yml
+```
+
+### Dependency rules (enforced in CI by `tooling/workspace-check`)
+
+```
+schema  ◄── core ◄── lang-js
+   ▲         ▲  ◄── detectors
+   │         └──── cli ──► viewer (static assets only)
+   └── viewer ──► host-bridge
+```
+
+- `schema` depends on nothing internal.
+- `core` depends only on `schema`. No `fs`, no `typescript`, no parser.
+- Adapters depend on `core` interfaces, never on each other.
+- `viewer` depends only on `schema` + `host-bridge`. It never imports `core` (keeps the bundle small and the viewer usable on any `.cgraph` file).
+- `cli` is the only package that composes everything.
+
+---
+
+## 3. Analysis pipeline
+
+```
+discover ─► extract (adapter) ─► link ─► enrich ─► derive ─► emit
+ files       FactSet per file    Graph    indirect   entries     .cgraph
+ + cache                                  edges      features
+                                                     noise
+                                                     slices
+```
+
+| Stage | Owner | Output | Notes |
+|---|---|---|---|
+| **discover** | cli | file list + content hashes | respects `.gitignore` and `clario.config.ts` include/exclude |
+| **extract** | adapter | `FileFacts` (symbols, call sites, imports, exports, emitter usage) | per file, cacheable by content hash |
+| **link** | core | `Graph` with resolved call edges | uses adapter's `resolveSymbol` for cross-module targets |
+| **enrich** | core + adapter hints | callback, promise, event edges | each tagged `confidence` |
+| **derive** | core + detectors | entries, actions, features, noise tags, ordered steps | pure functions over `Graph` |
+| **emit** | core | `.cgraph` JSON | sorted keys, stable IDs, validated against schema before write |
+
+### Adapter contract (in `@clario/core`)
+
+```ts
+export interface LanguageAdapter {
+  readonly id: string;                       // "js"
+  readonly extensions: readonly string[];    // [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"]
+  createSession(input: AdapterInput): Promise<AdapterSession>;
+}
+
+export interface AdapterSession {
+  extract(file: SourceFile): FileFacts;
+  resolveCall(site: CallSiteFact): ResolvedTarget[];   // 0..n targets, each with confidence
+  dispose(): void;
+}
+
+export interface EntryDetector {
+  readonly id: string;                       // "express"
+  appliesTo(project: ProjectInfo): boolean;  // e.g. dependency present in package.json
+  detect(graph: ReadonlyGraph, facts: FactIndex): DetectedEntry[];
+}
+```
+
+Adding Python later means one new package implementing `LanguageAdapter`. Nothing in `core`, `cli` or `viewer` changes.
+
+---
+
+## 4. Handling the hard parts
+
+### 4.1 Function shapes (JS)
+All become a `node` with a `kind`:
+
+| Source shape | kind | ID example |
+|---|---|---|
+| `function login() {}` | `function` | `src/auth.js#login` |
+| `const login = async () => {}` | `function` (+`async: true`) | `src/auth.js#login` |
+| `class Auth { login() {} }` | `method` | `src/auth.js#Auth.login` |
+| `static`, getters, setters | `method` (+`modifiers`) | `src/auth.js#Auth.get:user` |
+| `export default function () {}` | `function` | `src/auth.js#default` |
+| `{ login() {} }` object literal | `method` | `src/api.js#api.login` |
+| Inline callback `app.get('/x', (req,res)=>{})` | `callback` | `src/routes.js#app.get('/x')$0` |
+| Generators | `function` (+`generator: true`) | — |
+
+**Stable IDs** use the symbol path, not line numbers, so editing a file above a function does not change its ID. Anonymous functions are named by their nearest named parent + call expression + argument index.
+
+### 4.2 Indirect calls
+
+| Pattern | Strategy | Confidence |
+|---|---|---|
+| `fn(cb)` where `cb` is a known function | edge `passes` from caller to `cb`, plus `invokes` from `fn` to `cb` if `fn` calls its parameter | certain / likely |
+| `promise.then(h)`, `.catch(h)`, `.finally(h)` | edge `then` from the function owning the promise chain to `h`; ordered after the producing call | certain |
+| `await x()` | normal `call` edge with `await: true` (drives step ordering) | certain |
+| `emitter.emit('evt')` / `emitter.on('evt', h)` | match by event name string literal, scoped to emitter instance type when the checker knows it | likely (same instance type) / guess (name only) |
+| Dynamic dispatch `obj[key]()` | unresolved edge to a `dynamic` placeholder node | unknown |
+| Method on typed receiver `user.save()` | TS checker resolves the declaration (works on JS via `allowJs` + JSDoc inference) | certain / likely |
+
+### 4.3 Module resolution
+Use the **TypeScript program's own resolution** (`moduleResolution: "bundler"` or project tsconfig/jsconfig). It already handles ESM, CJS `require`, `exports` maps, `paths` aliases, index files and re-exports. For bundler-only aliases (Vite/webpack `resolve.alias`) that tsconfig does not know, the user declares them in `clario.config.ts`; `oxc-resolver` handles that fallback. Unresolvable imports become `external` or `unresolved` module nodes, never crashes.
+
+### 4.4 Entry points (detectors)
+Each detector is a small plugin, tested against its own fixture:
+
+- `node-bin`: `package.json` `bin`, `main`, `exports`, top-level script side effects.
+- `express` / `fastify` / `koa`: `app.METHOD(path, ...handlers)`, `router.use` prefix composition.
+- `next`: `app/**/route.ts` exports, `pages/api/**`, server actions (`"use server"`).
+- `commander` / `yargs`: `.command(...).action(handler)`.
+- `dom-events`: `addEventListener`, JSX `onClick={...}` (phase 2, for front-end apps).
+- `fallback`: exported functions with zero internal callers.
+
+### 4.5 Features, slicing and noise
+
+- **Action** = one entry point + its forward slice (all reachable nodes through call/then/event edges).
+- **Step order** = DFS from the entry, children ordered by call-site position, `await` respected. This approximates execution order well enough to animate.
+- **Slice cut-offs**: stop at `external` nodes (shown as leaf badges), at `utility` nodes (collapsed), and at a configurable depth.
+- **Noise score** per node: high cross-action fan-in, low fan-out, small body, or matches the ignore list (`logger`, `console.*`, `assert`, `debug`). Nodes over the threshold get tag `utility`; hidden by default, one toggle away.
+- **Feature** = group of actions. Heuristics in order: explicit config → route prefix (`/auth/*`) → shared top-level directory of the entry → Leiden community detection over the action graph as fallback. Features get a generated name; AI-written summaries are phase 3 and stored in an optional `summary` field.
+
+### 4.6 Blast radius
+Reverse reachability from a node over call/then/event edges, then map hit nodes to actions and features. `clario impact --base origin/main` maps git diff hunks to node spans first, so a CI job can comment "this PR touches 3 features: Auth, Checkout, Webhooks".
+
+### 4.7 Data shown on edges
+MVP records, per call edge, the **argument expressions** (truncated) and maps them to the callee's **parameter names**. That covers "what data moves where" for the viewer. Full data-flow / taint analysis is out of MVP scope on purpose; it is a research-grade problem and would stall the first release.
+
+---
+
+## 5. Tech stack
+
+### 5.1 Analysis engine — decision
+
+| Option | Syntax | Semantics (symbols, types, cross-file) | Module resolution | Multi-language | Verdict |
+|---|---|---|---|---|---|
+| **TypeScript Compiler API** (`typescript`) | ✔ JS + TS | ✔ checker resolves calls, methods, aliases, re-exports; works on JS with `allowJs` | ✔ built in, reads tsconfig/jsconfig `paths` | ✘ | **Use for the JS/TS adapter.** TS support comes almost free. |
+| ts-morph | ✔ | ✔ (wraps the above) | ✔ | ✘ | Nicer API, but extra memory and abstraction over the same engine. Not worth it for a hot path. |
+| @babel/parser | ✔ | ✘ (you build scopes, resolution, re-exports yourself) | ✘ | ✘ | Months of reinventing what TS already does. |
+| oxc-parser | ✔ very fast | ✘ (semantic crate exists, cross-file resolution does not) | via `oxc-resolver` | ✘ | Good future swap for a fast syntactic pre-pass; not enough alone. |
+| Tree-sitter | ✔ error-tolerant, incremental | ✘ | ✘ | ✔ 100+ grammars | Great for syntax, weak for call resolution. Use only as a heuristic fallback adapter. |
+| **SCIP indexes** (scip-python, scip-go, scip-dotnet, scip-java) | — | ✔ precise defs/refs produced by each language's real compiler | ✔ | ✔ | **Use for Python/Go/C# in phase 3.** One `lang-scip` adapter covers many languages with compiler-grade accuracy. |
+
+**Recommendation:** TypeScript Compiler API now (JS + TS), SCIP for other languages later, Tree-sitter only as a last-resort heuristic adapter.
+
+**Version note (checked 2026-12-08):** `typescript@7` (native Go compiler) is the npm `latest` and the repo uses it for type-checking, but its programmatic API is still published only under `typescript/unstable/*`. `@clario/lang-js` therefore depends on `typescript@6` (the last JS-based release, stable Compiler API) as a regular dependency. The adapter boundary keeps the later move to the TS 7 API a contained change once it is stable.
+
+Performance plan for large repos: content-hash cache per file in `.clario/cache`, one `ts.Program` per tsconfig project, worker threads per project reference.
+
+### 5.2 Graph rendering — decision
+
+| Option | Good at | Weak at | Verdict |
+|---|---|---|---|
+| **React Flow (`@xyflow/react`)** | rich custom nodes, SVG edges (easy glow and dash animation), panning, minimap | DOM gets slow past ~1–2k visible nodes | **Use for the action view** (slices are 10–300 nodes). |
+| **ELK.js** (in a Web Worker) | layered layout, ports, compound nodes (group by module/file), orthogonal edges | heavier, async | **Use as the layout engine.** Clusters by module look far cleaner than Dagre. |
+| Dagre | simple, fast | no real compound nodes, effectively unmaintained | Skip. |
+| Sigma.js / WebGL | 10k–100k nodes | custom node content is hard | Phase 2 for a whole-project overview map only. |
+| Cytoscape.js | analysis + many layouts | styling and animation feel dated | Skip. |
+
+**Key UX rule:** never render every function at once. The overview shows **modules/features** (aggregated). Picking an action renders only that slice. This removes the performance problem instead of fighting it.
+
+### 5.3 Full stack
+
+| Area | Choice | Why |
+|---|---|---|
+| Runtime | Node 22 LTS+, ESM only | stable worker threads, native fetch, no CJS dual-build overhead |
+| Language | TypeScript strict, `exactOptionalPropertyTypes` | contract-heavy project |
+| Monorepo | pnpm workspaces + Turborepo | fast, cached task graph |
+| Build (libs) | tsdown | ESM + d.ts, fast |
+| Lint/format | Biome | one tool, fast |
+| Tests | Vitest (unit/integration), Vitest browser mode (components), Playwright (viewer e2e), fast-check (properties), Stryker (mutation) | see execution plan |
+| Schema | JSON Schema 2020-12 as source of truth, TS types generated, validated with Ajv | language-neutral contract usable from Python/Go consumers too |
+| CLI | citty (or commander), consola, picocolors | small, typed |
+| Config | `clario.config.ts` loaded with c12 (jiti) | TS config with defaults |
+| Local server | Hono on `@hono/node-server` | tiny; serves viewer assets, `.cgraph`, and source snippets on demand |
+| Viewer | Vite, React 19, Zustand, Tailwind v4, Radix primitives, `motion` for animation, Shiki for code | fast, accessible primitives, read-only code highlighting without Monaco weight |
+| Releases | Changesets + GitHub Actions, npm provenance | per-package semver and changelogs |
+| Commits | Conventional Commits + commitlint | clean history, readable release notes |
+
+---
+
+## 6. Viewer architecture
+
+```
+viewer/
+├─ data/        load + validate .cgraph, build indexes (byId, callers, callees, actionsByNode)
+├─ layout/      ELK worker, layout cache keyed by action id
+├─ state/       Zustand store: selection, step cursor, playback, filters; synced to URL
+├─ canvas/      React Flow nodes/edges, glow + dim styles, step animation driver
+├─ panels/      FeatureSidebar, Inspector (code, params, args), Timeline, CommandPalette
+└─ host/        uses @clario/host-bridge: openSource(file, line), readSource(span)
+```
+
+`HostBridge` is the seam that makes phase 2 cheap:
+
+```ts
+export interface HostBridge {
+  readSource(span: SourceSpan): Promise<string>;
+  openInEditor(span: SourceSpan): Promise<void>;   // browser: vscode:// link or inline view; VS Code: reveal range
+  onFileChanged(cb: (path: string) => void): () => void;
+}
+```
+
+The browser build talks to the CLI's Hono server. The VS Code build talks to the extension through `postMessage`. Same React bundle, two bridge implementations.
+
+---
+
+## 7. CLI surface
+
+```
+clario scan [dir]            write .cgraph (default ./project.cgraph)
+clario view [file]           start local server, open viewer
+clario context [feature]     compact markdown digest for an AI agent (stdout)
+clario query <expr> --json   callers/callees/slice/entries as JSON
+clario impact --base <ref>   features and actions touched by a git diff
+clario validate <file>       check a .cgraph file against the schema
+```
+
+Agents should call `clario context` / `clario query` (or the MCP server) rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
+
+---
+
+## 8. File extensions
+
+| Extension | Content | Status |
+|---|---|---|
+| `.cgraph` | static architecture map, JSON | MVP |
+| `.cgraph.zst` | compressed map (standard zstd, no custom format) | when needed |
+| `.ctrace` | runtime execution trace, NDJSON events referencing `.cgraph` node IDs | phase 3 |
+
+A dedicated extension for "compressed" is unnecessary: standard compression on the same format keeps tooling simple. The runtime trace is a different data shape (an event stream), so it gets its own extension.

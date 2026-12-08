@@ -1,0 +1,137 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+type DependencyMap = Record<string, string>;
+
+export interface PackageManifest {
+  name: string;
+  version: string;
+  private?: boolean;
+  type?: string;
+  license?: string;
+  files?: string[];
+  engines?: { node?: string };
+  bin?: string | Record<string, string>;
+  exports?: unknown;
+  scripts?: Record<string, string>;
+  dependencies?: DependencyMap;
+  devDependencies?: DependencyMap;
+  peerDependencies?: DependencyMap;
+}
+
+export interface WorkspacePackage {
+  /** Path relative to the repo root, with forward slashes. */
+  dir: string;
+  manifest: PackageManifest;
+}
+
+/**
+ * Layering from docs/ARCHITECTURE.md. A package may depend only on the
+ * internal packages listed for it; anything else is a boundary violation.
+ */
+export const ALLOWED_INTERNAL_DEPS: Readonly<Record<string, readonly string[]>> = {
+  '@clario/schema': [],
+  '@clario/core': ['@clario/schema'],
+  '@clario/lang-js': ['@clario/core', '@clario/schema'],
+  '@clario/lang-scip': ['@clario/core', '@clario/schema'],
+  '@clario/detectors': ['@clario/core', '@clario/schema'],
+  '@clario/host-bridge': ['@clario/schema'],
+  '@clario/viewer': ['@clario/schema', '@clario/host-bridge'],
+  '@clario/mcp': ['@clario/core', '@clario/schema', '@clario/lang-js', '@clario/detectors'],
+  clario: [
+    '@clario/schema',
+    '@clario/core',
+    '@clario/lang-js',
+    '@clario/detectors',
+    '@clario/host-bridge',
+    '@clario/viewer',
+  ],
+};
+
+const REQUIRED_SCRIPTS = ['build', 'test', 'typecheck'] as const;
+
+const isInternal = (name: string) => name === 'clario' || name.startsWith('@clario/');
+
+const allDependencies = (manifest: PackageManifest): DependencyMap => ({
+  ...manifest.dependencies,
+  ...manifest.devDependencies,
+  ...manifest.peerDependencies,
+});
+
+const collectExportTargets = (exportsField: unknown): string[] => {
+  if (typeof exportsField === 'string') return [exportsField];
+  if (exportsField && typeof exportsField === 'object') {
+    return Object.values(exportsField).flatMap(collectExportTargets);
+  }
+  return [];
+};
+
+const binTargets = (bin: PackageManifest['bin']): string[] => {
+  if (!bin) return [];
+  return typeof bin === 'string' ? [bin] : Object.values(bin);
+};
+
+export function findConventionViolations({ manifest }: WorkspacePackage): string[] {
+  const violations: string[] = [];
+
+  if (!isInternal(manifest.name)) violations.push('name must be "clario" or start with "@clario/"');
+  if (manifest.type !== 'module') violations.push('type must be "module"');
+  if (manifest.license !== 'MIT') violations.push('license must be "MIT"');
+  if (!manifest.files?.includes('dist')) violations.push('files must include "dist"');
+  if (manifest.engines?.node !== '>=22') violations.push('engines.node must be ">=22"');
+
+  for (const script of REQUIRED_SCRIPTS) {
+    if (!manifest.scripts?.[script]) violations.push(`missing script "${script}"`);
+  }
+
+  for (const target of collectExportTargets(manifest.exports)) {
+    if (!target.startsWith('./dist/')) {
+      violations.push(`exports target "${target}" must be inside ./dist/`);
+    }
+  }
+  for (const target of binTargets(manifest.bin)) {
+    if (!target.startsWith('./dist/')) {
+      violations.push(`bin target "${target}" must be inside ./dist/`);
+    }
+  }
+
+  for (const [dep, range] of Object.entries(allDependencies(manifest))) {
+    if (isInternal(dep) && range !== 'workspace:^') {
+      violations.push(`internal dependency "${dep}" must use "workspace:^"`);
+    }
+  }
+
+  return violations;
+}
+
+export function findBoundaryViolations({ manifest }: WorkspacePackage): string[] {
+  const allowed = ALLOWED_INTERNAL_DEPS[manifest.name];
+  if (!allowed) {
+    return [`${manifest.name} is not in ALLOWED_INTERNAL_DEPS; add it to the architecture map`];
+  }
+
+  return Object.keys(allDependencies(manifest))
+    .filter((dep) => isInternal(dep) && !allowed.includes(dep))
+    .map((dep) => `${manifest.name} must not depend on ${dep}`);
+}
+
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const WORKSPACE_DIRS = ['packages', 'apps', 'tooling'] as const;
+
+export function loadWorkspacePackages(root: string = REPO_ROOT): WorkspacePackage[] {
+  return WORKSPACE_DIRS.flatMap((group) => {
+    const groupPath = join(root, group);
+    if (!existsSync(groupPath)) return [];
+
+    return readdirSync(groupPath, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(groupPath, entry.name, 'package.json'))
+      .filter((manifestPath) => existsSync(manifestPath))
+      .map((manifestPath) => {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as PackageManifest;
+        const dir = `${group}/${manifestPath.split(/[\\/]/).at(-2)}`;
+        return { dir, manifest };
+      });
+  });
+}
