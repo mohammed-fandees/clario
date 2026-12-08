@@ -16,7 +16,7 @@ owns version numbers and changelogs; nobody edits a `version` field by hand.
    creates a GitHub release from its changelog section.
 
 Packages marked `"private": true` are versioned and get changelogs but are not published or tagged.
-All packages stay private until milestone M7.
+`clario` is the only public package: it bundles the `@clario/*` libraries, which stay private (versioned and changelogged, never published) until they have a use outside the CLI.
 
 ## Checks before publishing
 

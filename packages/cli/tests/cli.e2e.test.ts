@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
 import { describe, expect, it } from 'vitest';
@@ -26,5 +28,48 @@ describe('clario binary', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('clario');
     expect(result.stdout).toContain(pkg.description);
+  });
+});
+
+describe('clario binary: the whole flow', () => {
+  const fixture = fileURLToPath(new URL('../../../fixtures/js/express-auth', import.meta.url));
+
+  const inCopy = async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'clario-e2e-'));
+    await cp(fixture, dir, { recursive: true });
+    return dir;
+  };
+  const clarioIn = (cwd: string, args: string[]) =>
+    execa('node', [binPath, ...args], { cwd, reject: false });
+
+  it('scans, validates and queries a project end to end, with exit codes', async () => {
+    const dir = await inCopy();
+    try {
+      const scan = await clarioIn(dir, ['scan']);
+      expect(scan.exitCode).toBe(0);
+      const first = await readFile(join(dir, 'project.cgraph'), 'utf8');
+
+      expect((await clarioIn(dir, ['validate'])).exitCode).toBe(0);
+
+      const callers = await clarioIn(dir, ['query', 'callers', 'signToken', '--json']);
+      expect(JSON.parse(callers.stdout).callers).toHaveLength(1);
+
+      const context = await clarioIn(dir, ['context', 'auth']);
+      expect(context.stdout.startsWith('# Auth')).toBe(true);
+
+      await clarioIn(dir, ['scan']);
+      expect(await readFile(join(dir, 'project.cgraph'), 'utf8')).toBe(first);
+
+      expect((await clarioIn(dir, ['nope'])).exitCode).toBe(2);
+      expect((await clarioIn(dir, ['validate', 'missing.cgraph'])).exitCode).toBe(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ships its own code: the bundle imports no workspace package', async () => {
+    const source = await readFile(binPath, 'utf8');
+    expect(source).not.toMatch(/from ["']@clario\//);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(['citty', 'typescript']);
   });
 });

@@ -170,6 +170,8 @@ Each import specifier resolves in this order:
 4. A specifier that is a valid npm name → `pkg:<name>` (the package isn't installed, but the intent is clear).
 5. Anything else → `unresolved:<specifier>`. Never a crash.
 
+Bundler aliases only affect module resolution: calls made through an alias that exists only in the bundler config are not linked yet, while `tsconfig`/`jsconfig` `paths` are (the checker resolves them).
+
 Computed specifiers (``import(`./${name}.js`)``, `require(path)`) are skipped here; they become `dynamic` edges in M4.
 
 ### 4.4 Entry points (detectors)
@@ -297,13 +299,15 @@ The browser build talks to the CLI's Hono server. The VS Code build talks to the
 ## 7. CLI surface
 
 ```
-clario scan [dir]            write .cgraph (default ./project.cgraph)
+clario scan [dir]            write .cgraph (default <dir>/project.cgraph)
 clario view [file]           start local server, open viewer
 clario context [feature]     compact markdown digest for an AI agent (stdout)
 clario query <expr> --json   callers/callees/slice/entries as JSON
 clario impact --base <ref>   features and actions touched by a git diff
 clario validate <file>       check a .cgraph file against the schema
 ```
+
+Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages; `typescript` and `citty` stay external dependencies.
 
 Agents should call `clario context` / `clario query` (or the MCP server) rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
 

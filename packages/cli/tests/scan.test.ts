@@ -1,0 +1,199 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseCgraph } from '@clario/schema';
+import { describe, expect, it } from 'vitest';
+import { clario, copyFixture, writeProject } from './helpers.ts';
+
+const read = (dir: string, file = 'project.cgraph') => readFileSync(join(dir, file), 'utf8');
+
+describe('clario scan', () => {
+  it('writes a schema-valid project.cgraph with the actions and features it found', async () => {
+    const dir = copyFixture('express-auth');
+    const result = await clario(['scan'], { cwd: dir });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('project.cgraph');
+    expect(result.stdout).toContain('2 actions');
+    const parsed = parseCgraph(JSON.parse(read(dir)));
+    expect(parsed.ok ? [] : parsed.issues).toEqual([]);
+    if (!parsed.ok) return;
+    expect(parsed.document.project).toMatchObject({
+      name: 'express-auth',
+      languages: ['javascript'],
+    });
+    expect(parsed.document.features.map((f) => f.id)).toEqual(['feat:auth']);
+    expect(parsed.document.actions.map((a) => a.id)).toEqual([
+      'act:POST /auth/login',
+      'act:POST /auth/logout',
+    ]);
+    expect(parsed.document.stats.actions).toBe(2);
+  });
+
+  it('scans the folder it is given and writes the file there', async () => {
+    const dir = copyFixture('express-auth');
+    const result = await clario(['scan', dir], { cwd: join(dir, 'src') });
+    expect(result.code).toBe(0);
+    expect(existsSync(join(dir, 'project.cgraph'))).toBe(true);
+  });
+
+  it('writes to --out when asked', async () => {
+    const dir = copyFixture('express-auth');
+    const result = await clario(['scan', '--out', 'maps/auth.cgraph'], { cwd: dir });
+    expect(result.code).toBe(0);
+    expect(existsSync(join(dir, 'maps', 'auth.cgraph'))).toBe(true);
+    expect(existsSync(join(dir, 'project.cgraph'))).toBe(false);
+  });
+
+  it('gives byte-identical output on a second run, even when the clock has moved on', async () => {
+    const dir = copyFixture('express-auth');
+    await clario(['scan'], { cwd: dir, now: new Date('2026-01-01T00:00:00Z') });
+    const first = read(dir);
+    const second = await clario(['scan'], { cwd: dir, now: new Date('2026-06-01T00:00:00Z') });
+    expect(second.code).toBe(0);
+    expect(read(dir)).toBe(first);
+    expect(second.stdout).toContain('unchanged');
+  });
+
+  it('stamps a new time once the code has changed', async () => {
+    const dir = copyFixture('express-auth');
+    await clario(['scan'], { cwd: dir, now: new Date('2026-01-01T00:00:00Z') });
+    writeFileSync(join(dir, 'src/lib/extra.js'), 'export function extra() { return 1; }\n');
+    await clario(['scan'], { cwd: dir, now: new Date('2026-06-01T00:00:00Z') });
+    const doc = JSON.parse(read(dir));
+    expect(doc.project.generatedAt).toBe('2026-06-01T00:00:00Z');
+    expect(doc.nodes.map((n: { id: string }) => n.id)).toContain('src/lib/extra.js#extra');
+  });
+
+  it('takes the time from SOURCE_DATE_EPOCH for reproducible builds', async () => {
+    const dir = copyFixture('express-auth');
+    await clario(['scan'], { cwd: dir, env: { SOURCE_DATE_EPOCH: '1767225600' } });
+    expect(JSON.parse(read(dir)).project.generatedAt).toBe('2026-01-01T00:00:00Z');
+  });
+
+  it('skips node_modules, build output, tests and what .gitignore lists', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"skips"}',
+      '.gitignore': 'generated/\n',
+      'src/app.js': 'export function app() {}\n',
+      'node_modules/dep/index.js': 'export function dep() {}\n',
+      'dist/app.js': 'export function built() {}\n',
+      'generated/api.js': 'export function api() {}\n',
+      'src/app.test.js': 'export function spec() {}\n',
+      'src/types.d.ts': 'export declare function typed(): void;\n',
+    });
+    await clario(['scan'], { cwd: dir });
+    const modules = JSON.parse(read(dir)).modules.map((m: { id: string }) => m.id);
+    expect(modules).toEqual(['src/app.js']);
+  });
+
+  it('applies clario.config.json: include, exclude, feature rules', async () => {
+    const dir = copyFixture('express-auth');
+    writeFileSync(
+      join(dir, 'clario.config.json'),
+      JSON.stringify({
+        exclude: ['src/repo/**'],
+        features: [{ name: 'Sessions', actions: ['POST /auth/*'] }],
+      }),
+    );
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(0);
+    const doc = JSON.parse(read(dir));
+    expect(doc.features.map((f: { id: string; source: string }) => `${f.id} ${f.source}`)).toEqual([
+      'feat:sessions config',
+    ]);
+    expect(doc.modules.map((m: { id: string }) => m.id)).not.toContain('src/repo/users.js');
+  });
+
+  it('reads aliases from the config so imports through them resolve', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"aliased","bin":"bin.js"}',
+      'clario.config.json': '{"aliases":{"~":"src"}}',
+      'bin.js': "import { run } from '~/run.js';\nrun();\n",
+      'src/run.js': 'export function run() {}\n',
+    });
+    await clario(['scan'], { cwd: dir });
+    const doc = JSON.parse(read(dir));
+    const bin = doc.modules.find((m: { id: string }) => m.id === 'bin.js');
+    expect(bin.imports).toEqual([{ from: 'src/run.js', names: ['run'], kind: 'esm' }]);
+  });
+
+  it.each([
+    ['not json', '{nope', 'clario.config.json is not valid JSON'],
+    ['an unknown option', '{"includes":[]}', 'Unknown option "includes" in clario.config.json'],
+    [
+      'a wrong type',
+      '{"maxDepth":"deep"}',
+      '"maxDepth" in clario.config.json must be a positive whole number',
+    ],
+    [
+      'a bad feature',
+      '{"features":[{"actions":["x"]}]}',
+      '"features[0].name" in clario.config.json must be a non-empty string',
+    ],
+    [
+      'a bad pattern list',
+      '{"exclude":"src"}',
+      '"exclude" in clario.config.json must be a list of strings',
+    ],
+    [
+      'a bad alias',
+      '{"aliases":{"~":1}}',
+      '"aliases.~" in clario.config.json must be a folder path',
+    ],
+    [
+      'a bad noise option',
+      '{"noise":{"minShare":"half"}}',
+      '"noise.minShare" in clario.config.json must be a number',
+    ],
+  ])('rejects a config with %s', async (_label, content, message) => {
+    const dir = copyFixture('express-auth');
+    writeFileSync(join(dir, 'clario.config.json'), content);
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(existsSync(join(dir, 'project.cgraph'))).toBe(false);
+  });
+
+  it('says so when the folder does not exist', async () => {
+    const dir = writeProject({});
+    const result = await clario(['scan', 'nope'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Can't find the folder");
+  });
+
+  it('says so when there is nothing to scan', async () => {
+    const dir = writeProject({ 'README.md': '# hi' });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('No JavaScript or TypeScript files');
+  });
+
+  it('refuses to scan over a folder named like the output', async () => {
+    const dir = copyFixture('express-auth');
+    const result = await clario(['scan', '--out', 'src'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Can't write");
+  });
+
+  it('never runs the code it reads', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"hostile","bin":"bin.js"}',
+      'bin.js': "require('fs').writeFileSync('pwned.txt', 'x');\nexport function f() {}\n",
+    });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(0);
+    expect(existsSync(join(dir, 'pwned.txt'))).toBe(false);
+  });
+
+  it('names the project after its folder when package.json has no name', async () => {
+    const dir = writeProject({ 'a.js': 'export function a() {}\n' });
+    await clario(['scan'], { cwd: dir });
+    expect(JSON.parse(read(dir)).project.name).toBe(dir.split(/[\\/]/).at(-1));
+  });
+
+  it('survives an unreadable package.json', async () => {
+    const dir = writeProject({ 'package.json': '{broken', 'a.js': 'export function a() {}\n' });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(0);
+  });
+});

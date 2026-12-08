@@ -76,6 +76,7 @@ Decisions worth knowing: an unawaited call to an async function defers its body 
 ### M7 — CLI → `clario@0.1.0` (first public release)
 e2e tests: `scan` writes a schema-valid file; second run is byte-identical; `validate` exit codes; `query --json` callers/callees; `context auth` prints a compact digest; `impact --base` on a fixture git repo.
 Release: README with a 30-second GIF, npm publish, GitHub Release from changesets.
+Done in `packages/cli`. The commands are plain functions behind `run(argv, io)`, so tests run them in-process with a temp copy of a fixture; one e2e file drives the built binary. Decisions worth knowing: the config is `clario.config.json` (data, never executed) instead of `clario.config.ts`; `generatedAt` is the only clock value, and a repeat scan keeps the old one when nothing else changed (`SOURCE_DATE_EPOCH` overrides it); `impact` scans the working tree fresh and compares with the merge-base of `--base`, and removed files can't be mapped; exit codes are 0 ok, 1 failure, 2 usage. No GIF was recorded, so the README has none.
 
 ### M8 — Viewer → `clario@0.2.0`
 Component tests first (sidebar filters, inspector renders params/args, timeline step controls, keyboard shortcuts, reduced-motion path).

@@ -1,7 +1,6 @@
 {
   "name": "clario",
   "version": "0.0.1",
-  "private": true,
   "description": "Map how your code actually runs: entry points, call paths and features.",
   "license": "Apache-2.0",
   "repository": {
@@ -21,14 +20,32 @@
   },
   "scripts": {
     "build": "tsdown",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "citty": "^0.2.2"
+    "citty": "^0.2.2",
+    "typescript": "~6.0.3"
   },
   "devDependencies": {
+    "@clario/core": "workspace:^",
+    "@clario/detectors": "workspace:^",
+    "@clario/lang-js": "workspace:^",
+    "@clario/schema": "workspace:^",
+    "@vitest/coverage-v8": "^5.1.2",
     "execa": "^10.2.1",
+    "ignore": "^7.0.5",
     "tsdown": "^0.23.9"
-  }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "keywords": [
+    "code-map",
+    "call-graph",
+    "static-analysis",
+    "cgraph",
+    "ai-agents"
+  ]
 }

@@ -1,0 +1,120 @@
+import type {
+  CgraphAction,
+  CgraphDocument,
+  CgraphEdge,
+  CgraphFeature,
+  CgraphNode,
+} from '@clario/schema';
+import { Failure } from './io.ts';
+import { shortName, where } from './query.ts';
+
+const SOURCE_LABEL: Record<CgraphFeature['source'], string> = {
+  config: 'set in the config',
+  'route-prefix': 'grouped by route prefix',
+  directory: 'grouped by directory',
+  community: 'grouped by call-graph community',
+  ai: 'grouped by an AI pass',
+};
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+const label = (node: CgraphNode | undefined, id: string): string => {
+  if (node?.kind === 'external') return `${node.module.replace(/^pkg:/, '')} ${node.name}`;
+  return shortName(id);
+};
+
+function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
+  const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
+  const edges = new Map(doc.edges.map((edge) => [edge.id, edge]));
+  const entry = nodes.get(action.entry);
+  const lines = [`Starts at ${shortName(action.entry)} (${where(entry)})`];
+
+  for (const step of action.steps) {
+    const edge = edges.get(step.edge) as CgraphEdge;
+    const target = nodes.get(edge.to);
+    const flags = [
+      ...(edge.kind === 'call' || edge.kind === 'new'
+        ? []
+        : [edge.kind === 'event' ? `event ${edge.via ?? ''}`.trim() : edge.kind]),
+      ...(edge.await ? ['await'] : []),
+      ...(target?.kind === 'external' ? ['external'] : []),
+    ];
+    const args = (edge.args ?? [])
+      .map((arg) => (arg.param && arg.param !== arg.expr ? `${arg.param}=${arg.expr}` : arg.expr))
+      .join(', ');
+    const parts = [
+      `${'  '.repeat(step.depth - 1)}- ${shortName(edge.from)} -> ${label(target, edge.to)}`,
+      ...(args ? [`(${args})`] : []),
+      ...(flags.length > 0 ? [`[${flags.join(', ')}]`] : []),
+      ...(target?.kind === 'external' ? [] : [where(target)]),
+    ];
+    lines.push(parts.join(' '));
+  }
+
+  const inside = new Set(action.nodes);
+  const hidden = [
+    ...new Set(
+      doc.edges
+        .filter((edge) => inside.has(edge.from))
+        .map((edge) => nodes.get(edge.to))
+        .filter((node): node is CgraphNode => !!node?.tags?.includes('utility')),
+    ),
+  ];
+  if (hidden.length > 0) {
+    lines.push(
+      `Left out as noise: ${hidden.map((n) => `${shortName(n.id)} (${where(n)})`).join(', ')}`,
+    );
+  }
+  return lines;
+}
+
+function overview(doc: CgraphDocument): string {
+  const { features, actions } = doc;
+  const lines = [
+    `# ${doc.project.name}`,
+    `${doc.project.languages.join(', ')} · ${plural(features.length, 'feature')} · ${plural(actions.length, 'action')}`,
+  ];
+  for (const feature of features) {
+    lines.push('', `## ${feature.name}`);
+    for (const id of feature.actions)
+      lines.push(`- ${doc.actions.find((a) => a.id === id)?.name ?? id}`);
+  }
+  lines.push('', 'Ask for one with: clario context <feature or action>');
+  return `${lines.join('\n')}\n`;
+}
+
+/** A digest sized for an AI agent: names, places and call order, no source code. */
+export function renderContext(doc: CgraphDocument, query: string | undefined): string {
+  if (!query) return overview(doc);
+
+  const wanted = query.trim().toLowerCase();
+  const feature = doc.features.find((f) =>
+    [f.id, f.id.replace(/^feat:/, ''), f.name.toLowerCase()].includes(wanted),
+  );
+  if (feature) {
+    const actions = feature.actions.map(
+      (id) => doc.actions.find((a) => a.id === id) as CgraphAction,
+    );
+    const lines = [
+      `# ${feature.name}`,
+      `Feature · ${plural(actions.length, 'action')} · ${SOURCE_LABEL[feature.source]}`,
+    ];
+    for (const action of actions) lines.push('', `## ${action.name}`, ...actionDigest(doc, action));
+    return `${lines.join('\n')}\n`;
+  }
+
+  const action = doc.actions.find((a) =>
+    [a.id.toLowerCase(), a.id.toLowerCase().replace(/^act:/, ''), a.name.toLowerCase()].includes(
+      wanted,
+    ),
+  );
+  if (action) {
+    const owner = doc.features.find((f) => f.id === action.feature);
+    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;
+  }
+
+  const keys = doc.features.map((f) => f.id.replace(/^feat:/, ''));
+  throw new Failure(
+    `No feature or action called "${query}".\nFeatures: ${keys.join(', ') || 'none'}\nActions: ${doc.actions.map((a) => a.name).join(', ') || 'none'}`,
+  );
+}
