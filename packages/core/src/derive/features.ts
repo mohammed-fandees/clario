@@ -1,0 +1,147 @@
+import type { CgraphFeature } from '@clario/schema';
+import type { Trigger } from '../detector.ts';
+
+/** A config override: actions matching any pattern belong to the named feature. */
+export interface FeatureRule {
+  name: string;
+  /** Patterns against the action name (`POST /auth/*`). `*` matches any text, `/` included. */
+  actions?: readonly string[];
+  /** Patterns against the entry's file (`src/billing/*`). */
+  files?: readonly string[];
+}
+
+export interface ActionInfo {
+  id: string;
+  name: string;
+  trigger: Trigger;
+  /** File of the entry node. */
+  module: string;
+}
+
+type Source = CgraphFeature['source'];
+
+const SOURCE_RANK: Readonly<Record<Source, number>> = {
+  config: 0,
+  'route-prefix': 1,
+  directory: 2,
+  community: 3,
+  ai: 4,
+};
+
+/** Folders that say what kind of file it is, not what it is for. */
+const GENERIC_DIRS: ReadonlySet<string> = new Set([
+  'src',
+  'lib',
+  'app',
+  'api',
+  'pages',
+  'routes',
+  'handlers',
+  'controllers',
+  'commands',
+]);
+
+const slug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+const titleOf = (key: string): string => {
+  const text = key.replace(/-/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const globToRegExp = (pattern: string): RegExp =>
+  new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`);
+
+const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+/** First path segment that names something: not , a version, or a parameter. */
+function routePrefix(path: string | undefined): string | undefined {
+  const segment = path
+    ?.split('/')
+    .filter(Boolean)
+    .find((part) => part !== 'api' && !/^v\d+$/.test(part));
+  return segment && !/^[:{*]/.test(segment) ? slug(segment) || undefined : undefined;
+}
+
+const dirsOf = (module: string): string[] => module.split('/').slice(0, -1);
+
+function commonDirs(actions: readonly ActionInfo[]): number {
+  const all = actions.map((action) => dirsOf(action.module));
+  const first = all[0] ?? [];
+  let shared = 0;
+  while (shared < first.length && all.every((dirs) => dirs[shared] === first[shared])) shared++;
+  return shared;
+}
+
+/**
+ * The folder that tells this action's file apart from the others: skip the folders
+ * every entry shares and generic ones (`src`, `routes`), and fall back to the file name.
+ */
+function directoryKey(module: string, shared: number): string {
+  const dir = dirsOf(module)
+    .slice(shared)
+    .find((part) => !GENERIC_DIRS.has(part));
+  return dir ?? (module.split('/').at(-1) as string).replace(/\.[^.]+$/, '');
+}
+
+/**
+ * Groups actions into features. Order of precedence: config rules, route prefix,
+ * directory. Features come out sorted by id, each with its actions sorted.
+ */
+export function groupFeatures(
+  actions: readonly ActionInfo[],
+  rules: readonly FeatureRule[] = [],
+): CgraphFeature[] {
+  const compiled = rules.map((rule) => {
+    const id = slug(rule.name);
+    if (!id) throw new Error(`Feature name "${rule.name}" has no letters or digits`);
+    return {
+      name: rule.name,
+      id,
+      actions: (rule.actions ?? []).map(globToRegExp),
+      files: (rule.files ?? []).map(globToRegExp),
+    };
+  });
+  const shared = commonDirs(actions);
+
+  const features = new Map<string, CgraphFeature>();
+  for (const action of actions) {
+    const rule = compiled.find(
+      (candidate) =>
+        candidate.actions.some((pattern) => pattern.test(action.name)) ||
+        candidate.files.some((pattern) => pattern.test(action.module)),
+    );
+    const prefix = routePrefix(action.trigger.path);
+
+    let source: Source;
+    let key: string;
+    let name: string;
+    if (rule) {
+      [source, key, name] = ['config', rule.id, rule.name];
+    } else if (prefix) {
+      [source, key, name] = ['route-prefix', prefix, titleOf(prefix)];
+    } else {
+      key = slug(directoryKey(action.module, shared)) || 'other';
+      [source, name] = ['directory', titleOf(key)];
+    }
+
+    const id = `feat:${key}`;
+    const feature = features.get(id);
+    if (!feature) {
+      features.set(id, { id, name, source, actions: [action.id] });
+      continue;
+    }
+    feature.actions.push(action.id);
+    if (SOURCE_RANK[source] < SOURCE_RANK[feature.source]) {
+      feature.source = source;
+      feature.name = name;
+    }
+  }
+
+  return [...features.values()]
+    .map((feature) => ({ ...feature, actions: feature.actions.sort() }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}

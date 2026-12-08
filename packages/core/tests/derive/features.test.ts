@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { type ActionInfo, groupFeatures } from '../../src/index.ts';
+
+const http = (method: string, path: string, module = 'src/routes/auth.js'): ActionInfo => ({
+  id: `act:${method} ${path}`,
+  name: `${method} ${path}`,
+  trigger: { kind: 'http', detector: 'express', method, path },
+  module,
+});
+
+const cli = (command: string, module: string): ActionInfo => ({
+  id: `act:${command}`,
+  name: command,
+  trigger: { kind: 'cli', detector: 'commander', command },
+  module,
+});
+
+const summary = (features: ReturnType<typeof groupFeatures>) =>
+  features.map((f) => `${f.id} | ${f.name} | ${f.source} | ${f.actions.join(', ')}`);
+
+describe('groupFeatures: route prefix', () => {
+  it('groups routes by their first path segment', () => {
+    const features = groupFeatures([
+      http('POST', '/auth/login'),
+      http('POST', '/auth/logout'),
+      http('GET', '/orders/:id', 'src/routes/orders.js'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:auth | Auth | route-prefix | act:POST /auth/login, act:POST /auth/logout',
+      'feat:orders | Orders | route-prefix | act:GET /orders/:id',
+    ]);
+  });
+
+  it('looks past an api or version segment', () => {
+    const features = groupFeatures([
+      http('GET', '/api/users'),
+      http('DELETE', '/api/v2/users/:id'),
+      http('GET', '/v1/user-profiles'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:user-profiles | User profiles | route-prefix | act:GET /v1/user-profiles',
+      'feat:users | Users | route-prefix | act:DELETE /api/v2/users/:id, act:GET /api/users',
+    ]);
+  });
+
+  it('falls back to the directory for a route with no usable prefix', () => {
+    const features = groupFeatures([
+      http('GET', '/', 'src/health/ping.js'),
+      http('GET', '/:id', 'src/health/ping.js'),
+      http('GET', '/{id}', 'src/health/ping.js'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:ping | Ping | directory | act:GET /, act:GET /:id, act:GET /{id}',
+    ]);
+  });
+});
+
+describe('groupFeatures: directory', () => {
+  it('groups non-route actions by the directory that tells them apart', () => {
+    const features = groupFeatures([
+      cli('charge', 'src/billing/charge.js'),
+      cli('refund', 'src/billing/refund.js'),
+      cli('invite', 'src/users/invite.js'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:billing | Billing | directory | act:charge, act:refund',
+      'feat:users | Users | directory | act:invite',
+    ]);
+  });
+
+  it('skips generic folder names, and uses the file name when no folder is left', () => {
+    const features = groupFeatures([
+      cli('add', 'src/commands.js'),
+      cli('list', 'src/commands.js'),
+      cli('sync', 'src/cli.js'),
+      cli('seed', 'src/routes/seed.js'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:cli | Cli | directory | act:sync',
+      'feat:commands | Commands | directory | act:add, act:list',
+      'feat:seed | Seed | directory | act:seed',
+    ]);
+  });
+
+  it('names a feature "other" when the file name has no letters or digits to make an id from', () => {
+    expect(summary(groupFeatures([cli('run', 'src/ملف.js')]))).toEqual([
+      'feat:other | Other | directory | act:run',
+    ]);
+  });
+
+  it('skips src when it is not shared by every entry', () => {
+    const features = groupFeatures([cli('a', 'src/a.js'), cli('b', 'tools/b.js')]);
+    expect(features.map((f) => f.id)).toEqual(['feat:a', 'feat:tools']);
+  });
+
+  it('puts a lone action at the project root under its file name', () => {
+    expect(summary(groupFeatures([cli('run', 'index.js')]))).toEqual([
+      'feat:index | Index | directory | act:run',
+    ]);
+  });
+
+  it('merges a route prefix and a directory that name the same feature, route prefix winning', () => {
+    const features = groupFeatures([
+      cli('charge', 'src/billing/charge.js'),
+      cli('invite', 'src/users/invite.js'),
+      http('GET', '/billing/invoices', 'src/routes/invoices.js'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:billing | Billing | route-prefix | act:GET /billing/invoices, act:charge',
+      'feat:users | Users | directory | act:invite',
+    ]);
+  });
+});
+
+describe('groupFeatures: config rules', () => {
+  const actions = [
+    http('POST', '/auth/login'),
+    http('POST', '/auth/logout'),
+    http('GET', '/orders/:id', 'src/routes/orders.js'),
+    cli('seed', 'scripts/seed.js'),
+  ];
+
+  it('wins over the inferred grouping, matching action names with *', () => {
+    const features = groupFeatures(actions, [{ name: 'Sessions', actions: ['POST /auth/*'] }]);
+    expect(summary(features)).toEqual([
+      'feat:orders | Orders | route-prefix | act:GET /orders/:id',
+      'feat:scripts | Scripts | directory | act:seed',
+      'feat:sessions | Sessions | config | act:POST /auth/login, act:POST /auth/logout',
+    ]);
+  });
+
+  it('matches the entry file too', () => {
+    const features = groupFeatures(actions, [{ name: 'Tooling', files: ['scripts/*'] }]);
+    expect(features.find((f) => f.id === 'feat:tooling')?.actions).toEqual(['act:seed']);
+  });
+
+  it('gives the first matching rule the action', () => {
+    const features = groupFeatures(actions, [
+      { name: 'Login only', actions: ['POST /auth/login'] },
+      { name: 'Everything auth', actions: ['* /auth/*'] },
+    ]);
+    expect(summary(features).slice(0, 2)).toEqual([
+      'feat:everything-auth | Everything auth | config | act:POST /auth/logout',
+      'feat:login-only | Login only | config | act:POST /auth/login',
+    ]);
+  });
+
+  it('treats other regex characters in a pattern as plain text', () => {
+    const features = groupFeatures(
+      [cli('a.b', 'src/x.js'), cli('axb', 'src/x.js')],
+      [{ name: 'Dotted', actions: ['a.b'] }],
+    );
+    expect(features.find((f) => f.id === 'feat:dotted')?.actions).toEqual(['act:a.b']);
+  });
+
+  it('leaves a rule with no patterns matching nothing', () => {
+    expect(summary(groupFeatures([cli('run', 'index.js')], [{ name: 'Empty' }]))).toEqual([
+      'feat:index | Index | directory | act:run',
+    ]);
+  });
+
+  it('refuses a feature name with nothing to make an id from', () => {
+    expect(() => groupFeatures(actions, [{ name: '!!!', actions: ['*'] }])).toThrow(
+      'Feature name "!!!" has no letters or digits',
+    );
+  });
+});
