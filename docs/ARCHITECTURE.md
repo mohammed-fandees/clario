@@ -81,15 +81,17 @@ discover ─► extract (adapter) ─► link ─► enrich ─► derive ─►
 ```ts
 export interface LanguageAdapter {
   readonly id: string;                       // "js"
-  readonly extensions: readonly string[];    // [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"]
-  createSession(input: AdapterInput): Promise<AdapterSession>;
+  readonly extensions: readonly string[];    // [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]
+  analyze(input: ProjectInput): AnalysisResult;
 }
 
-export interface AdapterSession {
-  extract(file: SourceFile): FileFacts;
-  resolveCall(site: CallSiteFact): ResolvedTarget[];   // 0..n targets, each with confidence
-  dispose(): void;
+export interface AnalysisResult {
+  modules: ModuleLinks[];   // imports and exports, no hash yet
+  nodes: CgraphNode[];      // functions, plus external, dynamic and module-init nodes
+  edges: EdgeDraft[];       // edges without ids
 }
+
+export function assembleGraph(results: AnalysisResult | AnalysisResult[]): Graph;
 
 export interface EntryDetector {
   readonly id: string;                       // "express"
@@ -97,6 +99,8 @@ export interface EntryDetector {
   detect(graph: ReadonlyGraph, facts: FactIndex): DetectedEntry[];
 }
 ```
+
+An adapter analyzes the whole project in one call. For the JS adapter that means one TypeScript program and one checker, so resolving a call across files costs nothing extra. `assembleGraph` merges the results of several adapters, sorts everything into file order, gives each edge its content-hash id, and rejects dangling endpoints or duplicates with a `GraphError` that lists every problem. Per-file caching belongs on top of `analyze` once real projects show it's needed.
 
 Adding Python later means one new package implementing `LanguageAdapter`. Nothing in `core`, `cli` or `viewer` changes.
 
@@ -135,16 +139,23 @@ Rules behind the IDs:
 - TypeScript overload signatures, abstract members, `declare` functions and type-level code produce no nodes.
 - Output is sorted by ID. Parsing is error-tolerant, so a syntax error does not hide the valid functions in the rest of the file.
 
-### 4.2 Indirect calls
+### 4.2 Calls and indirect calls
 
-| Pattern | Strategy | Confidence |
+Implemented in `@clario/lang-js` (`analyzeProject`); `packages/lang-js/tests/link.test.ts` is the specification.
+
+| Pattern | Edge | Confidence |
 |---|---|---|
-| `fn(cb)` where `cb` is a known function | edge `passes` from caller to `cb`, plus `invokes` from `fn` to `cb` if `fn` calls its parameter | certain / likely |
-| `promise.then(h)`, `.catch(h)`, `.finally(h)` | edge `then` from the function owning the promise chain to `h`; ordered after the producing call | certain |
-| `await x()` | normal `call` edge with `await: true` (drives step ordering) | certain |
-| `emitter.emit('evt')` / `emitter.on('evt', h)` | match by event name string literal, scoped to emitter instance type when the checker knows it | likely (same instance type) / guess (name only) |
-| Dynamic dispatch `obj[key]()` | unresolved edge to a `dynamic` placeholder node | unknown |
-| Method on typed receiver `user.save()` | TS checker resolves the declaration (works on JS via `allowJs` + JSDoc inference) | certain / likely |
+| `add(x)`, `this.reset()`, `api.ping()`, `Clock.now()` | `call` to the declaration the checker finds, through imports, `require`, re-exports and object shorthand | certain |
+| `store.save()` with the receiver type inferred | `call` | likely in JavaScript, certain in TypeScript (declared types) |
+| `new Store()` | `new` to `Store.constructor`; no edge when the class has none | certain |
+| `await x()` | `await: true` on the edge (drives step ordering) | — |
+| `bcrypt.compare()` from `import bcrypt from 'bcrypt'` | `call` to external node `pkg:bcrypt#compare` | certain |
+| `each(list, log)` or an inline callback | `passes` from the caller to `log`, plus `invokes` from `each` to `log` if `each` calls that parameter | certain / likely |
+| `p.then(h)`, `.catch(h)`, `.finally(h)` | `then` from the function owning the chain to `h`, positioned at `then`/`catch`/`finally`, so it sorts after the producing call | certain |
+| `bus.emit('signup')` and `bus.on('signup', h)` | `event` to `h` with `via: "signup"` | likely when both receivers have the same known type, guess when either is unknown, none when the types differ |
+| `obj[key]()`, `import(name)`, `require(name)` | `dynamic` to the module's `<dynamic>` node | unknown |
+
+Every edge carries its call site in `at` and, for calls, the argument text (40 chars at most) mapped to the callee's parameter names (rest parameters included). Top-level code calls from a `<module>` node (`module-init`), added only for modules whose top level calls something. Calls the checker can't place (globals, results of package calls such as `router.post`) produce no edge; entry detectors handle registrations like that.
 
 ### 4.3 Module resolution
 Implemented in `@clario/lang-js` (`resolveModules`); `packages/lang-js/tests/resolve.test.ts` is the specification.

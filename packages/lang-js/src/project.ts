@@ -1,0 +1,105 @@
+import { isBuiltin } from 'node:module';
+import { isAbsolute, join, relative } from 'node:path';
+import type { ProjectInput } from '@clario/core';
+import ts from 'typescript';
+import { languageOf } from './languages.ts';
+
+const CONFIG_FILES = ['tsconfig.json', 'jsconfig.json'];
+
+/** npm package name at the start of a bare specifier; the rest is a subpath. */
+const PACKAGE_NAME = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*(?=\/|$)/;
+
+/** One TypeScript program over the scanned files, shared by resolution and linking. */
+export interface Project {
+  /** Scanned files, unique and sorted. */
+  ids: string[];
+  checker: ts.TypeChecker;
+  sourceFile(id: string): ts.SourceFile;
+  /** Module id an import specifier points at: a project file, `pkg:<name>` or `unresolved:<specifier>`. */
+  resolveSpecifier(specifier: string, containingFile: string): string;
+}
+
+export function createProject({ root, files, aliases = {} }: ProjectInput): Project {
+  for (const file of files) languageOf(file);
+
+  const options = compilerOptions(root);
+  const host = ts.createCompilerHost(options);
+  const program = ts.createProgram({
+    rootNames: files.map((file) => join(root, file)),
+    options,
+    host,
+  });
+  const known = new Set(files);
+  const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
+
+  const toProjectPath = (absolute: string): string =>
+    relative(root, absolute).split('\\').join('/');
+
+  const resolveWith = (specifier: string, containingFile: string): string | null => {
+    const { resolvedModule } = ts.resolveModuleName(specifier, containingFile, options, host);
+    if (!resolvedModule) return null;
+    if (resolvedModule.isExternalLibraryImport) {
+      return `pkg:${resolvedModule.packageId?.name ?? packageName(specifier) ?? specifier}`;
+    }
+    const path = toProjectPath(resolvedModule.resolvedFileName);
+    return known.has(path) ? path : `unresolved:${specifier}`;
+  };
+
+  return {
+    ids: [...known].sort(),
+    checker: program.getTypeChecker(),
+    sourceFile(id) {
+      const sourceFile = program.getSourceFile(join(root, id));
+      if (!sourceFile) throw new Error(`Could not read ${id}`);
+      return sourceFile;
+    },
+    resolveSpecifier(specifier, containingFile) {
+      if (isBuiltin(specifier)) return `pkg:node:${specifier.replace(/^node:/, '')}`;
+
+      const viaProject = resolveWith(specifier, containingFile);
+      if (viaProject) return viaProject;
+
+      for (const [alias, target] of aliasEntries) {
+        if (specifier !== alias && !specifier.startsWith(`${alias}/`)) continue;
+        const rewritten = join(root, target, specifier.slice(alias.length));
+        return resolveWith(rewritten, containingFile) ?? `unresolved:${specifier}`;
+      }
+
+      const name = packageName(specifier);
+      return name ? `pkg:${name}` : `unresolved:${specifier}`;
+    },
+  };
+}
+
+function compilerOptions(root: string): ts.CompilerOptions {
+  const defaults: ts.CompilerOptions = {
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ESNext,
+    allowImportingTsExtensions: true,
+    resolveJsonModule: true,
+  };
+  const configPath = CONFIG_FILES.map((name) => join(root, name)).find(ts.sys.fileExists);
+  const fromConfig = configPath
+    ? ts.parseJsonConfigFileContent(
+        ts.readConfigFile(configPath, ts.sys.readFile).config,
+        ts.sys,
+        root,
+      ).options
+    : {};
+  return {
+    ...defaults,
+    ...fromConfig,
+    allowJs: true,
+    noEmit: true,
+    // Only the given files are analyzed: don't pull in node_modules, @types or lib files.
+    noResolve: true,
+    noLib: true,
+    types: [],
+  };
+}
+
+function packageName(specifier: string): string | null {
+  if (specifier.startsWith('.') || isAbsolute(specifier)) return null;
+  return PACKAGE_NAME.exec(specifier)?.[0] ?? null;
+}
