@@ -3,7 +3,6 @@ import type { CgraphNode } from '@clario/schema';
 
 export const str = (value: string): ValueRef => ({ kind: 'string', value });
 export const fn = (node: string): ValueRef => ({ kind: 'function', node });
-export const pkg = (target: string): ValueRef => ({ kind: 'package', target });
 
 export const binding = (id: string, init?: ValueRef): ValueRef =>
   init ? { kind: 'binding', binding: id, init } : { kind: 'binding', binding: id };

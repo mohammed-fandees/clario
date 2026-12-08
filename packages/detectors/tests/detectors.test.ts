@@ -8,7 +8,7 @@ import {
   fallback,
   nodeBin,
 } from '../src/index.ts';
-import { binding, call, fn, graphOf, node, pkg, str } from './helpers.ts';
+import { binding, call, fn, graphOf, node, str } from './helpers.ts';
 
 const expressApp = binding(
   'src/app.js#app@1:0',
