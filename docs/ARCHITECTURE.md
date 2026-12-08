@@ -173,14 +173,29 @@ Each import specifier resolves in this order:
 Computed specifiers (``import(`./${name}.js`)``, `require(path)`) are skipped here; they become `dynamic` edges in M4.
 
 ### 4.4 Entry points (detectors)
-Each detector is a small plugin, tested against its own fixture:
 
-- `node-bin`: `package.json` `bin`, `main`, `exports`, top-level script side effects.
-- `express` / `fastify` / `koa`: `app.METHOD(path, ...handlers)`, `router.use` prefix composition.
-- `next`: `app/**/route.ts` exports, `pages/api/**`, server actions (`"use server"`).
-- `commander` / `yargs`: `.command(...).action(handler)`.
-- `dom-events`: `addEventListener`, JSX `onClick={...}` (phase 2, for front-end apps).
-- `fallback`: exported functions with zero internal callers.
+Implemented in `@clario/detectors` (`detectEntries`). Detectors never see syntax. Each adapter also returns `calls`: every call site as a language-neutral fact, with the following parts:
+
+- `callee` and `method`.
+- `target`: the resolved node, e.g. `pkg:express#Router`.
+- `receiver` and `args`, as `ValueRef`s:
+  - `binding`: a variable, named by where it is declared and carrying its initializer.
+  - `package`: a package export used as is.
+  - `call`: for chains.
+  - `function`, `string` or `unknown`.
+
+So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` call on a variable created by `pkg:express#Router`", whatever the language.
+
+| Detector | Applies when | Finds | Trigger |
+|---|---|---|---|
+| `node-bin` | `package.json` has `bin` | each bin file's `<module>` node | `bin`, `command` |
+| `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument | `http`, `method`, `path` |
+| `commander` | depends on `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
+| `fallback` | always, last | exported functions and methods with no caller in the project, not already found | `export` |
+
+Detectors run in that order, and each sees what earlier ones found. Planned next: `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`), `yargs`, `dom-events` (phase 2).
+
+Detector unit tests use hand-written facts, so they stay language-neutral. `tooling/integration` runs the real pipeline (lang-js → `assembleGraph` → `detectEntries`) on the `fixtures/js/detect-*` projects.
 
 ### 4.5 Features, slicing and noise
 

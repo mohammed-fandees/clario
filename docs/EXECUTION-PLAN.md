@@ -66,6 +66,7 @@ Done: `@clario/core` (`assembleGraph`, adapter contract) and `analyzeProject`/`j
 ### M5 — Entry detectors → `@clario/detectors@0.1.0`
 Fixtures: `node-bin`, `express` (with `router.use` prefixes), `commander`, exported-function fallback.
 Tests assert trigger metadata (`method`, `path`, command name) and entry node ID.
+Done: `@clario/detectors` with `node-bin`, `express`, `commander` and `fallback`, fed by call-site facts from lang-js. End-to-end fixture tests live in `tooling/integration`.
 
 ### M6 — Derive: actions, steps, features, noise, impact
 Tests: step order follows call-site order and `await`; slice stops at externals and depth limit; logger in 5/5 actions gets `utility`; features grouped by route prefix and directory; config override wins; `impact` on a changed span returns the right actions and features.

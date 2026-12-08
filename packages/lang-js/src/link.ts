@@ -1,7 +1,14 @@
-import type { AnalysisResult, EdgeDraft, LanguageAdapter, ProjectInput } from '@clario/core';
+import type {
+  AnalysisResult,
+  CallSite,
+  EdgeDraft,
+  LanguageAdapter,
+  ProjectInput,
+  ValueRef,
+} from '@clario/core';
 import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
-import { collectNodes, unwrap } from './extract.ts';
+import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { languageOf, SCRIPT_KINDS } from './languages.ts';
 import { createProject, type Project } from './project.ts';
 import { moduleLinks } from './resolve.ts';
@@ -12,6 +19,8 @@ type Position = [number, number];
 const MODULE_INIT = '<module>';
 const DYNAMIC = '<dynamic>';
 const MAX_ARG_LENGTH = 40;
+/** How many variable initializers deep a value is followed; enough for `const app = express()`. */
+const MAX_BINDING_DEPTH = 3;
 
 const PROMISE_HANDLERS = new Set(['then', 'catch', 'finally']);
 const EMIT_METHODS = new Set(['emit']);
@@ -58,6 +67,7 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
     modules: moduleLinks(project),
     nodes: [...nodes, ...linked.nodes],
     edges: linked.edges,
+    calls: linked.calls,
   };
 }
 
@@ -76,6 +86,9 @@ class Linker {
   private readonly invokedParams = new Map<string, Map<number, Position>>();
   private readonly emits: Emit[] = [];
   private readonly listeners: Listener[] = [];
+  private readonly calls: CallSite[] = [];
+  private readonly sites = new Map<ts.Node, CallSite>();
+  private readonly moduleOfFile = new Map<string, string>();
 
   constructor(
     private readonly project: Project,
@@ -85,6 +98,7 @@ class Linker {
     this.checker = project.checker;
     this.nodesById = new Map(nodes.map((node) => [node.id, node]));
     for (const [declaration, id] of declarations) this.declarationsById.set(id, declaration);
+    for (const id of project.ids) this.moduleOfFile.set(project.sourceFile(id).fileName, id);
   }
 
   linkFile(id: string): void {
@@ -101,7 +115,7 @@ class Linker {
     ts.forEachChild(sourceFile, (child) => visit(child, moduleOwner));
   }
 
-  finish(): { nodes: CgraphNode[]; edges: EdgeDraft[] } {
+  finish(): { nodes: CgraphNode[]; edges: EdgeDraft[]; calls: CallSite[] } {
     for (const emit of this.emits) {
       for (const listener of this.listeners) {
         if (listener.event !== emit.event) continue;
@@ -117,7 +131,11 @@ class Linker {
         });
       }
     }
-    return { nodes: [...this.extraNodes.values()], edges: [...this.edges.values()] };
+    const calls = [...this.calls].sort(
+      (a, b) =>
+        compare(a.module, b.module) || compare(a.at[0], b.at[0]) || compare(a.at[1], b.at[1]),
+    );
+    return { nodes: [...this.extraNodes.values()], edges: [...this.edges.values()], calls };
   }
 
   private linkCall(
@@ -129,6 +147,7 @@ class Linker {
     const callee = unwrap(call.expression);
     const args = call.arguments ?? ts.factory.createNodeArray<ts.Expression>();
     const at = position(sourceFile, call);
+    this.calls.push(this.describeCall(call, owner()));
 
     if (ts.isCallExpression(call) && isComputedLoad(call)) {
       this.addDynamic(owner(), moduleId, at);
@@ -205,6 +224,88 @@ class Linker {
     this.recordEvent(call, callee, args, owner, at);
   }
 
+  /** A call as a language-neutral fact, for entry detectors. */
+  private describeCall(call: ts.CallExpression | ts.NewExpression, owner: string): CallSite {
+    const cached = this.sites.get(call);
+    if (cached) return cached;
+    const sourceFile = call.getSourceFile();
+    const moduleId = this.moduleOf(call);
+    const callee = unwrap(call.expression);
+    const isNew = ts.isNewExpression(call);
+    const site: CallSite = {
+      module: moduleId,
+      owner,
+      callee: `${isNew ? 'new ' : ''}${calleeLabel(callee)}`,
+      args: (call.arguments ?? []).map((arg) => this.valueOf(arg, owner, 0)),
+      at: position(sourceFile, call),
+    };
+    if (ts.isPropertyAccessExpression(callee)) site.method = callee.name.text;
+    const target = this.resolveCallee(callee, isNew, moduleId);
+    if (target) {
+      site.target = target.kind === 'project' ? target.id : `${target.module}#${target.path}`;
+    }
+    if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
+      site.receiver = this.valueOf(callee.expression, owner, 0);
+    }
+    this.sites.set(call, site);
+    return site;
+  }
+
+  private valueOf(expression: ts.Expression, owner: string, depth: number): ValueRef {
+    const value = unwrap(expression);
+    if (ts.isStringLiteralLike(value)) return { kind: 'string', value: value.text };
+    if (ts.isCallExpression(value) || ts.isNewExpression(value)) {
+      return { kind: 'call', site: this.describeCall(value, owner) };
+    }
+    const fn = this.functionTarget(value);
+    if (fn) return { kind: 'function', node: fn };
+    if (ts.isIdentifier(value)) {
+      const binding = this.bindingOf(value, depth);
+      if (binding) return binding;
+    }
+    const external = this.externalTarget(value);
+    if (external?.kind === 'external') {
+      return { kind: 'package', target: `${external.module}#${external.path}` };
+    }
+    return { kind: 'unknown', text: shorten(value.getText()) };
+  }
+
+  /** A variable declared in the project, named by where it is declared so imports agree. */
+  private bindingOf(identifier: ts.Identifier, depth: number): ValueRef | null {
+    const symbol = this.checker.getSymbolAtLocation(identifier);
+    const resolved =
+      symbol && symbol.flags & ts.SymbolFlags.Alias
+        ? this.checker.getAliasedSymbol(symbol)
+        : symbol;
+    const declaration = resolved?.valueDeclaration;
+    if (!declaration || !ts.isVariableDeclaration(declaration)) return null;
+    if (!ts.isIdentifier(declaration.name)) return null;
+    const moduleId = this.moduleOfFile.get(declaration.getSourceFile().fileName);
+    if (moduleId === undefined) return null;
+    const [line, column] = position(declaration.getSourceFile(), declaration.name);
+    const ref: ValueRef = {
+      kind: 'binding',
+      binding: `${moduleId}#${declaration.name.text}@${line}:${column}`,
+    };
+    if (declaration.initializer && depth < MAX_BINDING_DEPTH) {
+      ref.init = this.valueOf(declaration.initializer, this.ownerOf(declaration), depth + 1);
+    }
+    return ref;
+  }
+
+  /** The node whose code contains a syntax node: the nearest declared function, or `<module>`. */
+  private ownerOf(node: ts.Node): string {
+    for (let current = node.parent; current; current = current.parent) {
+      const declared = this.declarations.get(current);
+      if (declared) return declared;
+    }
+    return `${this.moduleOf(node)}#${MODULE_INIT}`;
+  }
+
+  private moduleOf(node: ts.Node): string {
+    return this.moduleOfFile.get(node.getSourceFile().fileName) as string;
+  }
+
   private recordEvent(
     call: ts.CallExpression | ts.NewExpression,
     callee: ts.Expression,
@@ -279,6 +380,8 @@ class Linker {
   private functionOfDeclaration(declaration: ts.Node, isNew: boolean): string | null {
     const direct = this.declarations.get(declaration);
     if (direct) return direct;
+    // A namespace import or `require` of a whole module resolves to the module itself.
+    if (ts.isSourceFile(declaration)) return null;
     if (
       (ts.isVariableDeclaration(declaration) ||
         ts.isPropertyDeclaration(declaration) ||
@@ -475,14 +578,22 @@ function isAwaited(call: ts.Node): boolean {
   return ts.isAwaitExpression(node);
 }
 
+function compare(a: string | number, b: string | number): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function shorten(text: string): string {
+  const raw = text.replace(/\s+/g, ' ');
+  return raw.length > MAX_ARG_LENGTH ? `${raw.slice(0, MAX_ARG_LENGTH - 1)}…` : raw;
+}
+
 function argument(
   arg: ts.Expression,
   index: number,
   params: readonly string[] | undefined,
   sourceFile: ts.SourceFile,
 ): { expr: string; param?: string } {
-  const raw = arg.getText(sourceFile).replace(/\s+/g, ' ');
-  const expr = raw.length > MAX_ARG_LENGTH ? `${raw.slice(0, MAX_ARG_LENGTH - 1)}…` : raw;
+  const expr = shorten(arg.getText(sourceFile));
   const param = paramFor(index, params);
   return param ? { expr, param } : { expr };
 }

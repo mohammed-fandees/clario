@@ -18,6 +18,7 @@ const project = (edges: EdgeDraft[]): AnalysisResult => ({
   ],
   nodes: [fn('src/b.js#b'), fn('src/a.js#a'), fn('src/a.js#helper')],
   edges,
+  calls: [],
 });
 
 describe('assembleGraph', () => {
@@ -64,6 +65,7 @@ describe('assembleGraph', () => {
         modules: [{ id: 'src/c.py', language: 'python', imports: [], exports: [] }],
         nodes: [fn('src/c.py#c')],
         edges: [call('src/c.py#c', 'src/a.js#a', [1, 0])],
+        calls: [],
       },
     ]);
     expect(graph.modules.map((m) => m.id)).toEqual(['src/a.js', 'src/b.js', 'src/c.py']);
