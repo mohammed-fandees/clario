@@ -1,5 +1,11 @@
 # @clario/core
 
+## 0.2.1
+
+### Patch Changes
+
+- dcf2eeb: Scans skip `test/`, `tests/`, `fixtures/` and `__mocks__` folders by default. In a monorepo, features are named after each package instead of `packages` or `apps`. `clario context` shows where same-named actions live and asks which one you mean instead of picking one.
+
 ## 0.2.0
 
 ### Minor Changes

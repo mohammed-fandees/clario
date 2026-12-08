@@ -1,6 +1,6 @@
 {
   "name": "@clario/core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Language-neutral core of Clario: adapter contract and graph assembly.",
   "license": "Apache-2.0",
