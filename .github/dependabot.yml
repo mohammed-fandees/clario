@@ -8,6 +8,13 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    ignore:
+      # Types track the lowest supported Node (engines: >=22), not the newest.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # lang-js stays on TypeScript 6: TypeScript 7 only ships its compiler API as unstable.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       # One PR for low-risk bumps keeps the review queue short.
       minor-and-patch:

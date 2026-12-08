@@ -54,6 +54,8 @@ jobs:
       - run: pnpm commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
       # Squash merges use the PR title as the commit on main, so it follows the same rules.
       - name: Lint PR title
+        # Dependabot capitalises its titles; its commits are skipped by commitlint.config.js too.
+        if: github.actor != 'dependabot[bot]'
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: echo "$TITLE" | pnpm commitlint
