@@ -1,7 +1,7 @@
 pre-commit:
   commands:
     biome:
-      glob: "*.{js,mjs,cjs,ts,tsx,json,jsonc}"
+      glob: "*.{js,mjs,cjs,ts,tsx,json,jsonc,yml,yaml}"
       run: pnpm biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
 
 commit-msg:
