@@ -14,6 +14,7 @@ const listFiles = (dir: string): string[] =>
   );
 
 const modules = listFiles(projectRoot)
+  .filter((file) => file.endsWith('.js'))
   .map((file) => ({
     path: relative(projectRoot, file).split('\\').join('/'),
     text: readFileSync(file, 'utf8'),

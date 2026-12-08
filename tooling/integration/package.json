@@ -1,0 +1,16 @@
+{
+  "name": "@clario/integration",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@clario/core": "workspace:^",
+    "@clario/detectors": "workspace:^",
+    "@clario/lang-js": "workspace:^",
+    "@clario/schema": "workspace:^"
+  }
+}

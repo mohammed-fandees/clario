@@ -8,7 +8,7 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@clario/workspace-check"],
+  "ignore": ["@clario/integration", "@clario/workspace-check"],
   "privatePackages": {
     "version": true,
     "tag": false

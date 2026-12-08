@@ -1,0 +1,9 @@
+{
+  "name": "@acme/todo",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "todo": "./bin/todo.js",
+    "todo-admin": "bin/admin.js"
+  }
+}

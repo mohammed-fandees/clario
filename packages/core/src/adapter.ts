@@ -18,10 +18,45 @@ export type ModuleLinks = Pick<CgraphModule, 'id' | 'language' | 'imports' | 'ex
 /** An edge before `assembleGraph` gives it an id. */
 export type EdgeDraft = Omit<CgraphEdge, 'id'>;
 
+export type Position = [line: number, column: number];
+
+/**
+ * What an expression at a call site evaluates to, as far as static analysis can
+ * tell. Detectors match on this instead of on language syntax.
+ */
+export type ValueRef =
+  /** A variable, identified by where it is declared, with the value it was initialized to. */
+  | { kind: 'binding'; binding: string; init?: ValueRef }
+  /** A package export used as is: `program` from `import { program } from 'commander'`. */
+  | { kind: 'package'; target: string }
+  /** The result of another call, for chains such as `program.command('add').action(fn)`. */
+  | { kind: 'call'; site: CallSite }
+  | { kind: 'function'; node: string }
+  | { kind: 'string'; value: string }
+  | { kind: 'unknown'; text: string };
+
+/** Every call in the project, resolved or not: the raw material for entry detectors. */
+export interface CallSite {
+  module: string;
+  /** Node making the call (a function, or the module's `<module>` node). */
+  owner: string;
+  /** Structural label: `router.post`, `program.command().action`. */
+  callee: string;
+  /** Last property name of a member call: `post` in `router.post(...)`. */
+  method?: string;
+  /** Node id the call resolves to, project or external (`pkg:express#Router`). */
+  target?: string;
+  /** The object a member call is made on. */
+  receiver?: ValueRef;
+  args: ValueRef[];
+  at: Position;
+}
+
 export interface AnalysisResult {
   modules: ModuleLinks[];
   nodes: CgraphNode[];
   edges: EdgeDraft[];
+  calls: CallSite[];
 }
 
 /** One language. Adding a language means one new package implementing this. */

@@ -65,6 +65,22 @@ importers:
         specifier: ^0.23.9
         version: 0.23.9(typescript@7.0.2)
 
+  packages/detectors:
+    dependencies:
+      '@clario/core':
+        specifier: workspace:^
+        version: link:../core
+      '@clario/schema':
+        specifier: workspace:^
+        version: link:../schema
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: ^5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      tsdown:
+        specifier: ^0.23.9
+        version: 0.23.9(typescript@7.0.2)
+
   packages/lang-js:
     dependencies:
       '@clario/core':
@@ -102,6 +118,21 @@ importers:
       tsdown:
         specifier: ^0.23.9
         version: 0.23.9(typescript@7.0.2)
+
+  tooling/integration:
+    devDependencies:
+      '@clario/core':
+        specifier: workspace:^
+        version: link:../../packages/core
+      '@clario/detectors':
+        specifier: workspace:^
+        version: link:../../packages/detectors
+      '@clario/lang-js':
+        specifier: workspace:^
+        version: link:../../packages/lang-js
+      '@clario/schema':
+        specifier: workspace:^
+        version: link:../../packages/schema
 
   tooling/workspace-check: {}
 

@@ -426,7 +426,7 @@ export function unwrap(expression: ts.Expression): ts.Expression {
 }
 
 /** A short, stable label for a callee: `router.post`, `app.route().get`, `items[].map`. */
-function calleeLabel(expression: ts.Expression): string {
+export function calleeLabel(expression: ts.Expression): string {
   const node = unwrap(expression);
   if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) return node.text;
   if (node.kind === ts.SyntaxKind.ThisKeyword) return 'this';
