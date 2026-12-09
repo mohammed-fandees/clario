@@ -1,15 +1,33 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mohammed-fandees/clario/main/docs/images/banner.png" alt="Clario: see what your AI actually built. The viewer lights the login path of a small app, one call at a time." />
+</p>
+
 # clario
 
-Map how your code actually runs: entry points, call paths and features. Clario writes a portable `.cgraph` file that AI agents and tools can read instead of the whole repo.
+**See what your AI actually built.** Clario reads your project, finds where it starts (routes,
+commands, bins, exports), follows every call from there and groups the paths into features, in one
+portable file, `project.cgraph`. You read it in the viewer, your AI agent reads it in a few lines,
+and CI reads it on every pull request. Clario never runs your code.
 
 ```sh
-npx clario scan                      # write project.cgraph
-npx clario context auth              # short digest of a feature, for an AI agent
-npx clario query callers signToken   # who calls a function
-npx clario impact --base origin/main # which actions and features a branch touches
-npx clario validate                  # check a .cgraph file
+npx clario scan                          # map the project into project.cgraph
+npx clario view                          # watch an action's path light up, one call at a time
+npx clario context auth                  # a feature in a few lines, for an AI agent
+npx clario query callers signToken       # who calls a function
+npx clario impact --base origin/main     # the actions and features a branch touches
+npx clario validate                      # check a .cgraph file against the format
 ```
 
-Needs Node 22 or newer. Clario reads your code and never runs it.
+Needs Node 22 or newer. Works on JavaScript and TypeScript projects today; languages plug in as
+adapters that write the same format.
 
-Full usage, config and the file format: https://github.com/mohammed-fandees/clario
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mohammed-fandees/clario/main/docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code in the side panel" />
+</p>
+
+- **Documentation:** [clario.fandees.tech/docs](https://clario.fandees.tech/docs/), also
+  [in Arabic](https://clario.fandees.tech/ar/docs/)
+- **Source and the GitHub Action:** [github.com/mohammed-fandees/clario](https://github.com/mohammed-fandees/clario)
+- **Changelog:** [CHANGELOG.md](https://github.com/mohammed-fandees/clario/blob/main/packages/cli/CHANGELOG.md)
+
+Apache-2.0. "Clario" and its logo are trademarks of the project owner.
