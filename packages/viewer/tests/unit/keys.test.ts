@@ -57,4 +57,46 @@ describe('keyCommand', () => {
   it('ignores everything else', () => {
     expect(press('a')).toBeUndefined();
   });
+
+  it('steps with J and K, and with the arrow keys', () => {
+    expect(press('j')).toBe('next');
+    expect(press('k')).toBe('previous');
+    expect(press('ArrowRight')).toBe('next');
+    expect(press('ArrowLeft')).toBe('previous');
+  });
+
+  it('plays and pauses with Space', () => {
+    expect(press(' ')).toBe('toggle-play');
+  });
+
+  it('opens the editor with O', () => {
+    expect(press('o')).toBe('open-editor');
+  });
+
+  it('ignores the stepping keys while typing', () => {
+    for (const key of ['j', 'k', 'o', ' ', 'ArrowLeft', 'ArrowRight']) {
+      expect(press(key, { target: input() })).toBeUndefined();
+    }
+  });
+
+  it('leaves Space to a focused button, link or tab, so they still activate', () => {
+    const control = { closest: (selector: string) => (selector.includes('button') ? {} : null) };
+    expect(press(' ', { target: control })).toBeUndefined();
+  });
+
+  it('leaves the arrow keys to a focused tab list', () => {
+    const tab = { closest: (selector: string) => (selector.includes('tablist') ? {} : null) };
+    expect(press('ArrowRight', { target: tab })).toBeUndefined();
+  });
+
+  it('ignores the stepping keys with a modifier held', () => {
+    expect(press('j', { ctrlKey: true })).toBeUndefined();
+    expect(press('o', { metaKey: true })).toBeUndefined();
+    expect(press(' ', { altKey: true })).toBeUndefined();
+  });
+
+  it('takes capitals too, so Caps Lock does not break the keys', () => {
+    expect(press('J')).toBe('next');
+    expect(press('O')).toBe('open-editor');
+  });
 });

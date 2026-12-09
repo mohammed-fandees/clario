@@ -18,3 +18,6 @@ export const failingBridge = (code: 'unavailable' | 'not-found' | 'invalid'): Ho
 });
 
 export const renderApp = (bridge: HostBridge) => render(<App bridge={bridge} />);
+
+export const bridgeWith = (options: Parameters<typeof createMemoryBridge>[0]): HostBridge =>
+  createMemoryBridge(options);

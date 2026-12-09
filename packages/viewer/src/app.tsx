@@ -9,6 +9,7 @@ import { Timeline } from './shell/timeline.tsx';
 import { TopBar } from './shell/top-bar.tsx';
 import { StoreProvider, useViewer } from './state/context.tsx';
 import { createViewerStore } from './state/store.ts';
+import { usePlayback } from './state/use-playback.ts';
 import { useShortcuts } from './state/use-shortcuts.ts';
 import { useUrlSync } from './state/use-url-sync.ts';
 
@@ -20,6 +21,7 @@ function Shell({ bridge }: { bridge: HostBridge }) {
   useEffect(reload, [reload]);
   useShortcuts();
   useUrlSync();
+  usePlayback();
 
   const ready = load.status === 'ready';
   const hasFeatures = ready && load.index.document.features.length > 0;
@@ -42,7 +44,7 @@ function Shell({ bridge }: { bridge: HostBridge }) {
           <Sidebar index={load.index} />
           <Canvas />
           <Timeline />
-          <Inspector message="Pick an action to inspect each step: what it received, what it calls, and its code." />
+          <Inspector />
         </>
       )}
     </div>
