@@ -2,46 +2,140 @@
 
 See what your AI actually built.
 
-Clario scans a codebase, finds its entry points, traces every call path, groups them into features, and writes a portable `.cgraph` map. AI agents read the map instead of the whole repo. A viewer that lights up one path at a time is on the way.
+Clario reads your project, finds where it starts (routes, commands, bins, exports), follows every call from there, and groups those paths into features. It writes all of it to one portable file, `project.cgraph`. AI agents read that map instead of crawling the whole repo, and you get answers like "what runs when someone logs in?" in a few lines.
 
-> Status: `0.1.0`, the first release. The CLI works on JavaScript and TypeScript projects. The viewer is not built yet.
+> Status: `0.1.x`. The CLI works on JavaScript and TypeScript projects. The visual viewer (`clario view`) ships in `0.2`.
 
-## Try it
+## Quick start
 
-Needs Node 22 or newer.
+Needs Node 22 or newer. Run it in your project folder:
 
 ```sh
 npx clario scan
 ```
 
-That reads the project in the current folder and writes `project.cgraph` next to it. Clario never runs your code; it only reads it.
-
-```sh
-npx clario context auth                              # a short digest of the "auth" feature
-npx clario query callers signToken --json            # who calls signToken
-npx clario impact --base origin/main                 # what a branch touches
-npx clario validate                                  # is project.cgraph well formed
+```
+Wrote project.cgraph: 17 functions, 2 actions, 1 feature.
 ```
 
-### Commands
+Then ask about what it found:
+
+```sh
+npx clario context
+```
+
+```
+# express-auth
+javascript · 1 feature · 2 actions
+
+## Auth
+- POST /auth/login
+- POST /auth/logout
+
+Ask for one with: clario context <feature or action>
+```
+
+```sh
+npx clario context auth
+```
+
+```
+# Auth
+Feature · 2 actions · grouped by route prefix
+
+## POST /auth/login
+Starts at router.post('/auth/login')$0 (src/routes/auth.js:8)
+- router.post('/auth/login')$0 -> AuthService.login (email=req.body.email, password=req.body.password) [await] src/services/auth.js:9
+  - AuthService.login -> findByEmail (email) [await] src/repo/users.js:5
+  - AuthService.login -> bcrypt compare (password, user.passwordHash) [await, external]
+  - AuthService.login -> signToken (payload={ sub: user.id }) src/lib/token.js:5
+    - signToken -> jsonwebtoken sign (payload, SECRET, { expiresIn: '1h' }) [external]
+Left out as noise: log (src/lib/logger.js:1)
+```
+
+Clario never runs your code. It only reads it.
+
+## What you get
+
+- **Entry points, found for you.** Express routes, Commander commands, `bin` entries in `package.json`, and exported functions nothing else calls each become an *action*.
+- **Every call path, in order.** Each action lists its steps as the code runs them, with the arguments each call receives, `await`s, and calls into packages marked `external`.
+- **Hidden calls, linked.** Callbacks, functions passed as values, promise chains and event listeners are followed too. Each call says how sure Clario is: `certain`, `likely`, `guess` or `unknown`.
+- **Features, grouped.** Actions are grouped by your rules first, then by route prefix (`/auth/*`), then by folder.
+- **Noise, left out.** Loggers and small helpers shared by most actions stay out of the paths so the real work shows. Clario lists what it left out.
+- **Stable output.** Scanning the same code twice gives the same file, byte for byte, so `project.cgraph` diffs cleanly and is safe to commit.
+
+## Commands
 
 | Command | What it does |
 |---|---|
-| `clario scan [dir]` | Maps a project and writes `project.cgraph` (`--out` to choose where). Scanning the same code twice gives the same file, byte for byte. |
-| `clario validate [file]` | Checks a `.cgraph` file against the format. Exit code 0 when it is valid, 1 with the problems listed when it isn't. |
-| `clario query callers\|callees <id>` | Lists who calls a function, or what it calls. `<id>` can be a plain name if it is unique. `--json` for scripts and agents. |
-| `clario context [name]` | Prints a compact digest of one feature or action: entry point, steps in call order, arguments. With no name, an overview of the project. Made to paste into an AI agent's context. |
-| `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. Good for a CI comment. |
+| `clario scan [dir]` | Maps a project and writes `project.cgraph`. `--out <file>` picks where. |
+| `clario context [name]` | A short digest of one feature or action: entry point, steps in call order, arguments. With no name, an overview of the project. Made to paste into an AI agent's context. |
+| `clario query callers <id>` | Who calls a function. `<id>` can be a plain name if it is unique. `--json` for scripts. |
+| `clario query callees <id>` | What a function calls. |
+| `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. `--json` for CI. |
+| `clario validate [file]` | Checks a `.cgraph` file against the format. Lists the problems when it isn't valid. |
+
+`context` and `query` read `project.cgraph` from the current folder; pass `--file` (`-f`) to read another one.
 
 Exit codes: `0` ok, `1` the command couldn't do its job, `2` the command line was wrong.
 
-### What gets scanned
+## Use it with an AI agent
+
+Scan once, then point your agent at the map. Add something like this to your `AGENTS.md` or `CLAUDE.md`:
+
+```md
+This project has a Clario map. Before changing a feature, run
+`npx clario context <feature>` to see its entry points and call paths.
+Run `npx clario scan` again after you change how code is wired together.
+```
+
+The agent gets the path it needs in a few hundred tokens instead of opening file after file.
+
+## Use it in CI
+
+`clario impact` tells reviewers which actions a pull request touches:
+
+```sh
+npx clario impact --base origin/main
+```
+
+```
+1 file changed, touching 1 function.
+Actions: POST /auth/login
+Features: Auth
+```
+
+To post that on every pull request with GitHub Actions:
+
+```yaml
+name: Clario impact
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx clario impact --base origin/${{ github.base_ref }} > impact.txt
+      - run: gh pr comment ${{ github.event.pull_request.number }} --body-file impact.txt --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file impact.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+## What gets scanned
 
 Every `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` file, except `node_modules`, build output, tests and their data (`*.test.*`, `*.spec.*`, `__tests__`, `__mocks__`, `test/`, `tests/`, `fixtures/`), type declarations, and anything your `.gitignore` lists.
 
-Entry points come from Express routes, Commander commands, `bin` entries in `package.json`, and exported functions nothing else calls.
-
-### Config
+## Config
 
 Optional. Put a `clario.config.json` in the project root:
 
@@ -60,16 +154,20 @@ Optional. Put a `clario.config.json` in the project root:
 | `include`, `exclude` | Gitignore-style patterns. `include` limits the scan to matching files. |
 | `aliases` | Bundler aliases that `tsconfig` doesn't know, for module resolution. |
 | `maxDepth` | How many calls deep an action goes (default 12). |
-| `features` | Your own feature groups. Patterns match action names (`POST /auth/*`) or entry files (`src/billing/*`). They win over the automatic grouping. Add `icon` (`lock`, `database`, `api`, `clock`, `card`…) to pick the viewer icon; a rule with just `name` and `icon` sets the icon of the feature Clario found under that name. |
-| `noise` | Which helpers count as noise and stay out of the paths: `ignore` words, and `minActions`, `minShare`, `maxFanOut`, `maxLines`. |
+| `features` | Your own feature groups. Patterns match action names (`POST /auth/*`) or entry files (`src/billing/*`). They win over the automatic grouping. Add `icon` (`lock`, `user`, `database`, `api`, `clock`, `flow`, `chart`, `card`, `mail`, `file`, `search`, `terminal`, `settings`, `window`, `folder`) to pick the viewer icon; a rule with just `name` and `icon` sets the icon of the feature Clario found under that name. |
+| `noise` | Which helpers count as noise: `ignore` words, and the thresholds `minActions` (3), `minShare` (0.6), `maxFanOut` (2) and `maxLines` (20). A helper used by at least `minActions` actions and `minShare` of them, with at most `maxFanOut` callees and `maxLines` lines, is noise. |
 
 It's plain JSON on purpose: Clario doesn't execute config code.
+
+## The `.cgraph` format
+
+One JSON file with the project's functions (nodes), the calls between them (edges), the actions with their ordered steps, and the features. It is the same for every language, versioned on its own (`formatVersion`), and described in full in [docs/SCHEMA.md](docs/SCHEMA.md). Any tool can read it; `@clario/schema` validates it.
 
 ## Known limitations
 
 - Calls made through bundler-only aliases (the `aliases` option) aren't linked yet; `tsconfig` / `jsconfig` `paths` are. The import itself still resolves to the right file.
 - `impact` can't map files that were deleted, so it lists them and moves on.
-- JavaScript and TypeScript only.
+- JavaScript and TypeScript only for now. The format is language-neutral, so more languages can plug in.
 
 ## Docs
 
