@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -5.22 43.05 15.12" fill="none" role="img" aria-label="Clario">
+  <title>Clario</title>
+  <g fill="none" stroke="#E6E9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.555 1.848A3.5 4 0 1 0 6.555 8.152"/>
+    <path d="M10.355 -3.4V9"/>
+    <ellipse cx="17.655" cy="5" rx="3.5" ry="4"/>
+    <path d="M21.155 1.4V9"/>
+    <path d="M24.955 9V5.4A3.5 4.4 0 0 1 28.455 1"/>
+    <path d="M31.355 1.4V9"/>
+    <ellipse cx="38.655" cy="5" rx="3.5" ry="4"/>
+  </g>
+  <circle cx="31.355" cy="-2.800" r="1.62" fill="#F5A524"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -1.29 86.47 25.29" fill="none" role="img" aria-label="Clario">
+  <title>Clario</title>
+  <g><mask id="l-ch" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <path d="M17.21 6.605A7.5 7.5 0 1 0 17.21 17.395" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <path d="M17.21 6.605A7.5 7.5 0 1 0 17.21 17.395" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="17.21" cy="17.395" r="4.1" fill="#000"/>
+  </mask>
+  <rect width="24" height="24" fill="#E6E9F0" mask="url(#l-ch)"/>
+  <path d="M17.21 6.605A7.5 7.5 0 1 0 17.21 17.395" stroke="#F5A524" stroke-width="0.9" stroke-linecap="round" fill="none" mask="url(#l-node)"/>
+  <mask id="l-node" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <rect width="24" height="24" fill="#fff"/><circle cx="17.21" cy="17.395" r="4.1" fill="#000"/>
+  </mask>
+  <circle cx="17.21" cy="17.395" r="2.9" fill="#F5A524"/></g>
+  <g transform="translate(30.5 5.50) scale(1.3)"><g fill="none" stroke="#E6E9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.555 1.848A3.5 4 0 1 0 6.555 8.152"/>
+    <path d="M10.355 -3.4V9"/>
+    <ellipse cx="17.655" cy="5" rx="3.5" ry="4"/>
+    <path d="M21.155 1.4V9"/>
+    <path d="M24.955 9V5.4A3.5 4.4 0 0 1 28.455 1"/>
+    <path d="M31.355 1.4V9"/>
+    <ellipse cx="38.655" cy="5" rx="3.5" ry="4"/>
+  </g>
+  <circle cx="31.355" cy="-2.800" r="1.62" fill="#F5A524"/></g>
+</svg>
