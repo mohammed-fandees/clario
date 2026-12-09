@@ -4,7 +4,9 @@ See what your AI actually built.
 
 Clario reads your project, finds where it starts (routes, commands, bins, exports), follows every call from there, and groups those paths into features. It writes all of it to one portable file, `project.cgraph`. AI agents read that map instead of crawling the whole repo, and you get answers like "what runs when someone logs in?" in a few lines.
 
-> Status: `0.1.x`. The CLI works on JavaScript and TypeScript projects. The visual viewer ships with `clario view`.
+> Status: `0.4.x`. The CLI works on JavaScript and TypeScript projects. The visual viewer ships with `clario view`.
+
+**Documentation:** [clario.fandees.tech/docs](https://clario.fandees.tech/docs/) ([العربية](https://clario.fandees.tech/ar/docs/))
 
 ## Quick start
 
@@ -209,6 +211,7 @@ One JSON file with the project's functions (nodes), the calls between them (edge
 
 ## Docs
 
+- [User guide](https://clario.fandees.tech/docs/): every command, the viewer, agents, CI and config, with examples. Also [in Arabic](https://clario.fandees.tech/ar/docs/).
 - [Architecture](docs/ARCHITECTURE.md)
 - [`.cgraph` format](docs/SCHEMA.md)
 - [Execution plan](docs/EXECUTION-PLAN.md)

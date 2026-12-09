@@ -86,7 +86,8 @@ Warm light on a cool, deep background. Most dev tools use neon purple or cyan; a
 
 | Role | Font | Why |
 |---|---|---|
-| UI + docs | **IBM Plex Sans** / **IBM Plex Sans Arabic** | technical, neutral, open license, matching Arabic family for Arabic docs |
+| UI + docs | **IBM Plex Sans** | technical, neutral, open license |
+| Arabic | **Noto Sans Arabic** | same optical size and colour as Plex Sans in mixed Arabic and English lines, plain naskh forms that read well at 14–16px |
 | Code, IDs, CLI | **JetBrains Mono** | clear glyphs, ligatures optional |
 
 Scale: 12 / 13 / 14 (base) / 16 / 20 / 28. Dense UI uses 13.

@@ -3,6 +3,8 @@
   "version": "0.4.1",
   "description": "Map how your code actually runs: entry points, call paths and features.",
   "license": "Apache-2.0",
+  "homepage": "https://clario.fandees.tech/docs/",
+  "bugs": "https://github.com/mohammed-fandees/clario/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mohammed-fandees/clario.git",
