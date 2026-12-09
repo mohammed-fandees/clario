@@ -1,0 +1,149 @@
+import { readFile, stat } from 'node:fs/promises';
+import { extname } from 'node:path';
+import { sliceLines } from '@clario/host-bridge';
+import { Hono } from 'hono';
+import { PathMissing, PathRejected, resolveInside } from './paths.ts';
+
+export interface ViewAppOptions {
+  /** The project folder. `/api/source` and `/api/open` never reach outside it. */
+  root: string;
+  graphFile: string;
+  /** The built viewer. */
+  assetsDir: string;
+  openEditor: (file: string, line: number) => Promise<void>;
+}
+
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+const MAX_LINE = 10_000_000;
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function positiveInt(raw: string | undefined): number | undefined | null {
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return value >= 1 && value <= MAX_LINE ? value : null;
+}
+
+export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAppOptions): Hono {
+  const app = new Hono();
+
+  app.use('*', async (c, next) => {
+    const url = new URL(c.req.url);
+    // A page on another site can point its own name at 127.0.0.1; only our own names get in.
+    if (!LOCAL_HOSTS.has(url.hostname)) return c.text('Forbidden', 403);
+    const origin = c.req.header('origin');
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && origin && origin !== url.origin) {
+      return c.text('Forbidden', 403);
+    }
+    await next();
+    c.header('x-frame-options', 'DENY');
+    c.header('x-content-type-options', 'nosniff');
+    c.header('referrer-policy', 'no-referrer');
+  });
+
+  app.get('/api/graph', async (c) => {
+    try {
+      const body = await readFile(graphFile);
+      return c.body(new Uint8Array(body), 200, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+    } catch {
+      return c.text('The map is not there. Run `clario scan`.', 404);
+    }
+  });
+
+  app.get('/api/source', async (c) => {
+    const file = c.req.query('file');
+    const from = positiveInt(c.req.query('from'));
+    const to = positiveInt(c.req.query('to'));
+    if (!file || from === null || to === null) return c.text('Bad request', 400);
+    try {
+      const real = await resolveInside(root, file);
+      if ((await stat(real)).size > MAX_SOURCE_BYTES) return c.text('File too large', 413);
+      const text = await readFile(real, 'utf8');
+      return c.json({
+        file,
+        ...sliceLines(text, from ?? 1, to ?? Number.POSITIVE_INFINITY),
+      });
+    } catch (error) {
+      return refusal(c, error);
+    }
+  });
+
+  app.post('/api/open', async (c) => {
+    if (!c.req.header('content-type')?.toLowerCase().startsWith('application/json')) {
+      return c.text('Send JSON', 415);
+    }
+    const body: unknown = await c.req.json().catch(() => null);
+    const { file, line } = (body ?? {}) as { file?: unknown; line?: unknown };
+    const wanted = line === undefined ? 1 : line;
+    if (
+      typeof file !== 'string' ||
+      typeof wanted !== 'number' ||
+      !Number.isInteger(wanted) ||
+      wanted < 1 ||
+      wanted > MAX_LINE
+    ) {
+      return c.text('Bad request', 400);
+    }
+    let real: string;
+    try {
+      real = await resolveInside(root, file);
+    } catch (error) {
+      return refusal(c, error);
+    }
+    try {
+      await openEditor(real, wanted);
+    } catch {
+      return c.text("Couldn't open the editor.", 500);
+    }
+    return c.body(null, 204);
+  });
+
+  app.all('/api/*', (c) => c.text('Not found', 404));
+
+  app.get('*', async (c) => {
+    let requested: string;
+    try {
+      requested = decodeURIComponent(new URL(c.req.url).pathname);
+    } catch {
+      return c.text('Not found', 404);
+    }
+    const wantsFile = extname(requested) !== '';
+    let real: string;
+    try {
+      real = await resolveInside(assetsDir, wantsFile ? requested.slice(1) : 'index.html');
+    } catch {
+      return c.text('Not found', 404);
+    }
+    const isPage = real.endsWith('index.html');
+    return c.body(new Uint8Array(await readFile(real)), 200, {
+      'content-type': TYPES[extname(real).toLowerCase()] ?? 'application/octet-stream',
+      'cache-control': isPage ? 'no-cache' : 'public, max-age=31536000, immutable',
+    });
+  });
+
+  return app;
+}
+
+function refusal(c: { text: (body: string, status: 400 | 404 | 500) => Response }, error: unknown) {
+  if (error instanceof PathRejected) return c.text('That path is outside the project.', 400);
+  if (error instanceof PathMissing) return c.text('Not found', 404);
+  return c.text('Something went wrong.', 500);
+}

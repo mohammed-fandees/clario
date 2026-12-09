@@ -10,6 +10,7 @@ import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts'
 import { findNode, related, shortName, where } from './query.ts';
 import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
+import { viewCommand } from './view/command.ts';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -176,7 +177,7 @@ export function createMain(io: Io): CommandDef {
 
   return defineCommand({
     meta: { name: 'clario', version: pkg.version, description: pkg.description },
-    subCommands: { scan, validate, query, context, impact: impactCommand },
+    subCommands: { scan, validate, query, context, impact: impactCommand, view: viewCommand(io) },
   });
 }
 

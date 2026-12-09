@@ -307,7 +307,14 @@ clario impact --base <ref>   features and actions touched by a git diff
 clario validate <file>       check a .cgraph file against the schema
 ```
 
-Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages; `typescript` and `citty` stay external dependencies.
+Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
+
+`clario view` rules, each covered by tests in `packages/cli/tests/view`:
+
+- It binds `127.0.0.1` only, and rejects any request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (DNS rebinding) and any non-GET request from another `Origin`.
+- `/api/source` and `/api/open` take a path relative to the folder holding the `.cgraph`. They refuse `..`, absolute and drive paths, UNC paths, null bytes, percent escapes (`%2e%2e`, also double encoded) and links that lead outside the folder: the real path is resolved first, then checked. Refusals answer 400; a missing file answers 404.
+- `/api/open` accepts JSON only, passes the real path to the editor as one argument with `shell: false`, and never reports the editor's error text to the browser.
+- The server reads the map on every request, so `clario scan` in another terminal shows up on reload. Nothing in it runs the analyzed code.
 
 Agents should call `clario context` / `clario query` (or the MCP server) rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
 

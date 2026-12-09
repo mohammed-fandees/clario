@@ -19,19 +19,25 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsdown",
-    "test": "vitest run --coverage",
+    "build": "tsdown && node scripts/copy-viewer.mjs",
+    "test": "vitest run --coverage && playwright test",
+    "test:update-screens": "playwright test --update-snapshots",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "citty": "^0.2.2",
+    "hono": "^5.0.0",
     "typescript": "~6.0.3"
   },
   "devDependencies": {
     "@clario/core": "workspace:^",
     "@clario/detectors": "workspace:^",
+    "@clario/host-bridge": "workspace:^",
     "@clario/lang-js": "workspace:^",
     "@clario/schema": "workspace:^",
+    "@clario/viewer": "workspace:^",
+    "@playwright/test": "1.65.2",
     "@vitest/coverage-v8": "^5.1.2",
     "execa": "^10.2.1",
     "ignore": "^7.0.5",

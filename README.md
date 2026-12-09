@@ -4,7 +4,7 @@ See what your AI actually built.
 
 Clario reads your project, finds where it starts (routes, commands, bins, exports), follows every call from there, and groups those paths into features. It writes all of it to one portable file, `project.cgraph`. AI agents read that map instead of crawling the whole repo, and you get answers like "what runs when someone logs in?" in a few lines.
 
-> Status: `0.1.x`. The CLI works on JavaScript and TypeScript projects. The visual viewer (`clario view`) ships in `0.2`.
+> Status: `0.1.x`. The CLI works on JavaScript and TypeScript projects. The visual viewer ships with `clario view`.
 
 ## Quick start
 
@@ -55,6 +55,18 @@ Left out as noise: log (src/lib/logger.js:1)
 
 Clario never runs your code. It only reads it.
 
+## See it
+
+```sh
+npx clario view
+```
+
+Pick an action in the sidebar and its path lights up over the call graph. Step through it with `J` and `K` (or the arrows), play it with `Space`, and read each function's code in the inspector. `O` opens the function in your editor.
+
+Clario starts your editor with `CLARIO_EDITOR`, then `VISUAL`, then `EDITOR`, and falls back to `code`. On Windows `code` is a script and Clario never starts a shell, so point `CLARIO_EDITOR` at the editor's `.exe`.
+
+The viewer reads source files only from inside your project folder.
+
 ## What you get
 
 - **Entry points, found for you.** Express routes, Commander commands, `bin` entries in `package.json`, and exported functions nothing else calls each become an *action*.
@@ -70,6 +82,7 @@ Clario never runs your code. It only reads it.
 |---|---|
 | `clario scan [dir]` | Maps a project and writes `project.cgraph`. `--out <file>` picks where. |
 | `clario context [name]` | A short digest of one feature or action: entry point, steps in call order, arguments. With no name, an overview of the project. Made to paste into an AI agent's context. |
+| `clario view [file]` | Opens the map in your browser: pick an action, step through its path, read the code. Serves on `127.0.0.1` only. `--port <n>` (default 4310), `--open` to launch the browser. |
 | `clario query callers <id>` | Who calls a function. `<id>` can be a plain name if it is unique. `--json` for scripts. |
 | `clario query callees <id>` | What a function calls. |
 | `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. `--json` for CI. |

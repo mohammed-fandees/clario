@@ -2,11 +2,15 @@
 import { EXIT_FAILURE } from './io.ts';
 import { run } from './run.ts';
 
+const stop = new AbortController();
+for (const name of ['SIGINT', 'SIGTERM'] as const) process.once(name, () => stop.abort());
+
 try {
   process.exitCode = await run(process.argv.slice(2), {
     cwd: process.cwd(),
     env: process.env,
     now: () => new Date(),
+    signal: stop.signal,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   });

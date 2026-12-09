@@ -82,6 +82,7 @@ Done in `packages/cli`. The commands are plain functions behind `run(argv, io)`,
 Component tests first (sidebar filters, inspector renders params/args, timeline step controls, keyboard shortcuts, reduced-motion path).
 Playwright e2e for the full flow. Visual regression on 3 key screens with Playwright screenshots.
 `clario view` serves the built viewer via Hono.
+Done in `packages/cli` (`src/view`, tests in `tests/view`) and `packages/cli/e2e`. The CLI build copies the viewer into `dist/viewer`. Playwright runs `clario view` on a scanned copy of `fixtures/js/express-auth`: pick an action, step, read code, open in the editor, reload keeps the step, and path escapes are refused. Three screens are compared to baselines in `e2e/screens` (`pnpm --filter clario test:update-screens` rewrites them): they are taken on Windows and skipped elsewhere, because other systems draw text differently. Decisions worth knowing: percent escapes are refused outright rather than decoded again; the editor is started without a shell, so on Windows `CLARIO_EDITOR` must point at an executable.
 
 ### After v0.2
 - Phase 2: `apps/vscode` with a VS Code `HostBridge`, `.cgraph` file association, "Reveal in Clario" command.
