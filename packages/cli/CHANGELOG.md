@@ -1,5 +1,11 @@
 # clario
 
+## 0.4.1
+
+### Patch Changes
+
+- 292bf5b: Stop scanning `.claude/`. Agent worktrees there are full copies of the project, so a scan used to list every action once per copy and add a "Claude" feature.
+
 ## 0.4.0
 
 ### Minor Changes
