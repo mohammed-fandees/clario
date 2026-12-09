@@ -115,7 +115,7 @@ Features: Auth
 
 1 file changed, touching 1 function.
 
-**Auth**
+**\`Auth\`**
 - \`POST /auth/login\`
 `);
     });
@@ -135,7 +135,7 @@ Features: Auth
 
 2 files changed, touching 2 functions.
 
-**Auth**
+**\`Auth\`**
 - \`POST /auth/login\`
 - \`POST /auth/logout\`
 `);

@@ -126,11 +126,11 @@ Features: Auth
 
 1 file changed, touching 1 function.
 
-**Auth**
+**`Auth`**
 - `POST /auth/login`
 ```
 
-`--markdown` and `--json` can't be combined (exit code 2).
+The list stops at 50 actions ("and 7 more actions in 2 features"), so a huge change never goes over GitHub's comment size limit. `--markdown` and `--json` can't be combined (exit code 2).
 
 To post it on every pull request with GitHub Actions:
 
