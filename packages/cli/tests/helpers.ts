@@ -18,12 +18,13 @@ export const FIXED_NOW = new Date('2026-12-08T10:00:00Z');
 
 export async function clario(
   args: string[],
-  options: { cwd: string; env?: Record<string, string>; now?: Date },
+  options: { cwd: string; env?: Record<string, string>; now?: Date; signal?: AbortSignal },
 ): Promise<Result> {
   let stdout = '';
   let stderr = '';
   const code = await run(args, {
     cwd: options.cwd,
+    signal: options.signal,
     env: options.env ?? {},
     now: () => options.now ?? FIXED_NOW,
     out: (text) => {

@@ -13,3 +13,5 @@ coverage/
 # Private planning notes; never published
 .private/
 .vitest/
+test-results/
+playwright-report/

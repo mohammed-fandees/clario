@@ -17,6 +17,7 @@ npx clario scan
 That reads the project in the current folder and writes `project.cgraph` next to it. Clario never runs your code; it only reads it.
 
 ```sh
+npx clario view                                       # open the map in your browser
 npx clario context auth                              # a short digest of the "auth" feature
 npx clario query callers signToken --json            # who calls signToken
 npx clario impact --base origin/main                 # what a branch touches
@@ -29,6 +30,7 @@ npx clario validate                                  # is project.cgraph well fo
 |---|---|
 | `clario scan [dir]` | Maps a project and writes `project.cgraph` (`--out` to choose where). Scanning the same code twice gives the same file, byte for byte. |
 | `clario validate [file]` | Checks a `.cgraph` file against the format. Exit code 0 when it is valid, 1 with the problems listed when it isn't. |
+| `clario view [file]` | Serves the map and the viewer on `127.0.0.1` (`--port`, default 4310; `--open` to launch the browser). Pick an action, step through its path, read the code. `O` opens the function in your editor: set `CLARIO_EDITOR` (or `VISUAL` / `EDITOR`), default `code`. On Windows use the `.exe`, since `code` is a script and clario never starts a shell. |
 | `clario query callers\|callees <id>` | Lists who calls a function, or what it calls. `<id>` can be a plain name if it is unique. `--json` for scripts and agents. |
 | `clario context [name]` | Prints a compact digest of one feature or action: entry point, steps in call order, arguments. With no name, an overview of the project. Made to paste into an AI agent's context. |
 | `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. Good for a CI comment. |

@@ -5,6 +5,8 @@ export interface Io {
   now: () => Date;
   out: (text: string) => void;
   err: (text: string) => void;
+  /** Aborted when the user stops a long-running command such as `view`. */
+  signal?: AbortSignal | undefined;
 }
 
 /** Wrong command line: exit code 2. */
