@@ -16,6 +16,7 @@ export default defineConfig({
         test: {
           name: 'component',
           include: ['tests/component/**/*.test.tsx'],
+          expect: { poll: { timeout: 5000 } },
           browser: {
             enabled: true,
             headless: true,

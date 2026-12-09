@@ -1,0 +1,682 @@
+{
+  "$schema": "https://unpkg.com/@clario/schema/dist/cgraph.schema.json",
+  "format": "cgraph",
+  "formatVersion": "1.1.0",
+  "generator": {
+    "name": "clario",
+    "version": "0.1.1"
+  },
+  "project": {
+    "name": "express-auth",
+    "languages": [
+      "javascript"
+    ],
+    "generatedAt": "2026-12-09T08:31:28Z"
+  },
+  "stats": {
+    "modules": 6,
+    "nodes": 17,
+    "edges": 14,
+    "actions": 2,
+    "features": 1
+  },
+  "features": [
+    {
+      "id": "feat:auth",
+      "name": "Auth",
+      "source": "route-prefix",
+      "actions": [
+        "act:POST /auth/login",
+        "act:POST /auth/logout"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "act:POST /auth/login",
+      "name": "POST /auth/login",
+      "feature": "feat:auth",
+      "trigger": {
+        "kind": "http",
+        "detector": "express",
+        "method": "POST",
+        "path": "/auth/login"
+      },
+      "entry": "src/routes/auth.js#router.post('/auth/login')$0",
+      "nodes": [
+        "pkg:bcrypt#compare",
+        "pkg:jsonwebtoken#sign",
+        "src/lib/token.js#signToken",
+        "src/repo/users.js#findByEmail",
+        "src/routes/auth.js#router.post('/auth/login')$0",
+        "src/services/auth.js#AuthService.login"
+      ],
+      "steps": [
+        {
+          "edge": "e:79c0",
+          "depth": 1
+        },
+        {
+          "edge": "e:ea52",
+          "depth": 2
+        },
+        {
+          "edge": "e:b7ce",
+          "depth": 2
+        },
+        {
+          "edge": "e:2db3",
+          "depth": 2
+        },
+        {
+          "edge": "e:f02e",
+          "depth": 3
+        }
+      ]
+    },
+    {
+      "id": "act:POST /auth/logout",
+      "name": "POST /auth/logout",
+      "feature": "feat:auth",
+      "trigger": {
+        "kind": "http",
+        "detector": "express",
+        "method": "POST",
+        "path": "/auth/logout"
+      },
+      "entry": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "nodes": [
+        "src/routes/auth.js#router.post('/auth/logout')$0",
+        "src/services/auth.js#AuthService.logout"
+      ],
+      "steps": [
+        {
+          "edge": "e:643c",
+          "depth": 1
+        }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "src/lib/logger.js",
+      "language": "javascript",
+      "imports": [],
+      "exports": [
+        "log"
+      ],
+      "hash": "sha1:2e893b48f2242b7e76ee966523662c20c67bfef9"
+    },
+    {
+      "id": "src/lib/token.js",
+      "language": "javascript",
+      "imports": [
+        {
+          "from": "pkg:jsonwebtoken",
+          "names": [
+            "default"
+          ],
+          "kind": "esm"
+        }
+      ],
+      "exports": [
+        "signToken",
+        "verifyToken"
+      ],
+      "hash": "sha1:8573794f2d942bc9af60897298653d44ebacbd20"
+    },
+    {
+      "id": "src/middleware/session.js",
+      "language": "javascript",
+      "imports": [
+        {
+          "from": "src/lib/token.js",
+          "names": [
+            "verifyToken"
+          ],
+          "kind": "esm"
+        }
+      ],
+      "exports": [
+        "requireUser"
+      ],
+      "hash": "sha1:b8de0c75d715af54356d355e04d8f85f6ff68188"
+    },
+    {
+      "id": "src/repo/users.js",
+      "language": "javascript",
+      "imports": [],
+      "exports": [
+        "findByEmail"
+      ],
+      "hash": "sha1:7260069dcacc631fc9fcb3bcd3f83167210a1616"
+    },
+    {
+      "id": "src/routes/auth.js",
+      "language": "javascript",
+      "imports": [
+        {
+          "from": "pkg:express",
+          "names": [
+            "Router"
+          ],
+          "kind": "esm"
+        },
+        {
+          "from": "src/middleware/session.js",
+          "names": [
+            "requireUser"
+          ],
+          "kind": "esm"
+        },
+        {
+          "from": "src/services/auth.js",
+          "names": [
+            "AuthService"
+          ],
+          "kind": "esm"
+        }
+      ],
+      "exports": [
+        "router"
+      ],
+      "hash": "sha1:0d33088c16c510cc76900988053776d46ec6576d"
+    },
+    {
+      "id": "src/services/auth.js",
+      "language": "javascript",
+      "imports": [
+        {
+          "from": "pkg:bcrypt",
+          "names": [
+            "default"
+          ],
+          "kind": "esm"
+        },
+        {
+          "from": "src/lib/logger.js",
+          "names": [
+            "log"
+          ],
+          "kind": "esm"
+        },
+        {
+          "from": "src/lib/token.js",
+          "names": [
+            "signToken"
+          ],
+          "kind": "esm"
+        },
+        {
+          "from": "src/repo/users.js",
+          "names": [
+            "findByEmail"
+          ],
+          "kind": "esm"
+        }
+      ],
+      "exports": [
+        "AuthService"
+      ],
+      "hash": "sha1:557cf520f7aff622608899b7e49696b6abeac6d9"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pkg:bcrypt#compare",
+      "kind": "external",
+      "name": "compare",
+      "module": "pkg:bcrypt"
+    },
+    {
+      "id": "pkg:express#Router",
+      "kind": "external",
+      "name": "Router",
+      "module": "pkg:express"
+    },
+    {
+      "id": "pkg:jsonwebtoken#sign",
+      "kind": "external",
+      "name": "sign",
+      "module": "pkg:jsonwebtoken"
+    },
+    {
+      "id": "pkg:jsonwebtoken#verify",
+      "kind": "external",
+      "name": "verify",
+      "module": "pkg:jsonwebtoken"
+    },
+    {
+      "id": "src/lib/logger.js#<dynamic>",
+      "kind": "dynamic",
+      "name": "<dynamic>",
+      "module": "src/lib/logger.js"
+    },
+    {
+      "id": "src/lib/logger.js#log",
+      "kind": "function",
+      "name": "log",
+      "module": "src/lib/logger.js",
+      "span": [
+        1,
+        0,
+        3,
+        1
+      ],
+      "params": [
+        "level",
+        "message"
+      ],
+      "exported": true,
+      "tags": [
+        "utility"
+      ]
+    },
+    {
+      "id": "src/lib/token.js#signToken",
+      "kind": "function",
+      "name": "signToken",
+      "module": "src/lib/token.js",
+      "span": [
+        5,
+        25,
+        5,
+        84
+      ],
+      "params": [
+        "payload"
+      ],
+      "exported": true
+    },
+    {
+      "id": "src/lib/token.js#verifyToken",
+      "kind": "function",
+      "name": "verifyToken",
+      "module": "src/lib/token.js",
+      "span": [
+        7,
+        0,
+        13,
+        1
+      ],
+      "params": [
+        "token"
+      ],
+      "exported": true
+    },
+    {
+      "id": "src/middleware/session.js#requireUser",
+      "kind": "function",
+      "name": "requireUser",
+      "module": "src/middleware/session.js",
+      "span": [
+        3,
+        0,
+        9,
+        1
+      ],
+      "params": [
+        "req",
+        "res",
+        "next"
+      ],
+      "exported": true
+    },
+    {
+      "id": "src/repo/users.js#<module>",
+      "kind": "module-init",
+      "name": "<module>",
+      "module": "src/repo/users.js",
+      "span": [
+        1,
+        0,
+        8,
+        0
+      ]
+    },
+    {
+      "id": "src/repo/users.js#findByEmail",
+      "kind": "function",
+      "name": "findByEmail",
+      "module": "src/repo/users.js",
+      "span": [
+        5,
+        0,
+        7,
+        1
+      ],
+      "params": [
+        "email"
+      ],
+      "async": true,
+      "exported": true
+    },
+    {
+      "id": "src/routes/auth.js#<module>",
+      "kind": "module-init",
+      "name": "<module>",
+      "module": "src/routes/auth.js",
+      "span": [
+        1,
+        0,
+        17,
+        0
+      ]
+    },
+    {
+      "id": "src/routes/auth.js#router.post('/auth/login')$0",
+      "kind": "callback",
+      "name": "router.post('/auth/login')$0",
+      "module": "src/routes/auth.js",
+      "span": [
+        8,
+        27,
+        11,
+        1
+      ],
+      "params": [
+        "req",
+        "res"
+      ],
+      "async": true,
+      "tags": [
+        "entry"
+      ]
+    },
+    {
+      "id": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "kind": "callback",
+      "name": "router.post('/auth/logout')$0",
+      "module": "src/routes/auth.js",
+      "span": [
+        13,
+        41,
+        16,
+        1
+      ],
+      "params": [
+        "req",
+        "res"
+      ],
+      "tags": [
+        "entry"
+      ]
+    },
+    {
+      "id": "src/services/auth.js#<module>",
+      "kind": "module-init",
+      "name": "<module>",
+      "module": "src/services/auth.js",
+      "span": [
+        1,
+        0,
+        24,
+        0
+      ]
+    },
+    {
+      "id": "src/services/auth.js#AuthService.login",
+      "kind": "method",
+      "name": "login",
+      "module": "src/services/auth.js",
+      "span": [
+        9,
+        2,
+        18,
+        3
+      ],
+      "params": [
+        "email",
+        "password"
+      ],
+      "async": true,
+      "exported": true
+    },
+    {
+      "id": "src/services/auth.js#AuthService.logout",
+      "kind": "method",
+      "name": "logout",
+      "module": "src/services/auth.js",
+      "span": [
+        20,
+        2,
+        22,
+        3
+      ],
+      "params": [
+        "userId"
+      ],
+      "exported": true
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:8baa",
+      "from": "src/lib/logger.js#log",
+      "to": "src/lib/logger.js#<dynamic>",
+      "kind": "dynamic",
+      "at": [
+        2,
+        2
+      ],
+      "confidence": "unknown"
+    },
+    {
+      "id": "e:f02e",
+      "from": "src/lib/token.js#signToken",
+      "to": "pkg:jsonwebtoken#sign",
+      "kind": "call",
+      "at": [
+        5,
+        38
+      ],
+      "confidence": "certain",
+      "args": [
+        {
+          "expr": "payload"
+        },
+        {
+          "expr": "SECRET"
+        },
+        {
+          "expr": "{ expiresIn: '1h' }"
+        }
+      ]
+    },
+    {
+      "id": "e:3a94",
+      "from": "src/lib/token.js#verifyToken",
+      "to": "pkg:jsonwebtoken#verify",
+      "kind": "call",
+      "at": [
+        9,
+        11
+      ],
+      "confidence": "certain",
+      "args": [
+        {
+          "expr": "token"
+        },
+        {
+          "expr": "SECRET"
+        }
+      ]
+    },
+    {
+      "id": "e:7420",
+      "from": "src/middleware/session.js#requireUser",
+      "to": "src/lib/token.js#verifyToken",
+      "kind": "call",
+      "at": [
+        5,
+        18
+      ],
+      "confidence": "certain",
+      "args": [
+        {
+          "expr": "header.replace('Bearer ', '')",
+          "param": "token"
+        }
+      ]
+    },
+    {
+      "id": "e:b105",
+      "from": "src/routes/auth.js#<module>",
+      "to": "pkg:express#Router",
+      "kind": "call",
+      "at": [
+        5,
+        22
+      ],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:0124",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/routes/auth.js#router.post('/auth/login')$0",
+      "kind": "passes",
+      "at": [
+        8,
+        27
+      ],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:18db",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/middleware/session.js#requireUser",
+      "kind": "passes",
+      "at": [
+        13,
+        28
+      ],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:1a32",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "kind": "passes",
+      "at": [
+        13,
+        41
+      ],
+      "confidence": "certain"
+    },
+    {
+      "id": "e:79c0",
+      "from": "src/routes/auth.js#router.post('/auth/login')$0",
+      "to": "src/services/auth.js#AuthService.login",
+      "kind": "call",
+      "at": [
+        9,
+        22
+      ],
+      "confidence": "likely",
+      "await": true,
+      "args": [
+        {
+          "expr": "req.body.email",
+          "param": "email"
+        },
+        {
+          "expr": "req.body.password",
+          "param": "password"
+        }
+      ]
+    },
+    {
+      "id": "e:643c",
+      "from": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "to": "src/services/auth.js#AuthService.logout",
+      "kind": "call",
+      "at": [
+        14,
+        2
+      ],
+      "confidence": "likely",
+      "args": [
+        {
+          "expr": "req.user.id",
+          "param": "userId"
+        }
+      ]
+    },
+    {
+      "id": "e:ea52",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "src/repo/users.js#findByEmail",
+      "kind": "call",
+      "at": [
+        10,
+        23
+      ],
+      "confidence": "certain",
+      "await": true,
+      "args": [
+        {
+          "expr": "email",
+          "param": "email"
+        }
+      ]
+    },
+    {
+      "id": "e:b7ce",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "pkg:bcrypt#compare",
+      "kind": "call",
+      "at": [
+        11,
+        25
+      ],
+      "confidence": "certain",
+      "await": true,
+      "args": [
+        {
+          "expr": "password"
+        },
+        {
+          "expr": "user.passwordHash"
+        }
+      ]
+    },
+    {
+      "id": "e:0744",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "src/lib/logger.js#log",
+      "kind": "call",
+      "at": [
+        12,
+        6
+      ],
+      "confidence": "certain",
+      "args": [
+        {
+          "expr": "'warn'",
+          "param": "level"
+        },
+        {
+          "expr": "`failed login for ${email}`",
+          "param": "message"
+        }
+      ]
+    },
+    {
+      "id": "e:2db3",
+      "from": "src/services/auth.js#AuthService.login",
+      "to": "src/lib/token.js#signToken",
+      "kind": "call",
+      "at": [
+        15,
+        18
+      ],
+      "confidence": "certain",
+      "args": [
+        {
+          "expr": "{ sub: user.id }",
+          "param": "payload"
+        }
+      ]
+    }
+  ]
+}

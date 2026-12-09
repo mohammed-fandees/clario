@@ -1,0 +1,61 @@
+import type { CgraphAction } from '@clario/schema';
+import { KindIcon } from './kind-icon.tsx';
+import { nodeLabel } from './labels.ts';
+import type { Box } from './layout.ts';
+import type { NodeState } from './path-state.ts';
+import type { ScopeNode } from './scope.ts';
+
+interface NodeCardProps {
+  scoped: ScopeNode;
+  box: Box;
+  column: number;
+  state: NodeState;
+  step: number | undefined;
+  entryOf: CgraphAction | undefined;
+  onSelect: (id: string) => void;
+}
+
+const TONE: Record<NodeState['tone'], string> = {
+  lit: 'border-filament bg-surface',
+  ahead: 'border-line bg-surface opacity-70',
+  out: 'border-line border-dashed bg-surface opacity-[0.18]',
+};
+
+export function NodeCard({ scoped, box, column, state, step, entryOf, onSelect }: NodeCardProps) {
+  const { node } = scoped;
+  const label = nodeLabel(node, entryOf);
+
+  return (
+    <button
+      type="button"
+      data-node-id={node.id}
+      data-column={column}
+      data-tone={state.tone}
+      data-now={state.now}
+      data-selected={state.selected}
+      onClick={() => onSelect(node.id)}
+      style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+      className={`node absolute flex cursor-pointer flex-col justify-center gap-0.5 rounded-lg border px-3 text-left text-text ${TONE[state.tone]} ${state.now ? 'border-current! shadow-[0_0_0_1px_var(--current)]' : ''} ${state.selected ? 'outline-2 outline-offset-2 outline-text' : ''}`}
+    >
+      <span data-line="name" className="flex items-center gap-1.5">
+        <span className={state.tone === 'lit' ? 'text-filament-text' : 'text-muted'}>
+          <KindIcon kind={node.kind} />
+        </span>
+        <span data-name className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">
+          {label.name}
+        </span>
+        {step !== undefined && (
+          <span
+            data-step
+            className={`rounded px-1.5 font-mono text-[11px] leading-[18px] ${state.tone === 'lit' ? 'bg-filament-soft text-filament-text' : 'bg-raised text-muted'}`}
+          >
+            {step}
+          </span>
+        )}
+      </span>
+      <span data-line="owner" className="truncate pl-5 text-[12px] text-muted">
+        {label.owner}
+      </span>
+    </button>
+  );
+}

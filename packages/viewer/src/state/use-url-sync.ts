@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useViewerStore } from './context.tsx';
-import { actionFromSearch, searchWithAction } from './url.ts';
+import { actionFromSearch, searchWithAction, searchWithStep, stepFromSearch } from './url.ts';
 
 /** Keeps the selected action in the address bar, and restores it when the map first loads. */
 export function useUrlSync(): void {
@@ -10,16 +10,21 @@ export function useUrlSync(): void {
     let restored = false;
 
     const restore = () => {
-      const { load, selectAction } = store.getState();
+      const { load, selectAction, setStep } = store.getState();
       if (restored || load.status !== 'ready') return;
       restored = true;
+      const step = stepFromSearch(location.search);
       selectAction(actionFromSearch(location.search));
+      setStep(step);
     };
 
     const unsubscribe = store.subscribe((state, previous) => {
       restore();
-      if (state.selectedActionId === previous.selectedActionId || !restored) return;
-      const search = searchWithAction(location.search, state.selectedActionId);
+      if (!restored) return;
+      if (state.selectedActionId === previous.selectedActionId && state.step === previous.step)
+        return;
+      const withAction = searchWithAction(location.search, state.selectedActionId);
+      const search = searchWithStep(withAction, state.step);
       history.replaceState(null, '', `${location.pathname}${search}${location.hash}`);
     });
 

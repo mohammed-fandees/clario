@@ -40,15 +40,7 @@ function Shell({ bridge }: { bridge: HostBridge }) {
       {ready && hasFeatures && (
         <>
           <Sidebar index={load.index} />
-          <Canvas
-            action={
-              action && {
-                name: action.name,
-                steps: action.steps.length,
-                functions: action.nodes.length,
-              }
-            }
-          />
+          <Canvas />
           <Timeline />
           <Inspector message="Pick an action to inspect each step: what it received, what it calls, and its code." />
         </>

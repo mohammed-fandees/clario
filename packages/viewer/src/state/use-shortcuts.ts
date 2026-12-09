@@ -13,7 +13,9 @@ export function useShortcuts(): void {
         event.preventDefault();
         store.getState().requestSearchFocus();
       } else if (command === 'escape' && !isEditableTarget(event.target)) {
-        store.getState().selectAction(null);
+        const { selectedNodeId, selectNode, selectAction } = store.getState();
+        if (selectedNodeId) selectNode(null);
+        else selectAction(null);
       }
     };
     document.addEventListener('keydown', onKeyDown);
