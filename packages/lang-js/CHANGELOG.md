@@ -1,5 +1,13 @@
 # @clario/lang-js
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [8305153]
+  - @clario/schema@0.2.0
+  - @clario/core@0.3.0
+
 ## 0.3.0
 
 ### Minor Changes
