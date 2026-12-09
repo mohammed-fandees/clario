@@ -11,6 +11,7 @@
     "@clario/core": "workspace:^",
     "@clario/detectors": "workspace:^",
     "@clario/lang-js": "workspace:^",
-    "@clario/schema": "workspace:^"
+    "@clario/schema": "workspace:^",
+    "yaml": "^2.9.1"
   }
 }
