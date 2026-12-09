@@ -8,6 +8,8 @@ export interface FeatureRule {
   actions?: readonly string[];
   /** Patterns against the entry's file (`src/billing/*`). */
   files?: readonly string[];
+  /** Icon for the feature with this name, whether the rule or inference grouped it. */
+  icon?: CgraphFeature['icon'];
 }
 
 export interface ActionInfo {
@@ -109,8 +111,10 @@ export function groupFeatures(
       id,
       actions: (rule.actions ?? []).map(globToRegExp),
       files: (rule.files ?? []).map(globToRegExp),
+      icon: rule.icon,
     };
   });
+  const iconOf = (key: string) => compiled.find((rule) => rule.id === key && rule.icon)?.icon;
   const shared = commonDirs(actions);
 
   const features = new Map<string, CgraphFeature>();
@@ -137,7 +141,8 @@ export function groupFeatures(
     const id = `feat:${key}`;
     const feature = features.get(id);
     if (!feature) {
-      features.set(id, { id, name, source, actions: [action.id] });
+      const icon = iconOf(key);
+      features.set(id, { id, name, source, actions: [action.id], ...(icon && { icon }) });
       continue;
     }
     feature.actions.push(action.id);

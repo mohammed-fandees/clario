@@ -51,6 +51,13 @@ describe('parseCgraph — valid documents', () => {
     expect(issuesOf(doc)).toEqual([]);
   });
 
+  it('accepts a feature icon from the known set', () => {
+    const doc = withChange((d) => {
+      d.features[0].icon = 'lock';
+    });
+    expect(issuesOf(doc)).toEqual([]);
+  });
+
   it('accepts namespaced custom tags', () => {
     const doc = withChange((d) => {
       d.nodes[1].tags = ['utility', 'x-team:payments'];
@@ -128,6 +135,20 @@ describe('parseCgraph — structure', () => {
         kind: 'schema',
         path: '/edges/0/kind',
         message: 'must be one of: call, new, passes, invokes, then, event, dynamic',
+      },
+    ]);
+  });
+
+  it('rejects a feature icon outside the known set', () => {
+    const doc = withChange((d) => {
+      d.features[0].icon = 'rocket';
+    });
+    expect(issuesOf(doc)).toEqual([
+      {
+        kind: 'schema',
+        path: '/features/0/icon',
+        message:
+          'must be one of: lock, user, database, api, clock, flow, chart, card, mail, file, search, terminal, settings, window, folder',
       },
     ]);
   });
