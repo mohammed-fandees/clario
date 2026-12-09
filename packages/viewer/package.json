@@ -1,0 +1,45 @@
+{
+  "name": "@clario/viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Clario viewer: a React app that lights one execution path at a time over a dimmed call graph.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohammed-fandees/clario.git",
+    "directory": "packages/viewer"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clario/host-bridge": "workspace:^",
+    "@clario/schema": "workspace:^",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/browser-playwright": "^5.1.2",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.3.5",
+    "vite": "8.4.1",
+    "vitest-browser-react": "^2.3.0"
+  }
+}

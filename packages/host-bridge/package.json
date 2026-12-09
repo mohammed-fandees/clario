@@ -1,0 +1,38 @@
+{
+  "name": "@clario/host-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The seam between the Clario viewer and whatever hosts it: load a .cgraph, read a source snippet, open a file at a line.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohammed-fandees/clario.git",
+    "directory": "packages/host-bridge"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clario/schema": "workspace:^"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsdown": "^0.23.9"
+  }
+}

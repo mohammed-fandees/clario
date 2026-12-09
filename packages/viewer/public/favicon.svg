@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" role="img" aria-label="Clario">
+  <title>Clario</title>
+  <style>
+    .ink{stroke:#14171F} .lit{fill:#C77700}
+    @media (prefers-color-scheme: dark){ .ink{stroke:#E6E9F0} .lit{fill:#F5A524} }
+  </style>
+  <mask id="f" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <rect width="24" height="24" fill="#fff"/><circle cx="17.21" cy="17.395" r="4.6" fill="#000"/>
+  </mask>
+  <path class="ink" d="M17.21 6.605A7.5 7.5 0 1 0 17.21 17.395" stroke-width="3.6" stroke-linecap="round" fill="none" mask="url(#f)"/>
+  <circle class="lit" cx="17.21" cy="17.395" r="3.4"/>
+</svg>
