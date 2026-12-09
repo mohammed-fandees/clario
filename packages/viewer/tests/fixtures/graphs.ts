@@ -113,3 +113,8 @@ export function noisyGraph(): CgraphDocument {
   const nodes = [...base.nodes, ...extra, duplicate];
   return { ...base, nodes, stats: { ...base.stats, nodes: nodes.length } };
 }
+
+import expressAuthText from './express-auth.cgraph?raw';
+
+/** The express-auth example as `clario scan` maps it: two actions, one feature, a utility `log`. */
+export const expressAuthGraph = (): CgraphDocument => JSON.parse(expressAuthText) as CgraphDocument;

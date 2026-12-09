@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { actionFromSearch, searchWithAction } from '../../src/state/url.ts';
+import {
+  actionFromSearch,
+  searchWithAction,
+  searchWithStep,
+  stepFromSearch,
+} from '../../src/state/url.ts';
 
 describe('url state', () => {
   it('reads the selected action from ?a=', () => {
@@ -23,5 +28,30 @@ describe('url state', () => {
   it('round-trips ids with spaces and slashes', () => {
     const id = 'act:POST /auth/login';
     expect(actionFromSearch(searchWithAction('', id))).toBe(id);
+  });
+});
+
+describe('step in the url', () => {
+  it('reads ?s= as a whole number', () => {
+    expect(stepFromSearch('?a=x&s=3')).toBe(3);
+  });
+
+  it('is 0 without a usable value', () => {
+    expect(stepFromSearch('')).toBe(0);
+    expect(stepFromSearch('?s=abc')).toBe(0);
+    expect(stepFromSearch('?s=-2')).toBe(0);
+    expect(stepFromSearch('?s=2.5')).toBe(0);
+  });
+
+  it('writes the step and keeps other params', () => {
+    expect(searchWithStep('?a=x', 4)).toBe('?a=x&s=4');
+  });
+
+  it('drops the param at step 0', () => {
+    expect(searchWithStep('?a=x&s=4', 0)).toBe('?a=x');
+  });
+
+  it('drops the step together with the action', () => {
+    expect(searchWithAction('?a=x&s=4&q=1', null)).toBe('?q=1');
   });
 });

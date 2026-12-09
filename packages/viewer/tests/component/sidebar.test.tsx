@@ -79,10 +79,12 @@ describe('selecting an action', () => {
     await expect.element(crumbs.getByText('POST /auth/logout')).toBeVisible();
   });
 
-  it('summarises the chosen path on the canvas', async () => {
+  it('draws the chosen path on the canvas', async () => {
     await renderApp(bridgeFor(multiFeatureGraph()));
     await action(/\/auth\/login/).click();
-    await expect.element(page.getByRole('main').getByText('3 steps · 4 functions')).toBeVisible();
+    await expect
+      .poll(() => document.querySelectorAll('main [data-node-id]').length)
+      .toBeGreaterThanOrEqual(4);
   });
 
   it('keeps the chosen action in the address bar', async () => {
