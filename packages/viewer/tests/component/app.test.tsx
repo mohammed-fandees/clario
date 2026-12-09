@@ -39,7 +39,7 @@ describe('app shell', () => {
 
   it('lists each feature with its action count and summarises the map', async () => {
     await renderApp(bridgeFor(loginGraph()));
-    await expect.element(page.getByRole('listitem').getByText(/^Auth/)).toBeVisible();
+    await expect.element(page.getByRole('button', { name: /^Auth/ })).toBeVisible();
     await expect.element(page.getByText('(1)')).toBeVisible();
     await expect.element(page.getByText('5 functions · 4 calls')).toBeVisible();
   });

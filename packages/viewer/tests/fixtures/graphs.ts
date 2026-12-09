@@ -13,3 +13,88 @@ export const emptyGraph = (): CgraphDocument => ({
   nodes: [],
   edges: [],
 });
+
+interface ActionSpec {
+  feature: string;
+  name: string;
+  trigger: CgraphDocument['actions'][number]['trigger'];
+}
+
+/**
+ * The login graph with more features and actions. New actions reuse the login
+ * path, so every reference stays valid and only names and triggers differ.
+ */
+export function multiFeatureGraph(): CgraphDocument {
+  const base = loginGraph();
+  const template = base.actions[0] as CgraphDocument['actions'][number];
+
+  const specs: Array<{
+    id: string;
+    name: string;
+    icon?: 'lock';
+    actions: Record<string, ActionSpec>;
+  }> = [
+    {
+      id: 'feat:auth',
+      name: 'Auth',
+      icon: 'lock',
+      actions: {
+        'act:POST /auth/login': {
+          feature: 'feat:auth',
+          name: 'POST /auth/login',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/auth/login' },
+        },
+        'act:POST /auth/logout': {
+          feature: 'feat:auth',
+          name: 'POST /auth/logout',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/auth/logout' },
+        },
+      },
+    },
+    {
+      id: 'feat:orders',
+      name: 'Orders',
+      actions: {
+        'act:GET /orders': {
+          feature: 'feat:orders',
+          name: 'GET /orders',
+          trigger: { kind: 'http', detector: 'express', method: 'GET', path: '/orders' },
+        },
+        'act:POST /orders': {
+          feature: 'feat:orders',
+          name: 'Place an order',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/orders' },
+        },
+      },
+    },
+    {
+      id: 'feat:jobs',
+      name: 'Nightly jobs',
+      actions: {
+        'act:cron cleanup': {
+          feature: 'feat:jobs',
+          name: 'cleanup',
+          trigger: { kind: 'cron', detector: 'node-cron', schedule: '0 3 * * *' },
+        },
+      },
+    },
+  ];
+
+  const features = specs.map(({ id, name, icon, actions }) => ({
+    id,
+    name,
+    source: 'route-prefix' as const,
+    actions: Object.keys(actions),
+    ...(icon ? { icon } : {}),
+  }));
+  const actions = specs.flatMap(({ actions: byId }) =>
+    Object.entries(byId).map(([id, spec]) => ({ ...template, id, ...spec })),
+  );
+
+  return {
+    ...base,
+    features,
+    actions,
+    stats: { ...base.stats, features: features.length, actions: actions.length },
+  };
+}
