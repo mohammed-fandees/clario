@@ -43,6 +43,10 @@ describe('featureIconName', () => {
     'Binary',
     'Rapid',
     'Approval',
+    'Payload',
+    'Authors',
+    'Pagination',
+    'Flowers',
   ])('does not mistake the word inside "%s" for a keyword', (name) => {
     expect(featureIconName(feature(name))).toBe('folder');
   });
@@ -60,6 +64,11 @@ describe('featureIconName', () => {
     ['Stats', 'chart'],
     ['Preview UI', 'window'],
     ['weeklyReports', 'chart'],
+    ['Reports', 'chart'],
+    ['Authentication', 'lock'],
+    ['Payments', 'card'],
+    ['Repositories', 'database'],
+    ['Repo', 'database'],
     ['dailyCron', 'clock'],
   ] as const)('reads %s as separate words and picks %s', (name, icon) => {
     expect(featureIconName(feature(name))).toBe(icon);
