@@ -207,4 +207,15 @@ describe('clario scan', () => {
     const result = await clario(['scan'], { cwd: dir });
     expect(result.code).toBe(0);
   });
+
+  it('leaves out agent worktrees, which are copies of the project itself', async () => {
+    const dir = writeProject({
+      'src/a.js': 'export function a() {}\n',
+      '.claude/worktrees/copy/src/a.js': 'export function a() {}\n',
+    });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(0);
+    const modules: { id: string }[] = JSON.parse(read(dir)).modules;
+    expect(modules.map((m) => m.id)).toEqual(['src/a.js']);
+  });
 });

@@ -14,6 +14,7 @@ const ALWAYS_SKIPPED = new Set([
   '.next',
   '.turbo',
   '.clario',
+  '.claude',
 ]);
 
 /** Tests, their fixtures and type declarations aren't part of how the product runs. */
