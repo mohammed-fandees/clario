@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fafaf7, #0b0e14);
+  --surface: light-dark(#ffffff, #121722);
+  --raised: light-dark(#f1efe9, #1a2030);
+  --line: light-dark(#e3e1da, #262e40);
+  --text: light-dark(#14171f, #e6e9f0);
+  --muted: light-dark(#5d6475, #8a93a6);
+  --filament: light-dark(#c77700, #f5a524);
+  --filament-text: light-dark(#9a5b00, #f5a524);
+  --filament-soft: light-dark(#c7770018, #f5a52426);
+  --on-filament: #0b0e14;
+  --current: light-dark(#0e8f84, #3dd6c6);
+  --danger: light-dark(#c43d3d, #f26d6d);
+  --ok: light-dark(#2e8b57, #5fd08a);
+  --tree: light-dark(#c9c6bd, #3a4356);
+  --code: light-dark(#f6f5f0, #0e121b);
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-filament: var(--filament);
+  --color-filament-text: var(--filament-text);
+  --color-filament-soft: var(--filament-soft);
+  --color-on-filament: var(--on-filament);
+  --color-current: var(--current);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-tree: var(--tree);
+  --color-code: var(--code);
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    min-width: 0;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px / 1.5 var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button {
+    cursor: pointer;
+    font: inherit;
+  }
+
+  :where(button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--filament);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (max-width: 900px) {
+    body {
+      overflow: auto;
+    }
+  }
+}
+
+.canvas-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--line) 70%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+/* The mark draws itself once: channel filament first, then the node lights. */
+@media (prefers-reduced-motion: no-preference) {
+  .mark-draw .mark-filament {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: mark-filament 1.6s var(--ease-out) forwards;
+  }
+
+  .mark-draw .mark-node {
+    opacity: 0;
+    animation: mark-node 380ms var(--ease-out) 1.6s forwards;
+  }
+}
+
+@keyframes mark-filament {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mark-node {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-delay: 0s;
+  }
+}

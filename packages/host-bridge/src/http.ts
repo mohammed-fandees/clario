@@ -1,0 +1,79 @@
+import { HostBridgeError } from './errors.ts';
+import { lineRange } from './lines.ts';
+import type { HostBridge, SourceSnippet } from './types.ts';
+
+type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+export interface HttpBridgeOptions {
+  /** Origin and path prefix of the server. Empty means same origin. */
+  baseUrl?: string;
+  fetch?: FetchLike;
+}
+
+const isSnippet = (value: unknown): value is SourceSnippet =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as SourceSnippet).file === 'string' &&
+  typeof (value as SourceSnippet).startLine === 'number' &&
+  typeof (value as SourceSnippet).text === 'string';
+
+/** The browser-side bridge: talks to the `clario view` server over HTTP. */
+export function createHttpBridge({
+  baseUrl = '',
+  fetch: send,
+}: HttpBridgeOptions = {}): HostBridge {
+  const base = baseUrl.replace(/\/$/, '');
+  const doFetch: FetchLike = send ?? ((input, init) => fetch(input, init));
+
+  async function request(path: string, init?: RequestInit): Promise<Response> {
+    let response: Response;
+    try {
+      response = await doFetch(`${base}${path}`, init);
+    } catch (cause) {
+      throw new HostBridgeError('unavailable', 'Could not reach the Clario server.', { cause });
+    }
+    if (response.status === 404) throw new HostBridgeError('not-found', `Not found: ${path}`);
+    if (!response.ok) {
+      throw new HostBridgeError('unavailable', `The Clario server answered ${response.status}.`);
+    }
+    return response;
+  }
+
+  async function json(path: string): Promise<unknown> {
+    const response = await request(path);
+    try {
+      return await response.json();
+    } catch (cause) {
+      throw new HostBridgeError('invalid', `${path} did not return JSON.`, { cause });
+    }
+  }
+
+  return {
+    loadGraph: () => json('/api/graph'),
+
+    async readSource(ref, options) {
+      const query = new URLSearchParams({ file: ref.file });
+      const range = lineRange(ref, options);
+      if (range) {
+        query.set('from', String(range.from));
+        query.set('to', String(range.to));
+      }
+      const body = await json(`/api/source?${query}`);
+      if (!isSnippet(body)) {
+        throw new HostBridgeError(
+          'invalid',
+          'The server sent a source snippet in an unknown shape.',
+        );
+      }
+      return body;
+    },
+
+    async openInEditor(ref) {
+      await request('/api/open', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ file: ref.file, line: ref.span?.[0] ?? 1 }),
+      });
+    },
+  };
+}
