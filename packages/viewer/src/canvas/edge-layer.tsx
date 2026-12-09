@@ -2,13 +2,15 @@ import type { CgraphEdge } from '@clario/schema';
 import { useEffect, useRef } from 'react';
 import { packetDuration, packetFrame } from './packet.ts';
 import { type EdgeTone, edgeLook } from './path-state.ts';
-import { arrowHead, type Point, roundedPath } from './route.ts';
+import { arrowHead, badgeAnchor, type Point, roundedPath } from './route.ts';
 
 export interface DrawnEdge {
   edge: CgraphEdge;
   points: Point[];
   tone: EdgeTone;
   toNoise: boolean;
+  /** How many calls the arrow stands for. */
+  count: number;
 }
 
 const COLOR = {
@@ -42,7 +44,7 @@ export function EdgeLayer({ width, height, edges, flight, speed, onLanded }: Edg
       className="pointer-events-none absolute left-0 top-0 overflow-visible"
       aria-hidden="true"
     >
-      {edges.map(({ edge, points, tone, toNoise }) => {
+      {edges.map(({ edge, points, tone, toNoise, count }) => {
         const look = edgeLook({ edge, tone, toNoise });
         const color = COLOR[look.color];
         return (
@@ -65,6 +67,9 @@ export function EdgeLayer({ width, height, edges, flight, speed, onLanded }: Edg
               style={{ stroke: color }}
             />
             <path d={arrowHead(points)} fill={color} style={{ fill: color }} />
+            {count > 1 && (
+              <CountBadge at={badgeAnchor(points, BADGE_INSET)} count={count} color={color} />
+            )}
           </g>
         );
       })}
@@ -77,6 +82,40 @@ export function EdgeLayer({ width, height, edges, flight, speed, onLanded }: Edg
         />
       )}
     </svg>
+  );
+}
+
+const BADGE_HEIGHT = 16;
+const BADGE_INSET = 30;
+
+/** `×N` on an arrow that stands for N calls between the same two functions. */
+function CountBadge({ at, count, color }: { at: Point; count: number; color: string }) {
+  const label = `×${count}`;
+  const width = 12 + label.length * 7;
+  return (
+    <g data-edge-count={count} transform={`translate(${at.x} ${at.y})`}>
+      <rect
+        x={-width / 2}
+        y={-BADGE_HEIGHT / 2}
+        width={width}
+        height={BADGE_HEIGHT}
+        rx={BADGE_HEIGHT / 2}
+        fill="var(--surface)"
+        stroke={color}
+        strokeWidth={1}
+        style={{ fill: 'var(--surface)', stroke: color }}
+      />
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="11"
+        fontFamily="var(--font-mono)"
+        fill={color}
+        style={{ fill: color }}
+      >
+        {label}
+      </text>
+    </g>
   );
 }
 

@@ -52,3 +52,42 @@ export function arrowHead(points: readonly Point[], length = 7, half = 4): strin
   const b = { x: base.x - dy * half, y: base.y + dx * half };
   return `M${pair(tip)}L${pair(a)}L${pair(b)}Z`;
 }
+
+/** The point halfway along the route, measured along its segments. */
+export function midpoint(points: readonly Point[]): Point {
+  const first = points[0];
+  if (!first) return { x: 0, y: 0 };
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(
+      (points[i] as Point).x - (points[i - 1] as Point).x,
+      (points[i] as Point).y - (points[i - 1] as Point).y,
+    );
+  }
+  let left = total / 2;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Point;
+    const b = points[i] as Point;
+    const run = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= run && run > 0) {
+      const k = left / run;
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+    left -= run;
+  }
+  return first;
+}
+
+/**
+ * Where a count badge goes: on the final stretch into the callee, `inset` back from the tip,
+ * since the middle of a route is often shared with other arrows. Short stretches use the middle.
+ */
+export function badgeAnchor(points: readonly Point[], inset: number): Point {
+  const tip = points.at(-1);
+  const before = points.at(-2);
+  if (!tip || !before) return midpoint(points);
+  const run = Math.hypot(tip.x - before.x, tip.y - before.y);
+  if (run < inset * 1.5) return midpoint(points);
+  const k = inset / run;
+  return { x: tip.x - (tip.x - before.x) * k, y: tip.y - (tip.y - before.y) * k };
+}

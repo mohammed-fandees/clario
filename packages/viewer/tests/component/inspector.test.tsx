@@ -1,7 +1,7 @@
 import { HostBridgeError } from '@clario/host-bridge';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { expressAuthGraph, expressAuthSources } from '../fixtures/graphs.ts';
+import { expressAuthGraph, expressAuthSources, repeatedCallGraph } from '../fixtures/graphs.ts';
 import { bridgeWith, renderApp } from './support.tsx';
 
 const LOGIN = 'act:POST /auth/login';
@@ -220,6 +220,15 @@ describe('path tab', () => {
     await expect.poll(() => rows().nth(2).element().textContent).toMatch(/findByEmail/);
     await expect.poll(() => rows().nth(2).element().textContent).toMatch(/await email/);
     expect(await rows().all()).toHaveLength(6);
+  });
+
+  it('folds a run of the same call into one row with its count', async () => {
+    history.replaceState(null, '', `?a=${encodeURIComponent(LOGIN)}`);
+    await renderApp(bridgeWith({ graph: repeatedCallGraph(), sources: expressAuthSources }));
+    await tab(/^Path/).click();
+    expect(await rows().all()).toHaveLength(6);
+    await expect.poll(() => rows().nth(2).element().textContent).toMatch(/findByEmail.*×3/);
+    await expect.poll(() => rows().nth(3).element().textContent).not.toMatch(/×/);
   });
 
   it('marks the current row and the rows the path has passed', async () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { expressAuthGraph } from '../fixtures/graphs.ts';
+import { expressAuthGraph, repeatedCallGraph } from '../fixtures/graphs.ts';
 import { bridgeFor, renderApp } from './support.tsx';
 
 const LOGIN = 'act:POST /auth/login';
@@ -220,5 +220,21 @@ describe('keys', () => {
     await open();
     await page.getByRole('searchbox', { name: 'Find an action' }).fill('jk o');
     await expect.element(count()).toHaveTextContent('step 0 / 5');
+  });
+});
+
+describe('repeated calls', () => {
+  it('shows a run of the same call as one step with its count', async () => {
+    history.replaceState(null, '', `?a=${encodeURIComponent(LOGIN)}`);
+    await renderApp(bridgeFor(repeatedCallGraph()));
+    await expect.element(count()).toHaveTextContent('step 0 / 5');
+    expect(ticks().map((tick) => tick.getAttribute('aria-label'))).toEqual([
+      'Entry',
+      'Step 1: AuthService.login',
+      'Step 2: findByEmail ×3',
+      'Step 3: compare',
+      'Step 4: signToken',
+      'Step 5: sign',
+    ]);
   });
 });

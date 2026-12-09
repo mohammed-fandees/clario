@@ -4,6 +4,16 @@ import { createViewerStore } from '../../src/state/store.ts';
 import { emptyGraph, loginGraph } from '../fixtures/graphs.ts';
 
 describe('viewer store', () => {
+  it('merges calls that follow each other until told otherwise', () => {
+    expect(createViewerStore().getState().merge).toBe('runs');
+  });
+
+  it('switches how repeated calls are merged', () => {
+    const store = createViewerStore();
+    store.getState().setMerge('all');
+    expect(store.getState().merge).toBe('all');
+  });
+
   it('starts loading', () => {
     expect(createViewerStore().getState().load.status).toBe('loading');
   });

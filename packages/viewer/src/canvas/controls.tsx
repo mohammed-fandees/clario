@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 const BUTTON =
-  'grid h-8 w-8 cursor-pointer place-items-center bg-surface text-muted transition-colors duration-(--dur-fast) hover:bg-raised hover:text-text focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(color:--current)';
+  'grid h-8 w-8 cursor-pointer place-items-center bg-surface text-muted transition-colors duration-(--dur-fast) hover:bg-raised hover:text-text focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current)';
 
 function Control({
   label,

@@ -1,5 +1,9 @@
 import type { CgraphAction, CgraphEdge, CgraphNode } from '@clario/schema';
 import type { GraphIndex } from '../data/graph.ts';
+import { pathSteps } from '../data/steps.ts';
+
+/** Which repeated calls share an arrow: only those that follow each other on the path, or all of them. */
+export type ArrowMerge = 'runs' | 'all';
 
 export interface ScopeNode {
   node: CgraphNode;
@@ -12,24 +16,85 @@ export interface ScopeNode {
 export interface Scope {
   entry: string;
   nodes: ScopeNode[];
+  /** One arrow per pair of functions and kind of call: the head call of each group. */
   edges: CgraphEdge[];
+  /** The calls behind each arrow, by the arrow's edge id. */
+  calls: ReadonlyMap<string, readonly string[]>;
+  /** The arrow every call is drawn as, by the call's edge id. */
+  arrowOf: ReadonlyMap<string, string>;
+}
+
+const STRENGTH: Record<CgraphEdge['confidence'], number> = {
+  certain: 3,
+  likely: 2,
+  guess: 1,
+  unknown: 0,
+};
+
+/** The call an arrow is drawn as: one on the path, else the most certain, else the first. */
+function headOf(group: readonly CgraphEdge[], onPath: ReadonlySet<string>): CgraphEdge {
+  const pool = group.some((edge) => onPath.has(edge.id))
+    ? group.filter((edge) => onPath.has(edge.id))
+    : group;
+  return pool.reduce((best, edge) =>
+    STRENGTH[edge.confidence] > STRENGTH[best.confidence] ? edge : best,
+  );
 }
 
 /**
  * What the canvas draws for an action: its path, plus whatever the path nodes
  * call that the steps left out (one hop), so noise and unresolved calls show up dimmed.
  * Calls into the same function and edges that only pass a function along are not drawn.
+ * Repeated calls share one arrow, with the calls kept in `calls`: by default the ones that
+ * follow each other on the path, with `all` every call between the same two functions.
  */
-export function actionScope(index: GraphIndex, action: CgraphAction): Scope {
+export function actionScope(
+  index: GraphIndex,
+  action: CgraphAction,
+  merge: ArrowMerge = 'runs',
+): Scope {
   const onPath = new Set(action.nodes);
 
-  const edges = index.document.edges.filter(
+  const found = index.document.edges.filter(
     (edge) =>
       edge.kind !== 'passes' &&
       edge.from !== edge.to &&
       onPath.has(edge.from) &&
       index.nodesById.has(edge.to),
   );
+
+  const runHead = new Map<string, string>();
+  if (merge === 'runs') {
+    for (const step of pathSteps(index, action)) {
+      if (step.count > 1) for (const call of step.edges) runHead.set(call.id, step.edge.id);
+    }
+  }
+  const groupOf = (edge: CgraphEdge): string =>
+    merge === 'all'
+      ? JSON.stringify([edge.from, edge.to, edge.kind])
+      : (runHead.get(edge.id) ?? edge.id);
+
+  const members = new Map<string, CgraphEdge[]>();
+  for (const edge of found) {
+    const key = groupOf(edge);
+    const group = members.get(key);
+    if (group) group.push(edge);
+    else members.set(key, [edge]);
+  }
+
+  const stepEdges = new Set(action.steps.map((step) => step.edge));
+  const calls = new Map<string, string[]>();
+  const arrowOf = new Map<string, string>();
+  const edges: CgraphEdge[] = [];
+  for (const group of members.values()) {
+    const head = headOf(group, stepEdges);
+    edges.push(head);
+    calls.set(
+      head.id,
+      group.map((edge) => edge.id),
+    );
+    for (const edge of group) arrowOf.set(edge.id, head.id);
+  }
 
   const order = [action.entry, ...edges.map((edge) => edge.to), ...action.nodes];
   const ids = [...new Set(order)];
@@ -40,5 +105,5 @@ export function actionScope(index: GraphIndex, action: CgraphAction): Scope {
     return [{ node, inAction: onPath.has(id), noise: node.tags?.includes('utility') ?? false }];
   });
 
-  return { entry: action.entry, nodes, edges };
+  return { entry: action.entry, nodes, edges, calls, arrowOf };
 }

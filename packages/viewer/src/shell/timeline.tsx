@@ -5,7 +5,7 @@ import { speedLabel } from '../playback/speed.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 
 const control =
-  'grid size-9 flex-none cursor-pointer place-items-center rounded-lg border transition-colors duration-[var(--dur-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current) disabled:cursor-default disabled:opacity-45';
+  'grid size-9 flex-none cursor-pointer place-items-center rounded-lg border transition-colors duration-(--dur-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current) disabled:cursor-default disabled:opacity-45';
 const quiet = `${control} border-line bg-raised text-text enabled:hover:border-muted`;
 const primary = `${control} border-filament bg-filament text-on-filament disabled:border-line disabled:bg-raised disabled:text-muted`;
 
@@ -33,7 +33,8 @@ export function Timeline() {
     if (i === 0) return 'Entry';
     const edge = progress?.stepEdges[i - 1];
     const node = edge && index?.nodesById.get(edge.to);
-    return `Step ${i}: ${node ? qualifiedName(node) : (edge?.to ?? '')}`;
+    const times = progress?.repeats[i - 1] ?? 1;
+    return `Step ${i}: ${node ? qualifiedName(node) : (edge?.to ?? '')}${times > 1 ? ` ×${times}` : ''}`;
   };
 
   return (
@@ -76,7 +77,7 @@ export function Timeline() {
       </button>
       <span
         aria-live="polite"
-        className="min-w-[92px] font-mono text-[13px] whitespace-nowrap text-muted"
+        className="min-w-23 font-mono text-[13px] whitespace-nowrap text-muted"
       >
         {progress ? `step ${progress.step} / ${last}` : 'No path yet'}
       </span>
@@ -85,7 +86,7 @@ export function Timeline() {
         {progress && last > 0 && (
           <div
             data-fill
-            className="absolute left-0 h-0.5 rounded-sm bg-filament transition-[width] duration-[240ms] ease-(--ease-out)"
+            className="absolute left-0 h-0.5 rounded-sm bg-filament transition-[width] duration-240 ease-out"
             style={{ width: `${(progress.step / last) * 100}%` }}
           />
         )}
@@ -103,10 +104,10 @@ export function Timeline() {
                   aria-label={tickName(i)}
                   {...(state === 'current' ? { 'aria-current': 'step' as const } : {})}
                   onClick={() => goToStep(i)}
-                  className="group grid size-[22px] cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(color:--current)"
+                  className="group grid size-5.5 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--current)"
                 >
                   <i
-                    className={`block rounded-full border-2 transition-all duration-(--dur) ease-(--ease-out) ${
+                    className={`block rounded-full border-2 transition-all duration-(--dur) ease-out ${
                       state === 'ahead'
                         ? 'size-2.5 border-line bg-surface group-hover:border-muted'
                         : state === 'done'
@@ -124,7 +125,7 @@ export function Timeline() {
         type="button"
         aria-label="Playback speed"
         onClick={cycleSpeed}
-        className="h-9 flex-none cursor-pointer rounded-lg border border-line px-2.5 font-mono text-[13px] text-muted transition-colors duration-[var(--dur-fast)] hover:border-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current)"
+        className="h-9 flex-none cursor-pointer rounded-lg border border-line px-2.5 font-mono text-[13px] text-muted transition-colors duration-(--dur-fast) hover:border-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
       >
         {speedLabel(speed)}
       </button>
