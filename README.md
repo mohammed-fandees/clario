@@ -50,7 +50,7 @@ Optional. Put a `clario.config.json` in the project root:
   "exclude": ["scripts/**"],
   "aliases": { "~": "src" },
   "maxDepth": 8,
-  "features": [{ "name": "Sessions", "actions": ["POST /auth/*"] }],
+  "features": [{ "name": "Sessions", "actions": ["POST /auth/*"], "icon": "lock" }],
   "noise": { "ignore": ["logger", "metrics"] }
 }
 ```
@@ -60,7 +60,7 @@ Optional. Put a `clario.config.json` in the project root:
 | `include`, `exclude` | Gitignore-style patterns. `include` limits the scan to matching files. |
 | `aliases` | Bundler aliases that `tsconfig` doesn't know, for module resolution. |
 | `maxDepth` | How many calls deep an action goes (default 12). |
-| `features` | Your own feature groups. Patterns match action names (`POST /auth/*`) or entry files (`src/billing/*`). They win over the automatic grouping. |
+| `features` | Your own feature groups. Patterns match action names (`POST /auth/*`) or entry files (`src/billing/*`). They win over the automatic grouping. Add `icon` (`lock`, `database`, `api`, `clock`, `card`…) to pick the viewer icon; a rule with just `name` and `icon` sets the icon of the feature Clario found under that name. |
 | `noise` | Which helpers count as noise and stay out of the paths: `ignore` words, and `minActions`, `minShare`, `maxFanOut`, `maxLines`. |
 
 It's plain JSON on purpose: Clario doesn't execute config code.

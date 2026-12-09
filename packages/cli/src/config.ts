@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DeriveOptions, FeatureRule, NoiseOptions } from '@clario/core';
+import { FEATURE_ICONS } from '@clario/schema';
 import { Failure } from './io.ts';
 
 export const CONFIG_FILE = 'clario.config.json';
@@ -56,6 +57,12 @@ function featuresOf(value: unknown): FeatureRule[] {
     const rule: FeatureRule = { name: item.name };
     if (item.actions !== undefined) rule.actions = strings(item.actions, `${at}.actions`);
     if (item.files !== undefined) rule.files = strings(item.files, `${at}.files`);
+    if (item.icon !== undefined) {
+      if (!(FEATURE_ICONS as readonly unknown[]).includes(item.icon)) {
+        bad(`${at}.icon`, `one of: ${FEATURE_ICONS.join(', ')}`);
+      }
+      rule.icon = item.icon as FeatureRule['icon'];
+    }
     return rule;
   });
 }

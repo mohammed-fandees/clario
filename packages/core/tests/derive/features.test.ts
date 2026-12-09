@@ -168,6 +168,23 @@ describe('groupFeatures: config rules', () => {
     ]);
   });
 
+  it('sets the icon from the rule that made the feature', () => {
+    const features = groupFeatures(actions, [
+      { name: 'Sessions', actions: ['POST /auth/*'], icon: 'lock' },
+    ]);
+    expect(features.find((f) => f.id === 'feat:sessions')?.icon).toBe('lock');
+    expect(features.find((f) => f.id === 'feat:orders')).not.toHaveProperty('icon');
+  });
+
+  it('gives an inferred feature the icon of a same-named rule with no patterns', () => {
+    const features = groupFeatures(actions, [{ name: 'Auth', icon: 'lock' }]);
+    expect(features.find((f) => f.id === 'feat:auth')).toMatchObject({
+      name: 'Auth',
+      source: 'route-prefix',
+      icon: 'lock',
+    });
+  });
+
   it('refuses a feature name with nothing to make an id from', () => {
     expect(() => groupFeatures(actions, [{ name: '!!!', actions: ['*'] }])).toThrow(
       'Feature name "!!!" has no letters or digits',
