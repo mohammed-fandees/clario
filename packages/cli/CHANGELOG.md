@@ -1,5 +1,12 @@
 # clario
 
+## 0.4.2
+
+### Patch Changes
+
+- d40f192: The npm page now links to the documentation site and the issue tracker.
+- 3134b4b: The npm page shows the viewer and every command, `clario view` included.
+
 ## 0.4.1
 
 ### Patch Changes
