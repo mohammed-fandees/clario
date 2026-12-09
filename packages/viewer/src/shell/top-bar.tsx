@@ -33,7 +33,13 @@ const MoonIcon = () => (
   </svg>
 );
 
-export function TopBar({ project }: { project?: string | undefined }) {
+interface TopBarProps {
+  project?: string | undefined;
+  feature?: string | undefined;
+  action?: string | undefined;
+}
+
+export function TopBar({ project, feature, action }: TopBarProps) {
   const { theme, toggle } = useTheme();
 
   return (
@@ -43,7 +49,19 @@ export function TopBar({ project }: { project?: string | undefined }) {
         aria-label="Breadcrumb"
         className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-muted"
       >
-        <span className="font-medium text-text">{project ?? 'Clario'}</span>
+        <span className={action ? undefined : 'font-medium text-text'}>{project ?? 'Clario'}</span>
+        {feature && (
+          <>
+            <span aria-hidden="true">/</span>
+            <span>{feature}</span>
+          </>
+        )}
+        {action && (
+          <>
+            <span aria-hidden="true">/</span>
+            <span className="truncate font-mono font-medium text-text">{action}</span>
+          </>
+        )}
       </nav>
       <div className="flex-1" />
       <button

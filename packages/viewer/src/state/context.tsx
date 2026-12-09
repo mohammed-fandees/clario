@@ -8,6 +8,12 @@ export function StoreProvider({ store, children }: { store: ViewerStore; childre
   return <StoreContext value={store}>{children}</StoreContext>;
 }
 
+export function useViewerStore(): ViewerStore {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('useViewerStore must be used inside <StoreProvider>');
+  return store;
+}
+
 export function useViewer<T>(selector: (state: ViewerState) => T): T {
   const store = useContext(StoreContext);
   if (!store) throw new Error('useViewer must be used inside <StoreProvider>');

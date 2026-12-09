@@ -50,6 +50,40 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+@layer components {
+  .tree {
+    margin: 0 0 6px 13px;
+    padding: 0 0 0 20px;
+  }
+
+  .leaf {
+    position: relative;
+    padding: 2px 0;
+  }
+
+  /* Each leaf draws its own elbow; only non-last leaves carry the trunk, so the line ends at the last action. */
+  .leaf::before {
+    content: "";
+    position: absolute;
+    left: -20px;
+    top: -4px;
+    width: 14px;
+    height: calc(50% + 4px);
+    border: solid var(--tree);
+    border-width: 0 0 1.5px 1.5px;
+    border-bottom-left-radius: 8px;
+  }
+
+  .leaf:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: -20px;
+    top: -4px;
+    bottom: -4px;
+    border-left: 1.5px solid var(--tree);
+  }
+}
+
 @layer base {
   * {
     min-width: 0;
