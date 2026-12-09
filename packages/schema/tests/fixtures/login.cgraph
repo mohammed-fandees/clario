@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/@clario/schema/dist/cgraph.schema.json",
   "format": "cgraph",
-  "formatVersion": "1.0.0",
+  "formatVersion": "1.1.0",
   "generator": { "name": "clario", "version": "0.1.0" },
   "project": {
     "name": "shop-api",
@@ -15,7 +15,8 @@
       "id": "feat:auth",
       "name": "Auth",
       "source": "route-prefix",
-      "actions": ["act:POST /auth/login"]
+      "actions": ["act:POST /auth/login"],
+      "icon": "lock"
     }
   ],
   "actions": [

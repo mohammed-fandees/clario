@@ -1,7 +1,7 @@
 import Type, { type Static, type TSchema } from 'typebox';
 
 export const CGRAPH_FORMAT = 'cgraph';
-export const CGRAPH_FORMAT_VERSION = '1.0.0';
+export const CGRAPH_FORMAT_VERSION = '1.1.0';
 export const CGRAPH_SCHEMA_URL = 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json';
 
 export const NODE_KINDS = [
@@ -30,6 +30,24 @@ export const TRIGGER_KINDS = [
   'test',
 ] as const;
 export const FEATURE_SOURCES = ['config', 'route-prefix', 'directory', 'community', 'ai'] as const;
+/** A fixed set, so every viewer can draw each one; viewers pick their own when it is absent. */
+export const FEATURE_ICONS = [
+  'lock',
+  'user',
+  'database',
+  'api',
+  'clock',
+  'flow',
+  'chart',
+  'card',
+  'mail',
+  'file',
+  'search',
+  'terminal',
+  'settings',
+  'window',
+  'folder',
+] as const;
 export const IMPORT_KINDS = ['esm', 'cjs', 'dynamic'] as const;
 
 /**
@@ -100,6 +118,7 @@ const FeatureSchema = Type.Object(
     source: Type.Enum(FEATURE_SOURCES),
     actions: Type.Array(ActionId),
     summary: Type.Optional(NonEmpty),
+    icon: Type.Optional(Type.Enum(FEATURE_ICONS)),
   },
   closed,
 );
