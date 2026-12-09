@@ -15,7 +15,7 @@ export function Timeline() {
   return (
     <section
       aria-label="Timeline"
-      className="col-start-2 row-start-3 flex items-center gap-2.5 border-t border-line bg-surface px-3.5 max-[900px]:col-start-auto max-[900px]:row-auto max-[900px]:h-16"
+      className="col-start-2 row-start-3 flex items-center gap-2.5 border-t border-line bg-surface px-3.5 max-[900px]:h-16"
     >
       <button type="button" className={quiet} aria-label="Previous step" disabled>
         <Icon>

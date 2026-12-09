@@ -9,6 +9,7 @@
   --text: light-dark(#14171f, #e6e9f0);
   --muted: light-dark(#5d6475, #8a93a6);
   --filament: light-dark(#c77700, #f5a524);
+  --filament-text: light-dark(#9a5b00, #f5a524);
   --filament-soft: light-dark(#c7770018, #f5a52426);
   --on-filament: #0b0e14;
   --current: light-dark(#0e8f84, #3dd6c6);
@@ -37,6 +38,7 @@
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-filament: var(--filament);
+  --color-filament-text: var(--filament-text);
   --color-filament-soft: var(--filament-soft);
   --color-on-filament: var(--on-filament);
   --color-current: var(--current);

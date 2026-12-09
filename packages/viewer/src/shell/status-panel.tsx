@@ -8,7 +8,8 @@ const MAX_ISSUES = 5;
 function withCode(text: string): ReactNode[] {
   return text.split(/`([^`]+)`/).map((part, i) =>
     i % 2 === 1 ? (
-      <code key={part} className="rounded bg-raised px-1.5 py-0.5 font-mono text-[0.9em] text-text">
+      // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and never reorder
+      <code key={i} className="rounded bg-raised px-1.5 py-0.5 font-mono text-[0.9em] text-text">
         {part}
       </code>
     ) : (
@@ -50,7 +51,11 @@ export function EmptyPanel() {
   return (
     <Frame>
       <Title>No entry points found yet.</Title>
-      <Body>Point Clario at your routes or bin files, then scan again.</Body>
+      <Body>
+        {withCode(
+          'Clario looks for Express routes, Commander commands, package bins and exports. Check `include` in `clario.config.json` if your entry files are left out.',
+        )}
+      </Body>
     </Frame>
   );
 }

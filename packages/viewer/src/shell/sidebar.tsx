@@ -6,7 +6,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
   return (
     <aside
       aria-label="Features and actions"
-      className="col-start-1 row-span-2 row-start-2 flex flex-col overflow-hidden border-r border-line bg-surface max-[900px]:col-start-auto max-[900px]:row-auto max-[900px]:border-r-0 max-[900px]:border-b"
+      className="col-start-1 row-span-2 row-start-2 flex flex-col overflow-hidden border-r border-line bg-surface max-[900px]:border-r-0 max-[900px]:border-b"
     >
       <div className="flex items-center justify-between px-4 pt-3.5 pb-1 font-semibold">
         Features

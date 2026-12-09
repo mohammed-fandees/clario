@@ -61,7 +61,10 @@ describe('empty and error states', () => {
   it('explains a map with no entry points', async () => {
     await renderApp(bridgeFor(emptyGraph()));
     await expect.element(page.getByText('No entry points found yet.')).toBeVisible();
-    await expect.element(page.getByText(/Point Clario at your routes or bin files/)).toBeVisible();
+    await expect
+      .element(page.getByText(/Express routes, Commander commands, package bins and exports/))
+      .toBeVisible();
+    await expect.element(page.getByText('clario.config.json')).toBeVisible();
   });
 
   it('says so when the server is unreachable', async () => {
