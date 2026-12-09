@@ -6,6 +6,7 @@ import { type CommandDef, defineCommand, renderUsage, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
 import { renderContext } from './context.ts';
 import { changesSince } from './git.ts';
+import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { findNode, related, shortName, where } from './query.ts';
 import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp } from './scan.ts';
@@ -142,8 +143,12 @@ export function createMain(io: Io): CommandDef {
         required: true,
       },
       json: { type: 'boolean', description: 'Print JSON' },
+      markdown: { type: 'boolean', description: 'Print a pull request comment in Markdown' },
     },
     run({ args }) {
+      if (args.json && args.markdown) {
+        throw new UsageError('Use --markdown and --json one at a time.');
+      }
       const root = folderOf(io, args.dir);
       const { spans, files, deleted: removed } = changesSince(root, args.base);
       const deleted = removed.filter((file) =>
@@ -159,6 +164,18 @@ export function createMain(io: Io): CommandDef {
       const result = impact(document, spans);
       if (args.json) {
         io.out(`${JSON.stringify({ base: args.base, files, deleted, ...result }, null, 2)}\n`);
+        return;
+      }
+      if (args.markdown) {
+        io.out(
+          renderImpactComment({
+            document,
+            files: files.length,
+            changed: result.changed.length,
+            actions: result.actions,
+            deleted,
+          }),
+        );
         return;
       }
       if (result.changed.length === 0) {

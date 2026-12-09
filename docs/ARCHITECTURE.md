@@ -212,7 +212,7 @@ Implemented in `@clario/core` (`derive`, with `sliceFrom`, `findUtilities`, `gro
 - Features get a name from their key (`user-profiles` → "User profiles"). AI-written summaries are phase 3 and go in the optional `summary` field.
 
 ### 4.6 Blast radius
-Implemented in `@clario/core` (`impact`). A changed span is a file plus an inclusive line range (the whole file when no range is given). It touches every node of that file whose span overlaps the range, except an enclosing function when the range lies wholly inside a nested one. The affected set is those nodes plus everything that can reach them over the edges slices follow. An action is hit when its slice holds an affected node, which also catches a change in a hidden utility through the callers that stay in the slice; features come from the hit actions. `clario impact --base origin/main` (M7) maps git diff hunks to changed spans first, so a CI job can comment "this PR touches 3 features: Auth, Checkout, Webhooks".
+Implemented in `@clario/core` (`impact`). A changed span is a file plus an inclusive line range (the whole file when no range is given). It touches every node of that file whose span overlaps the range, except an enclosing function when the range lies wholly inside a nested one. The affected set is those nodes plus everything that can reach them over the edges slices follow. An action is hit when its slice holds an affected node, which also catches a change in a hidden utility through the callers that stay in the slice; features come from the hit actions. `clario impact --base origin/main` (M7) maps git diff hunks to changed spans first, so a CI job can comment "this PR touches 3 features: Auth, Checkout, Webhooks". `--markdown` renders the result as a pull request comment that starts with a hidden `<!-- clario-impact -->` marker, so a job can find its own comment and edit it.
 
 ### 4.7 Data shown on edges
 MVP records, per call edge, the **argument expressions** (truncated) and maps them to the callee's **parameter names**. That covers "what data moves where" for the viewer. Full data-flow / taint analysis is out of MVP scope on purpose; it is a research-grade problem and would stall the first release.
@@ -303,7 +303,7 @@ clario scan [dir]            write .cgraph (default <dir>/project.cgraph)
 clario view [file]           start local server, open viewer
 clario context [feature]     compact markdown digest for an AI agent (stdout)
 clario query <expr> --json   callers/callees/slice/entries as JSON
-clario impact --base <ref>   features and actions touched by a git diff
+clario impact --base <ref>   features and actions touched by a git diff (--json, --markdown)
 clario validate <file>       check a .cgraph file against the schema
 ```
 

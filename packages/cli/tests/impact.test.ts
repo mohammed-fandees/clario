@@ -104,6 +104,91 @@ Features: Auth
     );
   });
 
+  describe('--markdown', () => {
+    it('writes a pull request comment grouped by feature', async () => {
+      const dir = repo();
+      edit(dir, 'src/lib/token.js', "expiresIn: '1h'", "expiresIn: '2h'");
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe(`<!-- clario-impact -->
+## Clario impact
+
+1 file changed, touching 1 function.
+
+**\`Auth\`**
+- \`POST /auth/login\`
+`);
+    });
+
+    it('lists every touched action under its own feature', async () => {
+      const dir = repo();
+      edit(
+        dir,
+        'src/services/auth.js',
+        'this.#sessions.delete(userId);',
+        'this.#sessions.clear();',
+      );
+      edit(dir, 'src/lib/token.js', "expiresIn: '1h'", "expiresIn: '2h'");
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
+      expect(result.stdout).toBe(`<!-- clario-impact -->
+## Clario impact
+
+2 files changed, touching 2 functions.
+
+**\`Auth\`**
+- \`POST /auth/login\`
+- \`POST /auth/logout\`
+`);
+    });
+
+    it('names deleted files it could not map', async () => {
+      const dir = repo();
+      rmSync(join(dir, 'src/lib/logger.js'));
+      rmSync(join(dir, 'src/repo/users.js'));
+      edit(dir, 'src/lib/token.js', "expiresIn: '1h'", "expiresIn: '2h'");
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
+      expect(result.stdout).toContain(
+        "\nCouldn't map 2 deleted files: `src/lib/logger.js`, `src/repo/users.js`. Code that used them shows up only where it changed too.\n",
+      );
+      expect(result.stdout).toContain('- `POST /auth/login`');
+    });
+
+    it('says plainly when nothing changed, and keeps the marker', async () => {
+      const dir = repo();
+      writeFileSync(join(dir, 'NOTES.md'), 'hello\n');
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe(`<!-- clario-impact -->
+## Clario impact
+
+No functions changed, so no actions are affected.
+`);
+    });
+
+    it('says so when changed code is not run by any action', async () => {
+      const dir = repo();
+      writeFileSync(join(dir, 'src/lib/unused.js'), 'function unused() { return 1; }\n');
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
+      expect(result.stdout).toBe(`<!-- clario-impact -->
+## Clario impact
+
+1 file changed, touching 1 function.
+
+No actions run the changed code.
+`);
+    });
+
+    it('is a usage error together with --json', async () => {
+      const dir = repo();
+      const result = await clario(['impact', '--base', 'HEAD', '--markdown', '--json'], {
+        cwd: dir,
+      });
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain('--markdown and --json');
+      expect(result.stdout).toBe('');
+    });
+  });
+
   it('counts a new untracked file', async () => {
     const dir = repo();
     writeFileSync(join(dir, 'src/lib/extra.js'), 'export function extra() { return 1; }\n');
