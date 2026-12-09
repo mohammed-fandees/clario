@@ -11,19 +11,38 @@
 
 Availability checked 2026-12-08: `clario` is free on npm. "Clario" is used by unrelated companies in other industries, so a trademark search in software (class 9 / 42) matters more than usual. Also secure the GitHub org, the `@clario` npm scope and a domain (`clario.dev` / `getclario.dev`).
 
-## Logo concept
+## Logo
 
-A single continuous line that branches once and ends in a lit node — a path, not a network diagram. Built on a 24px grid, 2px stroke, rounded joins. The lit node is the only filled shape and the only place the accent color appears.
+**Filament channel.** A C-shaped channel is the code path. An amber filament runs inside it: execution. It ends in a lit node: where the call lands. The C doubles as the initial. The lit node is the only filled accent shape in the mark.
 
-```
-   ○
-    ╲
-     ╲___●      ← the lit node (accent)
-     ╱
-   ○
-```
+Files live in [`brand/logo/`](../brand/logo).
 
-Do not use: brain icons, circuit-board traces, generic "node-link" blobs, gradients across the whole mark. These are what every dev-graph tool already uses.
+| File | Use |
+| --- | --- |
+| `clario-mark-{dark,light}.svg` | The mark, 32px and up |
+| `clario-mark-small-{dark,light}.svg` | 24px and below (solid C, larger node) |
+| `clario-mark-mono.svg` | One color, `currentColor` |
+| `clario-wordmark-{dark,light}.svg` | Name only |
+| `clario-lockup-{dark,light}.svg` | Mark and name, the default |
+| `favicon.svg` | Follows `prefers-color-scheme` |
+| `clario-app-icon.svg` | VS Code and app stores |
+
+### Construction
+
+- 24-unit grid. Arc centered at (12, 12), radius 7.5, open from −46° to 46°.
+- Channel: stroke 5 with a 2.6 gap cut out by a mask. Filament: 0.9, amber.
+- Node: radius 2.9 at the arc's end (17.21, 17.395), with a 4.1 knockout so it never touches the channel.
+- Small mark: the channel becomes a solid 3.6 stroke and the node grows to 3.4, because a 2.6 gap disappears below 24px.
+- Wordmark: hand-drawn monoline, stroke 1.8, elliptical bowls. The dot on the i is the only amber.
+- Clear space: the node's diameter on every side. Minimum size: 16px (small mark), 32px (full mark).
+
+### Don't
+
+Rotate or mirror the mark, recolor the channel amber, add glows or gradients, put the node anywhere but the end of the arc, or set the name in a typeface. Avoid brain icons, circuit traces and generic node-link blobs; that is what every dev-graph tool already uses.
+
+### Motion
+
+On load, the filament draws from start to end (1.6s), then the node lights (380ms). It plays once and never loops. Logo files carry no glow: glow is a live state in the product, never part of the mark. With reduced motion the mark appears in its final state.
 
 ## Color
 
@@ -79,7 +98,7 @@ Short, plain, calm. Say what happened and what to do next.
 | Instead of | Write |
 |---|---|
 | "Analysis completed successfully!" | "Mapped 318 functions in 1.4s." |
-| "Error: Unable to resolve module specifier" | "Couldn't find `./utils/auth`. Add an alias in `clario.config.ts`?" |
+| "Error: Unable to resolve module specifier" | "Couldn't find `./utils/auth`. Add an alias in `clario.config.json`?" |
 | "No features detected." | "No entry points found yet. Point Clario at your routes or bin files." |
 
 ## Viewer UX principles

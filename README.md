@@ -92,4 +92,4 @@ pnpm check      # lint, typecheck, build, test
 
 ## License
 
-[Apache License 2.0](LICENSE). "Clario" and the Clario logo are trademarks of the project owner and are not covered by the code license.
+[Apache License 2.0](LICENSE). "Clario" and the Clario logo are trademarks of the project owner and are not covered by the code license. See [TRADEMARKS.md](TRADEMARKS.md) for what you can do with them.
