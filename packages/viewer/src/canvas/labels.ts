@@ -25,3 +25,9 @@ export function nodeLabel(node: CgraphNode, entryOf?: CgraphAction): NodeLabel {
 
   return { name: node.name.replace(/\$\d+$/, ''), owner: node.module };
 }
+
+/** The name a reader would say: `AuthService.login` for a method, `login` for a function. */
+export function qualifiedName(node: CgraphNode): string {
+  const { name, owner } = nodeLabel(node);
+  return node.kind === 'method' ? `${owner}.${name}` : name;
+}

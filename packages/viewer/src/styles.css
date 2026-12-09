@@ -17,6 +17,16 @@
   --ok: light-dark(#2e8b57, #5fd08a);
   --tree: light-dark(#c9c6bd, #3a4356);
   --code: light-dark(#f6f5f0, #0e121b);
+  --code-foreground: var(--text);
+  --code-token-keyword: var(--filament-text);
+  --code-token-constant: var(--filament-text);
+  --code-token-string: light-dark(#1f6b42, #5fd08a);
+  --code-token-string-expression: light-dark(#1f6b42, #5fd08a);
+  --code-token-comment: var(--muted);
+  --code-token-function: light-dark(#0a6b62, #3dd6c6);
+  --code-token-parameter: var(--text);
+  --code-token-punctuation: var(--muted);
+  --code-token-link: light-dark(#0a6b62, #3dd6c6);
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
   --dur-fast: 120ms;
   --dur: 200ms;

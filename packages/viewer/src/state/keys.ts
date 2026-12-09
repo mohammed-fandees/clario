@@ -1,4 +1,10 @@
-export type KeyCommand = 'focus-search' | 'escape';
+export type KeyCommand =
+  | 'focus-search'
+  | 'escape'
+  | 'next'
+  | 'previous'
+  | 'toggle-play'
+  | 'open-editor';
 
 interface KeyLike {
   key: string;
@@ -9,6 +15,11 @@ interface KeyLike {
   /** Anything an event can target; `document` and `window` have no `closest`. */
   target: object | null;
 }
+
+const inside = (target: object | null, selector: string): boolean => {
+  const closest = (target as { closest?: unknown } | null)?.closest;
+  return typeof closest === 'function' && (target as Element).closest(selector) !== null;
+};
 
 const EDITABLE = 'input, textarea, select, [contenteditable]';
 
@@ -25,6 +36,20 @@ export function keyCommand(event: KeyLike): KeyCommand | undefined {
   if (chord || event.altKey) return undefined;
 
   if (event.key === 'Escape') return 'escape';
-  if (event.key === '/' && !isEditableTarget(event.target)) return 'focus-search';
+  if (isEditableTarget(event.target)) return undefined;
+  if (event.key === '/') return 'focus-search';
+
+  const key = event.key.toLowerCase();
+  if (key === 'j') return 'next';
+  if (key === 'k') return 'previous';
+  if (key === 'o') return 'open-editor';
+  if (key === 'arrowright' || key === 'arrowleft') {
+    return inside(event.target, '[role=tablist]')
+      ? undefined
+      : key === 'arrowright'
+        ? 'next'
+        : 'previous';
+  }
+  if (key === ' ') return inside(event.target, 'button, a, [role=tab]') ? undefined : 'toggle-play';
   return undefined;
 }

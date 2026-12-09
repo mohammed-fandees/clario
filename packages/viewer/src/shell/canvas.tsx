@@ -108,7 +108,7 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
           <button
             type="button"
             onClick={() => setRetries((n) => n + 1)}
-            className="cursor-pointer rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] text-text transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            className="cursor-pointer rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] text-text transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current)"
           >
             Try again
           </button>

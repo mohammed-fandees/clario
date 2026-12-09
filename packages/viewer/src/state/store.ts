@@ -3,11 +3,14 @@ import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
+import { nextSpeed } from '../playback/speed.ts';
 
 export type LoadState =
   | { status: 'loading' }
   | { status: 'error'; error: LoadError }
   | { status: 'ready'; index: GraphIndex };
+
+export type InspectorTab = 'step' | 'path';
 
 export interface ViewerState {
   load: LoadState;
@@ -16,6 +19,10 @@ export interface ViewerState {
   step: number;
   speed: number;
   selectedNodeId: string | null;
+  playing: boolean;
+  /** Bumped when the O key asks for the editor, for the inspector to act on. */
+  openEditorRequests: number;
+  tab: InspectorTab;
   query: string;
   /** Features the user closed by hand. Search ignores this and shows every match. */
   collapsed: ReadonlySet<string>;
@@ -24,10 +31,25 @@ export interface ViewerState {
   loadGraph: (bridge: HostBridge) => Promise<void>;
   selectAction: (id: string | null) => void;
   setStep: (step: number) => void;
+  /** A step the user chose: pauses Play, then moves. */
+  goToStep: (step: number) => void;
+  stepBy: (delta: number) => void;
+  /** One tick of Play: the next step, pausing on the last. */
+  advance: () => void;
+  togglePlay: () => void;
+  cycleSpeed: () => void;
+  setTab: (tab: InspectorTab) => void;
+  requestOpenEditor: () => void;
   selectNode: (id: string | null) => void;
   setQuery: (query: string) => void;
   toggleFeature: (id: string) => void;
   requestSearchFocus: () => void;
+}
+
+function lastStep(state: ViewerState): number {
+  const { load, selectedActionId } = state;
+  if (load.status !== 'ready' || !selectedActionId) return 0;
+  return load.index.actionsById.get(selectedActionId)?.steps.length ?? 0;
 }
 
 export const createViewerStore = () =>
@@ -37,6 +59,9 @@ export const createViewerStore = () =>
     step: 0,
     speed: 1,
     selectedNodeId: null,
+    playing: false,
+    openEditorRequests: 0,
+    tab: 'step',
     query: '',
     collapsed: new Set(),
     searchFocusRequests: 0,
@@ -62,18 +87,45 @@ export const createViewerStore = () =>
       const { load } = get();
       if (id !== null && (load.status !== 'ready' || !load.index.actionsById.has(id))) return;
       if (id === get().selectedActionId) return;
-      set({ selectedActionId: id, step: 0, selectedNodeId: null });
+      set({ selectedActionId: id, step: 0, selectedNodeId: null, playing: false });
     },
 
     setStep(step) {
-      const { load, selectedActionId } = get();
-      const action =
-        load.status === 'ready' && selectedActionId
-          ? load.index.actionsById.get(selectedActionId)
-          : undefined;
-      const last = action?.steps.length ?? 0;
-      set({ step: Math.max(0, Math.min(last, Math.trunc(step))) });
+      const last = lastStep(get());
+      const next = Math.max(0, Math.min(last, Math.trunc(step)));
+      set(next === get().step ? {} : { step: next, selectedNodeId: null });
     },
+
+    goToStep(step) {
+      set({ playing: false });
+      get().setStep(step);
+    },
+
+    stepBy(delta) {
+      get().goToStep(get().step + delta);
+    },
+
+    advance() {
+      const { step } = get();
+      const last = lastStep(get());
+      get().setStep(step + 1);
+      if (step + 1 >= last) set({ playing: false });
+    },
+
+    togglePlay() {
+      const state = get();
+      if (state.playing) return set({ playing: false });
+      const last = lastStep(state);
+      if (last === 0) return;
+      if (state.step >= last) get().setStep(0);
+      set({ playing: true });
+    },
+
+    cycleSpeed: () => set((state) => ({ speed: nextSpeed(state.speed) })),
+
+    setTab: (tab) => set({ tab }),
+
+    requestOpenEditor: () => set((state) => ({ openEditorRequests: state.openEditorRequests + 1 })),
 
     selectNode(id) {
       const { load } = get();

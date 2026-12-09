@@ -118,3 +118,16 @@ import expressAuthText from './express-auth.cgraph?raw';
 
 /** The express-auth example as `clario scan` maps it: two actions, one feature, a utility `log`. */
 export const expressAuthGraph = (): CgraphDocument => JSON.parse(expressAuthText) as CgraphDocument;
+
+import tokenSource from './express-auth-src/lib-token.txt?raw';
+import usersSource from './express-auth-src/repo-users.txt?raw';
+import routesSource from './express-auth-src/routes-auth.txt?raw';
+import authServiceSource from './express-auth-src/services-auth.txt?raw';
+
+/** The files of the express-auth example by project path, as a host would serve them. */
+export const expressAuthSources: Readonly<Record<string, string>> = {
+  'src/services/auth.js': authServiceSource,
+  'src/routes/auth.js': routesSource,
+  'src/lib/token.js': tokenSource,
+  'src/repo/users.js': usersSource,
+};

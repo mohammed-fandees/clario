@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
+import { qualifiedName } from '../canvas/labels.ts';
+import { pathProgress } from '../canvas/path-state.ts';
+import { speedLabel } from '../playback/speed.ts';
+import { useViewer, useViewerStore } from '../state/context.tsx';
 
 const control =
-  'grid size-9 flex-none place-items-center rounded-lg border transition-colors duration-[var(--dur-fast)] disabled:cursor-default disabled:opacity-45';
+  'grid size-9 flex-none cursor-pointer place-items-center rounded-lg border transition-colors duration-[var(--dur-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current) disabled:cursor-default disabled:opacity-45';
 const quiet = `${control} border-line bg-raised text-text enabled:hover:border-muted`;
 const primary = `${control} border-filament bg-filament text-on-filament disabled:border-line disabled:bg-raised disabled:text-muted`;
 
@@ -12,30 +16,118 @@ const Icon = ({ children }: { children: ReactNode }) => (
 );
 
 export function Timeline() {
+  const store = useViewerStore();
+  const load = useViewer((state) => state.load);
+  const actionId = useViewer((state) => state.selectedActionId);
+  const step = useViewer((state) => state.step);
+  const playing = useViewer((state) => state.playing);
+  const speed = useViewer((state) => state.speed);
+
+  const index = load.status === 'ready' ? load.index : undefined;
+  const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const progress = index && action ? pathProgress(index, action, step) : undefined;
+  const last = progress?.stepEdges.length ?? 0;
+  const { stepBy, goToStep, togglePlay, cycleSpeed } = store.getState();
+
+  const tickName = (i: number) => {
+    if (i === 0) return 'Entry';
+    const edge = progress?.stepEdges[i - 1];
+    const node = edge && index?.nodesById.get(edge.to);
+    return `Step ${i}: ${node ? qualifiedName(node) : (edge?.to ?? '')}`;
+  };
+
   return (
     <section
       aria-label="Timeline"
       className="col-start-2 row-start-3 flex items-center gap-2.5 border-t border-line bg-surface px-3.5 max-[900px]:h-16"
     >
-      <button type="button" className={quiet} aria-label="Previous step" disabled>
+      <button
+        type="button"
+        className={quiet}
+        aria-label="Previous step"
+        disabled={!progress || step === 0}
+        onClick={() => stepBy(-1)}
+      >
         <Icon>
           <path d="M16 5 7 12l9 7z" />
         </Icon>
       </button>
-      <button type="button" className={primary} aria-label="Play" disabled>
+      <button
+        type="button"
+        className={primary}
+        aria-label={playing ? 'Pause' : 'Play'}
+        disabled={last === 0}
+        onClick={togglePlay}
+      >
         <Icon>
-          <path d="M7 4v16l13-8z" />
+          {playing ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <path d="M7 4v16l13-8z" />}
         </Icon>
       </button>
-      <button type="button" className={quiet} aria-label="Next step" disabled>
+      <button
+        type="button"
+        className={quiet}
+        aria-label="Next step"
+        disabled={!progress || step >= last}
+        onClick={() => stepBy(1)}
+      >
         <Icon>
           <path d="m8 5 9 7-9 7z" />
         </Icon>
       </button>
-      <span className="font-mono text-[13px] whitespace-nowrap text-muted">No path yet</span>
+      <span
+        aria-live="polite"
+        className="min-w-[92px] font-mono text-[13px] whitespace-nowrap text-muted"
+      >
+        {progress ? `step ${progress.step} / ${last}` : 'No path yet'}
+      </span>
       <div className="relative flex h-9 flex-1 items-center">
         <div className="absolute inset-x-0 h-0.5 rounded-sm bg-line" />
+        {progress && last > 0 && (
+          <div
+            data-fill
+            className="absolute left-0 h-0.5 rounded-sm bg-filament transition-[width] duration-[240ms] ease-(--ease-out)"
+            style={{ width: `${(progress.step / last) * 100}%` }}
+          />
+        )}
+        {progress && (
+          <div className="relative flex w-full justify-between">
+            {Array.from({ length: last + 1 }, (_, i) => {
+              const state = i < progress.step ? 'done' : i === progress.step ? 'current' : 'ahead';
+              return (
+                <button
+                  // biome-ignore lint/suspicious/noArrayIndexKey: ticks are positions on the rail and never reorder.
+                  key={i}
+                  type="button"
+                  data-tick
+                  data-state={state}
+                  aria-label={tickName(i)}
+                  {...(state === 'current' ? { 'aria-current': 'step' as const } : {})}
+                  onClick={() => goToStep(i)}
+                  className="group grid size-[22px] cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(color:--current)"
+                >
+                  <i
+                    className={`block rounded-full border-2 transition-all duration-(--dur) ease-(--ease-out) ${
+                      state === 'ahead'
+                        ? 'size-2.5 border-line bg-surface group-hover:border-muted'
+                        : state === 'done'
+                          ? 'size-2.5 border-filament bg-filament'
+                          : 'size-3.5 border-filament bg-filament shadow-[0_0_0_4px_var(--filament-soft)]'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+      <button
+        type="button"
+        aria-label="Playback speed"
+        onClick={cycleSpeed}
+        className="h-9 flex-none cursor-pointer rounded-lg border border-line px-2.5 font-mono text-[13px] text-muted transition-colors duration-[var(--dur-fast)] hover:border-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current)"
+      >
+        {speedLabel(speed)}
+      </button>
     </section>
   );
 }
