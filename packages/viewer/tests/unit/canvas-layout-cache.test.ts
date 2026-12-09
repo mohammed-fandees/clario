@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { layoutGraph } from '../../src/canvas/layout.ts';
 import { loadLayout } from '../../src/canvas/layout-cache.ts';
 import { buildGraphIndex } from '../../src/data/graph.ts';
 import { expressAuthGraph } from '../fixtures/graphs.ts';
@@ -31,5 +32,28 @@ describe('loadLayout', () => {
   it('resolves to nodes for every node in scope', async () => {
     const result = await loadLayout(index, action('act:POST /auth/login'));
     expect(result.scope.nodes.length).toBe(result.layout.nodes.size);
+  });
+
+  it('forgets a layout that failed, so asking again tries again', async () => {
+    const fresh = buildGraphIndex(expressAuthGraph());
+    const login = action('act:POST /auth/login');
+    const run = vi
+      .fn<typeof layoutGraph>()
+      .mockRejectedValueOnce(new Error('worker crashed'))
+      .mockImplementation(layoutGraph);
+
+    await expect(loadLayout(fresh, login, run)).rejects.toThrow('worker crashed');
+    const second = await loadLayout(fresh, login, run);
+    expect(second.layout.nodes.size).toBeGreaterThan(0);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a layout that worked, and does not run it again', async () => {
+    const fresh = buildGraphIndex(expressAuthGraph());
+    const login = action('act:POST /auth/login');
+    const run = vi.fn<typeof layoutGraph>().mockImplementation(layoutGraph);
+    await loadLayout(fresh, login, run);
+    await loadLayout(fresh, login, run);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });

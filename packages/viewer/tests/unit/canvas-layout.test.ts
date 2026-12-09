@@ -171,6 +171,125 @@ describe('layoutGraph', () => {
     }
   });
 
+  describe('calls that loop back', () => {
+    const ring = {
+      entry: 'a',
+      nodes: ['a', 'b', 'c'].map(n),
+      edges: [e('ab', 'a', 'b'), e('bc', 'b', 'c'), e('ca', 'c', 'a')],
+    };
+
+    const noneBehindNodes = (layout: Awaited<ReturnType<typeof layoutGraph>>, ids: string[]) => {
+      for (const [edgeId, points] of layout.edges) {
+        for (const [id, box] of layout.nodes) {
+          if (!ids.includes(id)) continue;
+          for (let i = 1; i < points.length; i++) {
+            const crosses = segmentCrossesBox(points[i - 1] as never, points[i] as never, box);
+            expect(crosses, `${edgeId} passes behind ${id}`).toBe(false);
+          }
+        }
+      }
+    };
+
+    it('still draws the call that closes a cycle, from its caller to its callee', async () => {
+      const layout = await layoutGraph(ring);
+      const route = layout.edges.get('ca') ?? [];
+      const caller = boxOf(layout, 'c');
+      const callee = boxOf(layout, 'a');
+      expect(route.length).toBeGreaterThanOrEqual(2);
+      expect(route[0]?.x).toBeCloseTo(caller.x, 0);
+      expect(route.at(-1)?.x).toBeCloseTo(callee.x + callee.width, 0);
+      expect(route[0]?.y).toBeGreaterThanOrEqual(caller.y);
+      expect(route[0]?.y).toBeLessThanOrEqual(caller.y + caller.height);
+      expect(route.at(-1)?.y).toBeGreaterThanOrEqual(callee.y);
+      expect(route.at(-1)?.y).toBeLessThanOrEqual(callee.y + callee.height);
+    });
+
+    it('keeps columns by call depth around a cycle', async () => {
+      const layout = await layoutGraph(ring);
+      expect(['a', 'b', 'c'].map((id) => layout.columns.get(id))).toEqual([0, 1, 2]);
+      expect(boxOf(layout, 'a').x).toBeLessThan(boxOf(layout, 'b').x);
+      expect(boxOf(layout, 'b').x).toBeLessThan(boxOf(layout, 'c').x);
+    });
+
+    it('routes the looping call clear of every other node', async () => {
+      const layout = await layoutGraph(ring);
+      noneBehindNodes(layout, ['b']);
+      const back = layout.edges.get('ca') ?? [];
+      for (let i = 1; i < back.length; i++) {
+        expect(segmentCrossesBox(back[i - 1] as never, back[i] as never, boxOf(layout, 'b'))).toBe(
+          false,
+        );
+      }
+    });
+
+    it('draws both directions between two functions that call each other', async () => {
+      const layout = await layoutGraph({
+        entry: 'a',
+        nodes: ['a', 'b'].map(n),
+        edges: [e('ab', 'a', 'b'), e('ba', 'b', 'a')],
+      });
+      expect(layout.edges.has('ab')).toBe(true);
+      expect(layout.edges.has('ba')).toBe(true);
+      expect(layout.edges.get('ab')?.[0]?.x).toBeCloseTo(boxOf(layout, 'a').x + NODE_WIDTH, 0);
+      expect(layout.edges.get('ba')?.[0]?.x).toBeCloseTo(boxOf(layout, 'b').x, 0);
+    });
+
+    it('lays out a function that calls itself and another cycle together', async () => {
+      const layout = await layoutGraph({
+        entry: 'a',
+        nodes: ['a', 'b'].map(n),
+        edges: [e('aa', 'a', 'a'), e('ab', 'a', 'b'), e('ba', 'b', 'a'), e('bb', 'b', 'b')],
+      });
+      expect(layout.nodes.size).toBe(2);
+      expect(layout.edges.has('aa')).toBe(false);
+      expect(layout.edges.has('bb')).toBe(false);
+      expect(layout.edges.has('ab')).toBe(true);
+    });
+  });
+
+  describe('a function reached at two depths', () => {
+    const dag = {
+      entry: 'a',
+      nodes: ['a', 'b', 'c', 'd', 'x', 'p', 'q'].map(n),
+      edges: [
+        e('ab', 'a', 'b'),
+        e('bp', 'b', 'p'),
+        e('bc', 'b', 'c'),
+        e('bq', 'b', 'q'),
+        e('cd', 'c', 'd'),
+        e('bx', 'b', 'x'),
+        e('dx', 'd', 'x'),
+      ],
+    };
+
+    it('goes in the column after its deepest caller', async () => {
+      const layout = await layoutGraph(dag);
+      expect(layout.columns.get('x')).toBe(4);
+      expect(layout.columns.get('b')).toBe(1);
+      expect(boxOf(layout, 'x').x).toBeGreaterThan(boxOf(layout, 'd').x);
+    });
+
+    it('draws the call from the shallow caller without passing behind the columns between', async () => {
+      const layout = await layoutGraph(dag);
+      const route = layout.edges.get('bx') ?? [];
+      const xs = route.map((p) => p.x);
+      const ys = route.map((p) => p.y);
+      for (const id of ['c', 'd', 'p', 'q']) {
+        const box = boxOf(layout, id);
+        const overlapsBounds =
+          Math.min(...xs) < box.x + box.width &&
+          Math.max(...xs) > box.x &&
+          Math.min(...ys) < box.y + box.height &&
+          Math.max(...ys) > box.y;
+        const crosses = route.some(
+          (point, i) => i > 0 && segmentCrossesBox(route[i - 1] as never, point as never, box),
+        );
+        expect(crosses, `bx passes behind ${id}`).toBe(false);
+        if (overlapsBounds) expect(crosses).toBe(false);
+      }
+    });
+  });
+
   it('lays out a single node', async () => {
     const layout = await layoutGraph({ entry: 'a', nodes: [n('a')], edges: [] });
     expect(layout.nodes.size).toBe(1);

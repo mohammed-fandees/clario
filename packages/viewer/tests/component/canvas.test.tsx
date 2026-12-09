@@ -2,6 +2,7 @@ import { createMemoryBridge } from '@clario/host-bridge';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { loadLayout } from '../../src/canvas/layout-cache.ts';
 import { Canvas } from '../../src/shell/canvas.tsx';
 import { StoreProvider } from '../../src/state/context.tsx';
 import { createViewerStore } from '../../src/state/store.ts';
@@ -24,7 +25,9 @@ const packets = () => document.querySelectorAll('[data-packet]');
 const viewport = () => document.querySelector<HTMLElement>('[data-viewport]');
 const scaleOf = () => Number(/scale\(([\d.]+)\)/.exec(viewport()?.style.transform ?? '')?.[1]);
 
-async function mount(options: { action?: string | null; step?: number } = {}) {
+async function mount(
+  options: { action?: string | null; step?: number; loader?: typeof loadLayout } = {},
+) {
   const store = createViewerStore();
   await store.getState().loadGraph(createMemoryBridge({ graph: expressAuthGraph() }));
   const { action = LOGIN, step = 0 } = options;
@@ -40,7 +43,7 @@ async function mount(options: { action?: string | null; step?: number } = {}) {
       }}
     >
       <StoreProvider store={store}>
-        <Canvas />
+        <Canvas {...(options.loader ? { loader: options.loader } : {})} />
       </StoreProvider>
     </div>,
   );
@@ -444,6 +447,50 @@ describe('fit and zoom', () => {
       .poll(() => nodeEl("src/routes/auth.js#router.post('/auth/logout')$0"))
       .not.toBeNull();
     expect(scaleOf()).toBe(1);
+  });
+});
+
+describe('when the layout fails', () => {
+  const failing = (): typeof loadLayout => () => Promise.reject(new Error('worker crashed'));
+
+  it('says so in a few words and offers to try again', async () => {
+    await mount({ loader: failing() });
+    await expect.element(page.getByText("Couldn't lay out this path.")).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(document.querySelectorAll('[data-node-id]').length).toBe(0);
+  });
+
+  it('draws the path once a retry works', async () => {
+    let attempts = 0;
+    const flaky: typeof loadLayout = (index, action) =>
+      ++attempts === 1 ? Promise.reject(new Error('worker crashed')) : loadLayout(index, action);
+    await mount({ loader: flaky });
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await settled();
+    expect(attempts).toBe(2);
+    expect(document.body.textContent).not.toContain("Couldn't lay out");
+  });
+
+  it('forgets the error when another action is picked', async () => {
+    let fail = true;
+    const sometimes: typeof loadLayout = (index, action) =>
+      fail ? Promise.reject(new Error('nope')) : loadLayout(index, action);
+    const store = await mount({ loader: sometimes });
+    await expect.element(page.getByText("Couldn't lay out this path.")).toBeVisible();
+    fail = false;
+    store.getState().selectAction('act:POST /auth/logout');
+    await expect
+      .poll(() => nodeEl("src/routes/auth.js#router.post('/auth/logout')$0"))
+      .not.toBeNull();
+    expect(document.body.textContent).not.toContain("Couldn't lay out");
+  });
+});
+
+describe('while the layout is loading', () => {
+  it('shows a quiet note, not an empty canvas', async () => {
+    const never: typeof loadLayout = () => new Promise(() => {});
+    await mount({ loader: never });
+    await expect.element(page.getByText('Laying out the path…')).toBeVisible();
   });
 });
 

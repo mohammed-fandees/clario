@@ -10,7 +10,12 @@ import { useViewer, useViewerStore } from '../state/context.tsx';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Canvas() {
+interface CanvasProps {
+  /** Lays an action out. Only tests swap it. */
+  loader?: typeof loadLayout;
+}
+
+export function Canvas({ loader = loadLayout }: CanvasProps) {
   const store = useViewerStore();
   const load = useViewer((state) => state.load);
   const actionId = useViewer((state) => state.selectedActionId);
@@ -21,19 +26,28 @@ export function Canvas() {
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
 
-  const [loaded, setLoaded] = useState<{ key: string; value: LoadedLayout } | null>(null);
-  const key = action ? `${action.id}` : '';
+  type Attempt =
+    | { key: string; status: 'ready'; value: LoadedLayout }
+    | { key: string; status: 'failed' };
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [retries, setRetries] = useState(0);
+  const key = action ? `${action.id}#${retries}` : '';
   useEffect(() => {
     if (!index || !action) return;
     let live = true;
-    void loadLayout(index, action).then((value) => {
-      if (live) setLoaded({ key: `${action.id}`, value });
-    });
+    const done = `${action.id}#${retries}`;
+    loader(index, action).then(
+      (value) => live && setAttempt({ key: done, status: 'ready', value }),
+      () => live && setAttempt({ key: done, status: 'failed' }),
+    );
     return () => {
       live = false;
     };
-  }, [index, action]);
-  const ready = loaded && loaded.key === key ? loaded.value : null;
+  }, [index, action, loader, retries]);
+  const current = attempt && attempt.key === key ? attempt : null;
+  const failed = current?.status === 'failed';
+  const loaded = current?.status === 'ready' ? current : null;
+  const ready = loaded ? loaded.value : null;
 
   const size = ready ? { width: ready.layout.width, height: ready.layout.height } : null;
   const { paneRef, view, fit, zoomIn, zoomOut, onPointerDown } = useViewport(size);
@@ -82,6 +96,23 @@ export function Canvas() {
         <p className="absolute inset-0 m-0 grid place-items-center px-6 text-center text-[13px] text-muted">
           Pick an action to light its path.
         </p>
+      )}
+      {action && !ready && !failed && (
+        <p className="absolute inset-0 m-0 grid place-items-center px-6 text-center text-[13px] text-muted">
+          Laying out the path…
+        </p>
+      )}
+      {failed && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+          <p className="m-0 text-[13px] text-muted">Couldn't lay out this path.</p>
+          <button
+            type="button"
+            onClick={() => setRetries((n) => n + 1)}
+            className="cursor-pointer rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] text-text transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+          >
+            Try again
+          </button>
+        </div>
       )}
       {ready && progress && (
         <div

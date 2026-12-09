@@ -1,5 +1,6 @@
-import ELK, { type ElkNode } from 'elkjs/lib/elk.bundled.js';
+import type { ElkNode } from 'elkjs/lib/elk-api.js';
 import { assignColumns } from './columns.ts';
+import { loadEngine } from './elk-engine.ts';
 import type { Point } from './route.ts';
 
 export const NODE_WIDTH = 176;
@@ -31,8 +32,6 @@ export interface LayoutInput {
   edges: ReadonlyArray<{ id: string; from: string; to: string }>;
 }
 
-let elk: InstanceType<typeof ELK> | undefined;
-
 /**
  * Left-to-right layered layout. Columns are fixed by call depth through ELK's
  * partitioning, so a callee is always in the column after its caller; ELK orders the
@@ -40,8 +39,6 @@ let elk: InstanceType<typeof ELK> | undefined;
  * Layout is a view concern: nothing here is written back to the .cgraph.
  */
 export async function layoutGraph(input: LayoutInput): Promise<GraphLayout> {
-  elk ??= new ELK();
-
   const edges = input.edges.filter((edge) => edge.from !== edge.to);
   const columns = assignColumns(
     input.entry,
@@ -72,7 +69,7 @@ export async function layoutGraph(input: LayoutInput): Promise<GraphLayout> {
     edges: edges.map((edge) => ({ id: edge.id, sources: [edge.from], targets: [edge.to] })),
   };
 
-  const laidOut = await elk.layout(graph);
+  const laidOut = await (await loadEngine()).layout(graph);
 
   const nodes = new Map<string, Box>();
   for (const child of laidOut.children ?? []) {
