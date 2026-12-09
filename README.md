@@ -85,7 +85,7 @@ The viewer reads source files only from inside your project folder.
 | `clario view [file]` | Opens the map in your browser: pick an action, step through its path, read the code. Serves on `127.0.0.1` only. `--port <n>` (default 4310), `--open` to launch the browser. |
 | `clario query callers <id>` | Who calls a function. `<id>` can be a plain name if it is unique. `--json` for scripts. |
 | `clario query callees <id>` | What a function calls. |
-| `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. `--json` for CI. |
+| `clario impact --base <ref>` | Maps the git diff since `<ref>` to the functions it changes, then to the actions and features that run them. `--json` for scripts, `--markdown` for a pull request comment. |
 | `clario validate [file]` | Checks a `.cgraph` file against the format. Lists the problems when it isn't valid. |
 
 `context` and `query` read `project.cgraph` from the current folder; pass `--file` (`-f`) to read another one.
@@ -118,7 +118,21 @@ Actions: POST /auth/login
 Features: Auth
 ```
 
-To post that on every pull request with GitHub Actions:
+`--markdown` prints the same thing as a pull request comment. It opens with a hidden `<!-- clario-impact -->` line, so a job can find its own comment and edit it instead of adding a new one on every push. Actions are grouped by feature:
+
+```md
+<!-- clario-impact -->
+## Clario impact
+
+1 file changed, touching 1 function.
+
+**Auth**
+- `POST /auth/login`
+```
+
+`--markdown` and `--json` can't be combined (exit code 2).
+
+To post it on every pull request with GitHub Actions:
 
 ```yaml
 name: Clario impact
@@ -138,11 +152,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx clario impact --base origin/${{ github.base_ref }} > impact.txt
-      - run: gh pr comment ${{ github.event.pull_request.number }} --body-file impact.txt --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file impact.txt
+      - run: npx clario impact --base "origin/$BASE" --markdown > impact.md
+        env:
+          BASE: ${{ github.base_ref }}
+      - run: |
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- clario-impact -->")))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F body=@impact.md
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file impact.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
 ```
+
+The token of a pull request from a fork is read-only, so the last step fails there. Skip it with `if: github.event.pull_request.head.repo.full_name == github.repository`.
 
 ## What gets scanned
 
