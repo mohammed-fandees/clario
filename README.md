@@ -151,10 +151,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: mohammed-fandees/clario/action@<tag>
+      - uses: mohammed-fandees/clario/action@<full sha> # clario@0.4.0
 ```
 
-Use a release tag of this repository for `<tag>`. The action runs `clario impact --markdown` and keeps **one** comment per pull request: it edits its own comment on every push and only creates one when there is none.
+Pin the action to the full commit SHA of a release, as GitHub advises for third-party actions. Copy the SHA from the release's commit: on the release page (tag `clario@0.4.0`), click the short hash next to the tag and copy the full one from the URL. The comment after it keeps the version readable. The action runs `clario impact --markdown` and keeps **one** comment per pull request: it edits its own comment on every push and only creates one when there is none.
 
 - `fetch-depth: 0` is needed so the base branch is there to compare with. Without it the action stops and says so.
 - `pull-requests: write` is the only permission it needs besides `contents: read`.
