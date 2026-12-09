@@ -1,6 +1,6 @@
 {
   "name": "@clario/host-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The seam between the Clario viewer and whatever hosts it: load a .cgraph, read a source snippet, open a file at a line.",
   "license": "Apache-2.0",

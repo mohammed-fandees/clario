@@ -1,6 +1,6 @@
 {
   "name": "@clario/viewer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Clario viewer: a React app that lights one execution path at a time over a dimmed call graph.",
   "license": "Apache-2.0",
