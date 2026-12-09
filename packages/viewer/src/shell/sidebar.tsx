@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { featureIconName } from '../data/feature-icon.ts';
-import { buildFeatureTree, hiddenNoise } from '../data/feature-tree.ts';
+import { buildFeatureTree, noiseSummary } from '../data/feature-tree.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { useViewer } from '../state/context.tsx';
 import { FeatureIcon } from './feature-icon.tsx';
@@ -82,7 +82,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
 
   const rows = buildFeatureTree(index, query);
   const searching = query.trim() !== '';
-  const noise = hiddenNoise(index);
+  const noise = noiseSummary(index);
 
   return (
     <aside
@@ -109,8 +109,11 @@ export function Sidebar({ index }: { index: GraphIndex }) {
               <button
                 type="button"
                 aria-expanded={open}
-                onClick={() => toggleFeature(feature.id)}
-                className="group flex w-full items-center gap-2 rounded-[7px] px-2 py-[7px] text-left transition-colors duration-[var(--dur-fast)] hover:bg-raised"
+                aria-disabled={searching || undefined}
+                onClick={() => {
+                  if (!searching) toggleFeature(feature.id);
+                }}
+                className="group flex w-full items-center gap-2 rounded-[7px] px-2 py-[7px] text-left transition-colors duration-[var(--dur-fast)] enabled:not-aria-disabled:hover:bg-raised aria-disabled:cursor-default"
               >
                 <Chevron />
                 <span className={hasSelection ? 'text-filament-text' : 'text-muted'}>
@@ -149,15 +152,16 @@ export function Sidebar({ index }: { index: GraphIndex }) {
           );
         })}
       </nav>
-      {noise.length > 0 && (
+      {noise.shown.length > 0 && (
         <p className="m-0 mx-2 border-t border-line px-2 py-2.5 text-[13px] text-muted max-[900px]:hidden">
           Hidden as noise:{' '}
-          {noise.map((name, i) => (
+          {noise.shown.map((name, i) => (
             <span key={name}>
               {i > 0 && ', '}
               <code className="font-mono text-xs text-text">{name}</code>
             </span>
           ))}
+          {noise.more > 0 && ` and ${noise.more} more`}
         </p>
       )}
       <div className="truncate border-t border-line px-3.5 py-2.5 font-mono text-xs text-muted max-[900px]:hidden">

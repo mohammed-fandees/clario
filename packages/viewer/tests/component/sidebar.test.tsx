@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { loginGraph, multiFeatureGraph } from '../fixtures/graphs.ts';
+import { loginGraph, multiFeatureGraph, noisyGraph } from '../fixtures/graphs.ts';
 import { bridgeFor, renderApp } from './support.tsx';
 
 const sidebar = () => page.getByRole('complementary', { name: 'Features and actions' });
@@ -164,7 +164,42 @@ describe('search', () => {
   });
 });
 
+describe('search and collapsing', () => {
+  it('does not silently collapse a feature when its row is clicked during a search', async () => {
+    await renderApp(bridgeFor(multiFeatureGraph()));
+    await search().fill('orders');
+    await expect.element(feature('Orders')).toHaveAttribute('aria-disabled', 'true');
+    (feature('Orders').element() as HTMLElement).click();
+    await search().fill('');
+    await expect.element(feature('Orders')).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(feature('Orders')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('still collapses a feature by hand when no search is active', async () => {
+    await renderApp(bridgeFor(multiFeatureGraph()));
+    await feature('Orders').click();
+    await expect.element(feature('Orders')).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
 describe('noise line', () => {
+  it('lists each name once, at most five, then how many more', async () => {
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      await renderApp(bridgeFor(noisyGraph()));
+      await expect.element(sidebar().getByText(/and 2 more/)).toBeVisible();
+      const line = sidebar()
+        .getByText(/Hidden as noise/)
+        .element();
+      expect(line.querySelectorAll('code')).toHaveLength(5);
+      expect(errors.filter((args) => String(args[0]).includes('same key'))).toEqual([]);
+    } finally {
+      console.error = original;
+    }
+  });
+
   it('names the functions Clario hid as noise', async () => {
     await renderApp(bridgeFor(loginGraph()));
     await expect.element(sidebar().getByText(/Hidden as noise/)).toBeVisible();

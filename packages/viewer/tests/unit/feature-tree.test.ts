@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFeatureTree, hiddenNoise } from '../../src/data/feature-tree.ts';
+import { buildFeatureTree, hiddenNoise, noiseSummary } from '../../src/data/feature-tree.ts';
 import { buildGraphIndex } from '../../src/data/graph.ts';
 import { loginGraph, multiFeatureGraph } from '../fixtures/graphs.ts';
 
@@ -64,5 +64,45 @@ describe('hiddenNoise', () => {
     const clean = loginGraph();
     clean.nodes = clean.nodes.map((node) => ({ ...node, tags: [] }));
     expect(hiddenNoise(buildGraphIndex(clean))).toEqual([]);
+  });
+});
+
+describe('hiddenNoise names', () => {
+  it('lists a name once even when several files define it', () => {
+    const graph = loginGraph();
+    const log = graph.nodes.find((node) => node.name === 'log');
+    if (!log) throw new Error('fixture changed');
+    graph.nodes.push({ ...log, id: 'src/lib/token.js#log', module: 'src/lib/token.js' });
+    expect(hiddenNoise(buildGraphIndex(graph))).toEqual(['log']);
+  });
+});
+
+describe('noiseSummary', () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const withNoise = (list: string[]) => {
+    const graph = loginGraph();
+    const log = graph.nodes.find((node) => node.name === 'log');
+    if (!log) throw new Error('fixture changed');
+    graph.nodes = graph.nodes.filter((node) => node.name !== 'log');
+    for (const name of list) {
+      graph.nodes.push({ ...log, id: `src/lib/logger.js#${name}`, name });
+    }
+    return buildGraphIndex(graph);
+  };
+
+  it('shows at most five names and counts the rest', () => {
+    expect(noiseSummary(withNoise(names))).toEqual({ shown: ['a', 'b', 'c', 'd', 'e'], more: 2 });
+  });
+
+  it('shows everything when it fits', () => {
+    expect(noiseSummary(withNoise(['a', 'b']))).toEqual({ shown: ['a', 'b'], more: 0 });
+  });
+
+  it('counts unique names, not nodes', () => {
+    expect(noiseSummary(withNoise(['a', 'a', 'a'])).more).toBe(0);
+  });
+
+  it('takes a different limit', () => {
+    expect(noiseSummary(withNoise(names), 3)).toEqual({ shown: ['a', 'b', 'c'], more: 4 });
   });
 });

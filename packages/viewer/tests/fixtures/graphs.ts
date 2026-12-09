@@ -98,3 +98,18 @@ export function multiFeatureGraph(): CgraphDocument {
     stats: { ...base.stats, features: features.length, actions: actions.length },
   };
 }
+
+/** Seven utility functions by seven names, one name defined in two files. */
+export function noisyGraph(): CgraphDocument {
+  const base = loginGraph();
+  const log = base.nodes.find((node) => node.name === 'log');
+  if (!log) throw new Error('fixture changed');
+  const extra = ['trace', 'debug', 'warn', 'fail', 'wrap', 'clamp'].map((name) => ({
+    ...log,
+    id: `src/lib/logger.js#${name}`,
+    name,
+  }));
+  const duplicate = { ...log, id: 'src/lib/token.js#log', module: 'src/lib/token.js' };
+  const nodes = [...base.nodes, ...extra, duplicate];
+  return { ...base, nodes, stats: { ...base.stats, nodes: nodes.length } };
+}

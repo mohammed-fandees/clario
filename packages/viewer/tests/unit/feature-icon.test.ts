@@ -31,6 +31,40 @@ describe('featureIconName', () => {
     expect(featureIconName(feature(name))).toBe(icon);
   });
 
+  it.each([
+    'Build',
+    'Guide',
+    'Review',
+    'Preview',
+    'Status',
+    'State',
+    'Border',
+    'Recorder',
+    'Binary',
+    'Rapid',
+    'Approval',
+  ])('does not mistake the word inside "%s" for a keyword', (name) => {
+    expect(featureIconName(feature(name))).toBe('folder');
+  });
+
+  it.each([
+    ['user-auth', 'lock'],
+    ['orderHistory', 'card'],
+    ['send_email', 'mail'],
+    ['billing/invoices', 'card'],
+    ['Notifications', 'mail'],
+    ['Analytics', 'chart'],
+    ['Migrations', 'database'],
+    ['apiRoutes', 'api'],
+    ['APIRoutes', 'api'],
+    ['Stats', 'chart'],
+    ['Preview UI', 'window'],
+    ['weeklyReports', 'chart'],
+    ['dailyCron', 'clock'],
+  ] as const)('reads %s as separate words and picks %s', (name, icon) => {
+    expect(featureIconName(feature(name))).toBe(icon);
+  });
+
   it('falls back to a folder', () => {
     expect(featureIconName(feature('Misc'))).toBe('folder');
   });

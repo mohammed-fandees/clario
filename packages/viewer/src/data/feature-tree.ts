@@ -54,9 +54,16 @@ export function buildFeatureTree(index: GraphIndex, query: string): FeatureRow[]
   });
 }
 
-/** Names of functions Clario left out of paths as noise (loggers and other utilities). */
+/** Names of functions Clario left out of paths as noise, each name once. */
 export function hiddenNoise(index: GraphIndex): string[] {
-  return index.document.nodes
+  const names = index.document.nodes
     .filter((node) => node.tags?.includes('utility'))
     .map((node) => node.name);
+  return [...new Set(names)];
+}
+
+/** The first `limit` noise names and how many more there are. */
+export function noiseSummary(index: GraphIndex, limit = 5): { shown: string[]; more: number } {
+  const names = hiddenNoise(index);
+  return { shown: names.slice(0, limit), more: Math.max(0, names.length - limit) };
 }
