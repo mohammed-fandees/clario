@@ -96,15 +96,17 @@ describe('clario scan', () => {
       join(dir, 'clario.config.json'),
       JSON.stringify({
         exclude: ['src/repo/**'],
-        features: [{ name: 'Sessions', actions: ['POST /auth/*'] }],
+        features: [{ name: 'Sessions', actions: ['POST /auth/*'], icon: 'lock' }],
       }),
     );
     const result = await clario(['scan'], { cwd: dir });
     expect(result.code).toBe(0);
     const doc = JSON.parse(read(dir));
-    expect(doc.features.map((f: { id: string; source: string }) => `${f.id} ${f.source}`)).toEqual([
-      'feat:sessions config',
-    ]);
+    expect(
+      doc.features.map(
+        (f: { id: string; source: string; icon?: string }) => `${f.id} ${f.source} ${f.icon}`,
+      ),
+    ).toEqual(['feat:sessions config lock']);
     expect(doc.modules.map((m: { id: string }) => m.id)).not.toContain('src/repo/users.js');
   });
 
@@ -133,6 +135,11 @@ describe('clario scan', () => {
       'a bad feature',
       '{"features":[{"actions":["x"]}]}',
       '"features[0].name" in clario.config.json must be a non-empty string',
+    ],
+    [
+      'an unknown feature icon',
+      '{"features":[{"name":"Auth","icon":"rocket"}]}',
+      '"features[0].icon" in clario.config.json must be one of: lock, user, database, api, clock, flow, chart, card, mail, file, search, terminal, settings, window, folder',
     ],
     [
       'a bad pattern list',

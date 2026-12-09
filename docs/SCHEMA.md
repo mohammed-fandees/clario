@@ -1,4 +1,4 @@
-# `.cgraph` format — v1.0.0
+# `.cgraph` format — v1.1.0
 
 The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
 
@@ -44,6 +44,7 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `edge.confidence` | `certain`, `likely`, `guess`, `unknown` |
 | `trigger.kind` | `http`, `cli`, `event`, `ui`, `cron`, `bin`, `export`, `test` |
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
+| `feature.icon` | `lock`, `user`, `database`, `api`, `clock`, `flow`, `chart`, `card`, `mail`, `file`, `search`, `terminal`, `settings`, `window`, `folder`. Optional, set from `clario.config.json` (since 1.1). Without it a viewer picks one from the feature's name. |
 | `import.kind` | `esm`, `cjs`, `dynamic` |
 
 ## Imports
