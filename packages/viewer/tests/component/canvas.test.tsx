@@ -1,4 +1,5 @@
 import { createMemoryBridge } from '@clario/host-bridge';
+import type { CgraphDocument } from '@clario/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -7,7 +8,7 @@ import { Canvas } from '../../src/shell/canvas.tsx';
 import { StoreProvider } from '../../src/state/context.tsx';
 import { createViewerStore } from '../../src/state/store.ts';
 import '../../src/styles.css';
-import { expressAuthGraph } from '../fixtures/graphs.ts';
+import { expressAuthGraph, repeatedCallGraph } from '../fixtures/graphs.ts';
 
 const LOGIN = 'act:POST /auth/login';
 const ROUTE = "src/routes/auth.js#router.post('/auth/login')$0";
@@ -26,10 +27,17 @@ const viewport = () => document.querySelector<HTMLElement>('[data-viewport]');
 const scaleOf = () => Number(/scale\(([\d.]+)\)/.exec(viewport()?.style.transform ?? '')?.[1]);
 
 async function mount(
-  options: { action?: string | null; step?: number; loader?: typeof loadLayout } = {},
+  options: {
+    action?: string | null;
+    step?: number;
+    loader?: typeof loadLayout;
+    graph?: CgraphDocument;
+  } = {},
 ) {
   const store = createViewerStore();
-  await store.getState().loadGraph(createMemoryBridge({ graph: expressAuthGraph() }));
+  await store
+    .getState()
+    .loadGraph(createMemoryBridge({ graph: options.graph ?? expressAuthGraph() }));
   const { action = LOGIN, step = 0 } = options;
   store.getState().selectAction(action);
   store.getState().setStep(step);
@@ -512,5 +520,81 @@ describe('keyboard', () => {
     await userEvent.keyboard('{Enter}');
     expect(store.getState().selectedNodeId).toBe(FIND);
     expect(EDGE_TO_SERVICE.length).toBeGreaterThan(0);
+  });
+});
+
+describe('repeated calls', () => {
+  const badges = () => [...document.querySelectorAll<SVGElement>('[data-edge-count]')];
+
+  it('draws one arrow for calls to the same function, with how many there are', async () => {
+    await mount({ graph: repeatedCallGraph() });
+    await settled();
+    const arrows = [...document.querySelectorAll<SVGPathElement>('[data-edge-id]')].filter(
+      (el) => el.dataset.edgeFrom === SERVICE && el.dataset.edgeTo === FIND,
+    );
+    expect(arrows).toHaveLength(1);
+    expect(badges().map((el) => el.textContent)).toEqual(['×3']);
+    expect(badges()[0]?.dataset.edgeCount).toBe('3');
+  });
+
+  it('puts no badge on an arrow for a single call', async () => {
+    await mount();
+    await settled();
+    expect(badges()).toHaveLength(0);
+  });
+
+  it('lights the shared arrow once the path reaches the call', async () => {
+    await mount({ graph: repeatedCallGraph(), step: 2 });
+    await settled();
+    expect(edgeEl(SERVICE, FIND)?.dataset.tone).toBe('done');
+  });
+});
+
+describe('merging switch', () => {
+  const toFind = () =>
+    [...document.querySelectorAll<SVGPathElement>('[data-edge-id]')].filter(
+      (el) => el.dataset.edgeFrom === SERVICE && el.dataset.edgeTo === FIND,
+    );
+  const badges = () =>
+    [...document.querySelectorAll('[data-edge-count]')].map((el) => el.textContent);
+  const choice = (name: string) =>
+    page.getByRole('radiogroup', { name: 'Merge repeated calls' }).getByRole('radio', { name });
+
+  beforeEach(() => localStorage.clear());
+
+  it('merges calls in a row first, and leaves a call that something separates', async () => {
+    await mount({ graph: repeatedCallGraph({ separated: true }) });
+    await settled();
+    await expect.element(choice('In a row')).toBeChecked();
+    expect(toFind()).toHaveLength(2);
+    expect(badges()).toEqual(['×2']);
+  });
+
+  it('merges every call between the two functions when switched to All', async () => {
+    await mount({ graph: repeatedCallGraph({ separated: true }) });
+    await settled();
+    await choice('All').click();
+    await expect.poll(() => toFind().length).toBe(1);
+    expect(badges()).toEqual(['×3']);
+    await expect.element(choice('All')).toBeChecked();
+  });
+
+  it('remembers the choice', async () => {
+    await mount({ graph: repeatedCallGraph({ separated: true }) });
+    await settled();
+    await choice('All').click();
+    expect(localStorage.getItem('clario-merge')).toBe('all');
+  });
+
+  it('starts from the remembered choice', async () => {
+    localStorage.setItem('clario-merge', 'all');
+    await mount({ graph: repeatedCallGraph({ separated: true }) });
+    await settled();
+    expect(toFind()).toHaveLength(1);
+  });
+
+  it('is not offered before an action is picked', async () => {
+    await mount({ action: null });
+    expect(document.querySelector('[role="radiogroup"]')).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ export function Inspector() {
                 aria-selected={tab === id}
                 tabIndex={tab === id ? 0 : -1}
                 onClick={() => store.getState().setTab(id)}
-                className={`-mb-px cursor-pointer border-b-2 px-2.5 py-2 text-[13px] transition-colors duration-(--dur-fast) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(color:--current) ${
+                className={`-mb-px cursor-pointer border-b-2 px-2.5 py-2 text-[13px] transition-colors duration-(--dur-fast) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current) ${
                   tab === id
                     ? 'border-filament text-text'
                     : 'border-transparent text-muted hover:text-text'
@@ -90,8 +90,8 @@ function StepPanel({ details }: { details: NodeDetails | undefined }) {
   return (
     <div role="tabpanel" aria-label="Step">
       <div className="border-b border-line px-4 pt-4 pb-3">
-        <h2 className="m-0 font-mono text-[17px] font-medium break-words">{details.title}</h2>
-        <p className="m-0 mt-1 font-mono text-[12px] break-words text-muted">{details.place}</p>
+        <h2 className="m-0 font-mono text-[17px] font-medium wrap-break-word">{details.title}</h2>
+        <p className="m-0 mt-1 font-mono text-[12px] wrap-break-word text-muted">{details.place}</p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {details.chips.map((chip) => (
             <span
@@ -110,8 +110,8 @@ function StepPanel({ details }: { details: NodeDetails | undefined }) {
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 font-mono text-[12.5px]">
             {received.rows.map((row) => (
               <div key={row.label} className="contents">
-                <dt className="text-(color:--current)">{row.label}</dt>
-                <dd className="m-0 break-words">
+                <dt className="text-(--current)">{row.label}</dt>
+                <dd className="m-0 wrap-break-word">
                   {row.value ?? <span className="text-muted">from the request</span>}
                 </dd>
               </div>
@@ -170,9 +170,9 @@ function Related({
             <button
               type="button"
               onClick={() => onPick(item.nodeId)}
-              className="-mx-2 flex w-[calc(100%+16px)] cursor-pointer justify-between gap-2.5 rounded-md px-2 py-1.5 text-left font-mono text-[12.5px] transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(color:--current)"
+              className="-mx-2 flex w-[calc(100%+16px)] cursor-pointer justify-between gap-2.5 rounded-md px-2 py-1.5 text-left font-mono text-[12.5px] transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current)"
             >
-              <span className="min-w-0 break-words">{item.name}</span>
+              <span className="min-w-0 wrap-break-word">{item.name}</span>
               <span className="whitespace-nowrap text-muted">
                 {item.await && 'await · '}
                 {item.line !== undefined && `line ${item.line}`}
@@ -211,7 +211,7 @@ function OpenInEditor({ details }: { details: NodeDetails }) {
       <button
         type="button"
         onClick={open}
-        className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] transition-colors duration-(--dur-fast) hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(color:--current)"
+        className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] transition-colors duration-(--dur-fast) hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
       >
         Open in editor
         <kbd className="rounded border border-line px-1.5 font-sans text-[11px] text-muted">O</kbd>
@@ -232,14 +232,15 @@ function PathPanel() {
   const progress = pathProgress(index, action, step);
 
   const rows = [
-    { name: action.name, args: 'from the request', none: true },
-    ...progress.stepEdges.map((edge) => {
+    { name: action.name, args: 'from the request', none: true, times: 1 },
+    ...progress.stepEdges.map((edge, i) => {
       const details = describeNode(index, action, edge.to);
       const args = (edge.args ?? []).map((arg) => arg.expr).join(', ');
       return {
         name: details?.title ?? edge.to,
         args: `${edge.await ? 'await ' : ''}${args}`.trim() || 'no arguments',
         none: args === '',
+        times: progress.repeats[i] ?? 1,
       };
     }),
   ];
@@ -257,12 +258,12 @@ function PathPanel() {
                 data-state={state === 'current' ? 'done' : state}
                 {...(state === 'current' ? { 'aria-current': 'step' as const } : {})}
                 onClick={() => store.getState().goToStep(i)}
-                className={`grid w-full cursor-pointer grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 rounded-lg p-2 text-left transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(color:--current) ${
+                className={`grid w-full cursor-pointer grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 rounded-lg p-2 text-left transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current) ${
                   state === 'current' ? 'bg-filament-soft' : ''
                 }`}
               >
                 <span
-                  className={`row-span-2 grid size-[22px] place-items-center rounded-full border font-mono text-[11px] font-medium ${
+                  className={`row-span-2 grid size-5.5 place-items-center rounded-full border font-mono text-[11px] font-medium ${
                     state === 'ahead'
                       ? 'border-line text-muted'
                       : 'border-filament bg-filament text-on-filament'
@@ -270,9 +271,16 @@ function PathPanel() {
                 >
                   {i === 0 ? 'in' : i}
                 </span>
-                <span className="truncate font-mono text-[13px] font-medium">{row.name}</span>
+                <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-[13px] font-medium">
+                  <span className="truncate">{row.name}</span>
+                  {row.times > 1 && (
+                    <span className="flex-none text-[11px] font-normal text-muted">
+                      ×{row.times}
+                    </span>
+                  )}
+                </span>
                 <span
-                  className={`truncate font-mono text-[12px] ${row.none ? 'text-muted' : 'text-(color:--current)'}`}
+                  className={`truncate font-mono text-[12px] ${row.none ? 'text-muted' : 'text-(--current)'}`}
                 >
                   {row.args}
                 </span>

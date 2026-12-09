@@ -23,6 +23,12 @@ describe('loadLayout', () => {
     );
   });
 
+  it('keeps a layout for each way of merging calls', () => {
+    const login = action('act:POST /auth/login');
+    expect(loadLayout(index, login, 'runs')).not.toBe(loadLayout(index, login, 'all'));
+    expect(loadLayout(index, login, 'all')).toBe(loadLayout(index, login, 'all'));
+  });
+
   it('starts fresh for a reloaded map', () => {
     const login = action('act:POST /auth/login');
     const other = buildGraphIndex(expressAuthGraph());
@@ -42,8 +48,8 @@ describe('loadLayout', () => {
       .mockRejectedValueOnce(new Error('worker crashed'))
       .mockImplementation(layoutGraph);
 
-    await expect(loadLayout(fresh, login, run)).rejects.toThrow('worker crashed');
-    const second = await loadLayout(fresh, login, run);
+    await expect(loadLayout(fresh, login, 'runs', run)).rejects.toThrow('worker crashed');
+    const second = await loadLayout(fresh, login, 'runs', run);
     expect(second.layout.nodes.size).toBeGreaterThan(0);
     expect(run).toHaveBeenCalledTimes(2);
   });
@@ -52,8 +58,8 @@ describe('loadLayout', () => {
     const fresh = buildGraphIndex(expressAuthGraph());
     const login = action('act:POST /auth/login');
     const run = vi.fn<typeof layoutGraph>().mockImplementation(layoutGraph);
-    await loadLayout(fresh, login, run);
-    await loadLayout(fresh, login, run);
+    await loadLayout(fresh, login, 'runs', run);
+    await loadLayout(fresh, login, 'runs', run);
     expect(run).toHaveBeenCalledTimes(1);
   });
 });

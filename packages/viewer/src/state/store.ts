@@ -1,8 +1,10 @@
 import type { HostBridge } from '@clario/host-bridge';
 import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
+import type { ArrowMerge } from '../canvas/scope.ts';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
+import { pathSteps } from '../data/steps.ts';
 import { nextSpeed } from '../playback/speed.ts';
 
 export type LoadState =
@@ -12,12 +14,24 @@ export type LoadState =
 
 export type InspectorTab = 'step' | 'path';
 
+const MERGE_KEY = 'clario-merge';
+
+function savedMerge(): ArrowMerge {
+  try {
+    return localStorage.getItem(MERGE_KEY) === 'all' ? 'all' : 'runs';
+  } catch {
+    return 'runs';
+  }
+}
+
 export interface ViewerState {
   load: LoadState;
   selectedActionId: string | null;
   /** The path step the timeline is on; 0 is the entry, before any call. */
   step: number;
   speed: number;
+  /** Which repeated calls share one arrow on the map. Remembered per browser. */
+  merge: ArrowMerge;
   selectedNodeId: string | null;
   playing: boolean;
   /** Bumped when the O key asks for the editor, for the inspector to act on. */
@@ -38,6 +52,7 @@ export interface ViewerState {
   advance: () => void;
   togglePlay: () => void;
   cycleSpeed: () => void;
+  setMerge: (merge: ArrowMerge) => void;
   setTab: (tab: InspectorTab) => void;
   requestOpenEditor: () => void;
   selectNode: (id: string | null) => void;
@@ -49,7 +64,8 @@ export interface ViewerState {
 function lastStep(state: ViewerState): number {
   const { load, selectedActionId } = state;
   if (load.status !== 'ready' || !selectedActionId) return 0;
-  return load.index.actionsById.get(selectedActionId)?.steps.length ?? 0;
+  const action = load.index.actionsById.get(selectedActionId);
+  return action ? pathSteps(load.index, action).length : 0;
 }
 
 export const createViewerStore = () =>
@@ -58,6 +74,7 @@ export const createViewerStore = () =>
     selectedActionId: null,
     step: 0,
     speed: 1,
+    merge: savedMerge(),
     selectedNodeId: null,
     playing: false,
     openEditorRequests: 0,
@@ -122,6 +139,15 @@ export const createViewerStore = () =>
     },
 
     cycleSpeed: () => set((state) => ({ speed: nextSpeed(state.speed) })),
+
+    setMerge(merge) {
+      try {
+        localStorage.setItem(MERGE_KEY, merge);
+      } catch {
+        // Storage can be blocked; the choice then lasts for this page only.
+      }
+      set({ merge });
+    },
 
     setTab: (tab) => set({ tab }),
 

@@ -131,3 +131,36 @@ export const expressAuthSources: Readonly<Record<string, string>> = {
   'src/lib/token.js': tokenSource,
   'src/repo/users.js': usersSource,
 };
+
+export const REPEATED_CALL = {
+  action: 'act:POST /auth/login',
+  edges: ['e:ea52', 'e:ea53', 'e:ea54'],
+} as const;
+
+/**
+ * The login action where `findByEmail` is called three times, from three lines. In a row by
+ * default; with `separated`, the second and third call come after `compare`, so only those two touch.
+ */
+export function repeatedCallGraph(options: { separated?: boolean } = {}): CgraphDocument {
+  const doc = expressAuthGraph();
+  const original = doc.edges.find((edge) => edge.id === REPEATED_CALL.edges[0]);
+  const action = doc.actions.find((a) => a.id === REPEATED_CALL.action);
+  if (!original || !action) throw new Error('fixture changed');
+  const copies = [
+    { ...original, id: REPEATED_CALL.edges[1], at: [11, 23] as [number, number] },
+    { ...original, id: REPEATED_CALL.edges[2], at: [12, 23] as [number, number] },
+  ];
+  doc.edges.push(...copies);
+  doc.stats.edges = doc.edges.length;
+  const at = action.steps.findIndex((step) => step.edge === original.id);
+  const depth = action.steps[at]?.depth ?? 1;
+  action.steps.splice(at + 1, 0, ...copies.map((edge) => ({ edge: edge.id, depth })));
+  if (options.separated) {
+    const [first, second, third] = action.steps.splice(at, 3);
+    const compare = action.steps.findIndex((step) => step.edge === 'e:b7ce');
+    if (!first || !second || !third) throw new Error('fixture changed');
+    action.steps.splice(compare + 1, 0, second, third);
+    action.steps.splice(at, 0, first);
+  }
+  return doc;
+}

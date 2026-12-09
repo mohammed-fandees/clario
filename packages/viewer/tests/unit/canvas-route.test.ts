@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowHead, roundedPath } from '../../src/canvas/route.ts';
+import { arrowHead, badgeAnchor, midpoint, roundedPath } from '../../src/canvas/route.ts';
 
 describe('roundedPath', () => {
   it('draws a straight run as a line', () => {
@@ -83,5 +83,48 @@ describe('arrowHead', () => {
 
   it('is empty for a single point', () => {
     expect(arrowHead([{ x: 1, y: 1 }])).toBe('');
+  });
+});
+
+describe('midpoint', () => {
+  it('is the middle of a straight run', () => {
+    expect(
+      midpoint([
+        { x: 0, y: 10 },
+        { x: 100, y: 10 },
+      ]),
+    ).toEqual({ x: 50, y: 10 });
+  });
+
+  it('follows the route round a corner, not the straight line between its ends', () => {
+    expect(
+      midpoint([
+        { x: 0, y: 0 },
+        { x: 60, y: 0 },
+        { x: 60, y: 40 },
+        { x: 100, y: 40 },
+      ]),
+    ).toEqual({ x: 60, y: 10 });
+  });
+
+  it('is the single point of a route with no length', () => {
+    expect(midpoint([{ x: 5, y: 5 }])).toEqual({ x: 5, y: 5 });
+  });
+});
+
+describe('badgeAnchor', () => {
+  const route = [
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { x: 40, y: 50 },
+    { x: 140, y: 50 },
+  ];
+
+  it('sits on the last stretch, short of the arrowhead, where one arrow is told from the rest', () => {
+    expect(badgeAnchor(route, 60)).toEqual({ x: 80, y: 50 });
+  });
+
+  it('falls back to the middle of the route when the last stretch is too short', () => {
+    expect(badgeAnchor(route, 120)).toEqual(midpoint(route));
   });
 });

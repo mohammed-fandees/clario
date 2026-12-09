@@ -1,5 +1,6 @@
 import type { CgraphAction, CgraphEdge } from '@clario/schema';
 import type { GraphIndex } from '../data/graph.ts';
+import { pathSteps } from '../data/steps.ts';
 
 export interface PathProgress {
   /** The step the timeline is on, clamped to the action's steps. */
@@ -10,19 +11,25 @@ export interface PathProgress {
   now: string;
   currentEdge: CgraphEdge | undefined;
   stepEdges: CgraphEdge[];
+  /** How many calls each step stands for; above 1 when the same call repeats back to back. */
+  repeats: number[];
+  /** The 1-based step every edge of the path belongs to, repeated calls included. */
+  stepOfEdge: Map<string, number>;
   /** The 1-based step that first reaches each node. */
   stepOf: Map<string, number>;
 }
 
 export function pathProgress(index: GraphIndex, action: CgraphAction, step: number): PathProgress {
-  const stepEdges = action.steps.flatMap(({ edge }) => {
-    const found = index.edgesById.get(edge);
-    return found ? [found] : [];
-  });
+  const steps = pathSteps(index, action);
+  const stepEdges = steps.map((s) => s.edge);
   const clamped = Math.max(0, Math.min(stepEdges.length, step));
 
   const stepOf = new Map<string, number>();
   for (const [i, edge] of stepEdges.entries()) if (!stepOf.has(edge.to)) stepOf.set(edge.to, i + 1);
+
+  const stepOfEdge = new Map(
+    steps.flatMap((s, i) => s.edges.map((edge) => [edge.id, i + 1] as const)),
+  );
 
   const reached = new Set([action.entry, ...stepEdges.slice(0, clamped).map((edge) => edge.to)]);
   const currentEdge = clamped > 0 ? stepEdges[clamped - 1] : undefined;
@@ -33,6 +40,8 @@ export function pathProgress(index: GraphIndex, action: CgraphAction, step: numb
     now: currentEdge?.to ?? action.entry,
     currentEdge,
     stepEdges,
+    repeats: steps.map((s) => s.count),
+    stepOfEdge,
     stepOf,
   };
 }
