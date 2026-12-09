@@ -1,6 +1,6 @@
 {
   "name": "@clario/detectors",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Entry point detectors for Clario: HTTP routes, CLI commands, package bins and exported functions.",
   "license": "Apache-2.0",
