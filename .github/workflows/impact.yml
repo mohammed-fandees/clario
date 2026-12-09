@@ -1,0 +1,39 @@
+name: Impact
+
+on:
+  pull_request:
+
+concurrency:
+  group: impact-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  LEFTHOOK: 0
+
+jobs:
+  impact:
+    name: Comment with Clario impact
+    # Dependabot's token is read-only, like a fork's.
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The published clario may predate the flags this pull request uses, so run the one in the checkout.
+      - run: pnpm turbo run build --filter=clario...
+      - run: pnpm --filter clario pack --pack-destination "$RUNNER_TEMP/pack"
+      - run: mv "$RUNNER_TEMP"/pack/clario-*.tgz "$RUNNER_TEMP/clario.tgz"
+      - uses: ./action
+        with:
+          version: file:${{ runner.temp }}/clario.tgz

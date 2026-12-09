@@ -1,0 +1,55 @@
+name: Clario impact
+description: Comment on a pull request with the actions and features its diff touches.
+author: Clario
+branding:
+  icon: git-pull-request
+  color: green
+
+inputs:
+  base:
+    description: Branch to compare with. Defaults to the pull request's base branch.
+    default: ${{ github.base_ref }}
+  version:
+    description: Version, tag or package spec of clario to run, like 0.3.0 or latest.
+    default: latest
+  working-directory:
+    description: Project folder, relative to the repository root.
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+
+    - name: Check the pull request
+      id: guard
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        REPO: ${{ github.repository }}
+        BASE: ${{ inputs.base }}
+        VERSION: ${{ inputs.version }}
+      run: node "$GITHUB_ACTION_PATH/guard.mjs"
+
+    - name: Work out what the pull request touches
+      if: steps.guard.outputs.run == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ inputs.base }}
+        VERSION: ${{ inputs.version }}
+      run: npx --yes "clario@$VERSION" impact --base "origin/$BASE" --markdown > "$RUNNER_TEMP/clario-impact.md"
+
+    - name: Post or update the comment
+      if: steps.guard.outputs.run == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BODY_FILE: ${{ runner.temp }}/clario-impact.md
+      run: node "$GITHUB_ACTION_PATH/comment.mjs"

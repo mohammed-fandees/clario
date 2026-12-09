@@ -132,7 +132,9 @@ Features: Auth
 
 The list stops at 50 actions ("and 7 more actions in 2 features"), so a huge change never goes over GitHub's comment size limit. `--markdown` and `--json` can't be combined (exit code 2).
 
-To post it on every pull request with GitHub Actions:
+### The GitHub Action
+
+To get this comment on every pull request, add a workflow:
 
 ```yaml
 name: Clario impact
@@ -146,29 +148,26 @@ jobs:
   impact:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npx clario impact --base "origin/$BASE" --markdown > impact.md
-        env:
-          BASE: ${{ github.base_ref }}
-      - run: |
-          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- clario-impact -->")))][0].id // empty')
-          if [ -n "$id" ]; then
-            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F body=@impact.md
-          else
-            gh pr comment "$PR" --repo "$REPO" --body-file impact.md
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+      - uses: mohammed-fandees/clario/action@<full sha> # clario@0.4.0
 ```
 
-The token of a pull request from a fork is read-only, so the last step fails there. Skip it with `if: github.event.pull_request.head.repo.full_name == github.repository`.
+Pin the action to the full commit SHA of a release, as GitHub advises for third-party actions. Copy the SHA from the release's commit: on the release page (tag `clario@0.4.0`), click the short hash next to the tag and copy the full one from the URL. The comment after it keeps the version readable. The action runs `clario impact --markdown` and keeps **one** comment per pull request: it edits its own comment on every push and only creates one when there is none.
+
+- `fetch-depth: 0` is needed so the base branch is there to compare with. Without it the action stops and says so.
+- `pull-requests: write` is the only permission it needs besides `contents: read`.
+- On a pull request from a fork the token is read-only, so the action skips the comment and passes. Dependabot's token is read-only too; skip those runs with `if: github.actor != 'dependabot[bot]'` on the job.
+- It only edits comments written by `github-actions[bot]` that start with the marker.
+
+| Input | Default | Meaning |
+|---|---|---|
+| `base` | the pull request's base branch | Branch to compare with. The action uses `origin/<base>`. |
+| `version` | `latest` | Which `clario` to run: a version, a tag, or any package spec. Needs `0.4.0` or newer, the first release with `--markdown`. |
+| `working-directory` | `.` | Project folder, for a monorepo that keeps the app in a subfolder. |
+
+The only third-party action it uses is `actions/setup-node`, and inputs reach the shell through `env`, never through `${{ }}` inside a script.
 
 ## What gets scanned
 
