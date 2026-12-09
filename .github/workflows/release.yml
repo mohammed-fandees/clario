@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
+      # The viewer's component tests run in a real browser.
+      - run: pnpm --filter @clario/viewer exec playwright install --with-deps chromium
       - run: pnpm check
       # Opens a "Version Packages" PR while changesets are pending; once that PR
       # is merged, publishes to npm (trusted publishing + provenance) and tags releases.
