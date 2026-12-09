@@ -1,0 +1,115 @@
+import type { CgraphDocument } from '@clario/schema';
+import loginText from '../../../schema/tests/fixtures/login.cgraph?raw';
+
+/** The canonical `.cgraph` from @clario/schema, as parsed JSON. */
+export const loginGraph = (): CgraphDocument => JSON.parse(loginText) as CgraphDocument;
+
+export const emptyGraph = (): CgraphDocument => ({
+  ...loginGraph(),
+  stats: { modules: 0, nodes: 0, edges: 0, actions: 0, features: 0 },
+  features: [],
+  actions: [],
+  modules: [],
+  nodes: [],
+  edges: [],
+});
+
+interface ActionSpec {
+  feature: string;
+  name: string;
+  trigger: CgraphDocument['actions'][number]['trigger'];
+}
+
+/**
+ * The login graph with more features and actions. New actions reuse the login
+ * path, so every reference stays valid and only names and triggers differ.
+ */
+export function multiFeatureGraph(): CgraphDocument {
+  const base = loginGraph();
+  const template = base.actions[0] as CgraphDocument['actions'][number];
+
+  const specs: Array<{
+    id: string;
+    name: string;
+    icon?: 'lock';
+    actions: Record<string, ActionSpec>;
+  }> = [
+    {
+      id: 'feat:auth',
+      name: 'Auth',
+      icon: 'lock',
+      actions: {
+        'act:POST /auth/login': {
+          feature: 'feat:auth',
+          name: 'POST /auth/login',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/auth/login' },
+        },
+        'act:POST /auth/logout': {
+          feature: 'feat:auth',
+          name: 'POST /auth/logout',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/auth/logout' },
+        },
+      },
+    },
+    {
+      id: 'feat:orders',
+      name: 'Orders',
+      actions: {
+        'act:GET /orders': {
+          feature: 'feat:orders',
+          name: 'GET /orders',
+          trigger: { kind: 'http', detector: 'express', method: 'GET', path: '/orders' },
+        },
+        'act:POST /orders': {
+          feature: 'feat:orders',
+          name: 'Place an order',
+          trigger: { kind: 'http', detector: 'express', method: 'POST', path: '/orders' },
+        },
+      },
+    },
+    {
+      id: 'feat:jobs',
+      name: 'Nightly jobs',
+      actions: {
+        'act:cron cleanup': {
+          feature: 'feat:jobs',
+          name: 'cleanup',
+          trigger: { kind: 'cron', detector: 'node-cron', schedule: '0 3 * * *' },
+        },
+      },
+    },
+  ];
+
+  const features = specs.map(({ id, name, icon, actions }) => ({
+    id,
+    name,
+    source: 'route-prefix' as const,
+    actions: Object.keys(actions),
+    ...(icon ? { icon } : {}),
+  }));
+  const actions = specs.flatMap(({ actions: byId }) =>
+    Object.entries(byId).map(([id, spec]) => ({ ...template, id, ...spec })),
+  );
+
+  return {
+    ...base,
+    features,
+    actions,
+    stats: { ...base.stats, features: features.length, actions: actions.length },
+  };
+}
+
+/** Seven utility functions by seven names, one name defined in two files. */
+export function noisyGraph(): CgraphDocument {
+  const base = loginGraph();
+  const log = base.nodes.find((node) => node.name === 'log');
+  if (!log) throw new Error('fixture changed');
+  const extra = ['trace', 'debug', 'warn', 'fail', 'wrap', 'clamp'].map((name) => ({
+    ...log,
+    id: `src/lib/logger.js#${name}`,
+    name,
+  }));
+  const duplicate = { ...log, id: 'src/lib/token.js#log', module: 'src/lib/token.js' };
+  const nodes = [...base.nodes, ...extra, duplicate];
+  return { ...base, nodes, stats: { ...base.stats, nodes: nodes.length } };
+}
