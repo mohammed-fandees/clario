@@ -1,1 +1,1 @@
-{ "name": "acme", "private": true }
+{ "name": "acme", "private": true, "bin": { "acme": "packages/app/src/cli.js" } }

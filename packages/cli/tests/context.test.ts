@@ -89,7 +89,7 @@ Ask for one with: clario context <feature or action>
     const dir = await scanned();
     const result = await clario(['context', 'billing'], { cwd: dir });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('No feature or action called "billing"');
+    expect(result.stderr).toContain('No feature, action or function called "billing"');
     expect(result.stderr).toContain('Features: auth');
     expect(result.stderr).toContain('POST /auth/login');
   });
@@ -99,5 +99,102 @@ Ask for one with: clario context <feature or action>
     const result = await clario(['context', 'auth'], { cwd: dir });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('clario scan');
+  });
+});
+
+describe('clario context for a function', () => {
+  const workspace = async () => {
+    const dir = copyFixture('link-workspace');
+    await clario(['scan'], { cwd: dir });
+    return dir;
+  };
+
+  it('shows where it is, who calls it, what it calls and the entry point that gets there', async () => {
+    const dir = await scanned();
+    const result = await clario(['context', 'signToken'], { cwd: dir });
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(`# signToken
+Function at src/lib/token.js:5
+
+Callers
+- AuthService.login (src/services/auth.js:15)
+
+Calls
+- jsonwebtoken sign
+
+Reached from
+- POST /auth/login: router.post('/auth/login')$0 -> AuthService.login -> signToken
+`);
+  });
+
+  it('follows calls through a package, asked by path or by package id', async () => {
+    const dir = await workspace();
+    const byPath = await clario(['context', 'src/add.js#add'], { cwd: dir });
+    const byAlias = await clario(['context', 'pkg:@acme/math#add'], { cwd: dir });
+    expect(byPath.stderr).toBe('');
+    expect(byPath.stdout).toBe(`# add
+Function at packages/math/src/add.js:1
+
+Callers
+- total (packages/app/src/main.js:4)
+
+Calls nothing
+
+Reached from
+- acme: <module> -> total -> add
+`);
+    expect(byAlias.stdout).toBe(byPath.stdout);
+  });
+
+  it('says in one line that no entry point reaches it', async () => {
+    const dir = await workspace();
+    const result = await clario(['context', 'orphan'], { cwd: dir });
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(`# orphan
+Function at packages/math/src/add.js:7
+
+No callers
+Calls nothing
+
+not reached from any detected entry point
+`);
+  });
+
+  it('lists the matches and stops when a name is shared', async () => {
+    const dir = await workspace();
+    const result = await clario(['context', 'check'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe(
+      '"check" matches 2 functions. Pick one by id:\n  packages/math/src/add.js#check  packages/math/src/add.js:9\n  packages/math/src/scale.js#check  packages/math/src/scale.js:5\n',
+    );
+  });
+
+  it('keeps long lists short', async () => {
+    const callers = Array.from(
+      { length: 12 },
+      (_, i) => `export function c${i + 10}() {\n  hub();\n}`,
+    );
+    const dir = writeProject({
+      'package.json': '{"name":"busy"}',
+      'src/hub.js': `function hub() {}\n${callers.join('\n')}\n`,
+      'src/a.js': 'function same() {}\n',
+      'src/b.js': 'function same() {}\n',
+      'src/c.js': 'function same() {}\n',
+      'src/d.js': 'function same() {}\n',
+      'src/e.js': 'function same() {}\n',
+      'src/f.js': 'function same() {}\n',
+    });
+    await clario(['scan'], { cwd: dir });
+    const hub = await clario(['context', 'src/hub.js#hub'], { cwd: dir });
+    expect(hub.stdout).toContain('- c19 (src/hub.js:30)\n+2 more\n');
+    expect(hub.stdout).not.toContain('c20');
+
+    expect(hub.stdout).toContain('- c19: c19 -> hub\n+2 more\n');
+
+    const shared = await clario(['context', 'same'], { cwd: dir });
+    expect(shared.stderr).toContain('"same" matches 6 functions');
+    expect(shared.stderr).toContain('src/e.js#same  src/e.js:1\n+1 more\n');
+    expect(shared.stderr).not.toContain('src/f.js');
   });
 });

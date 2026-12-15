@@ -5,8 +5,11 @@ import type {
   CgraphFeature,
   CgraphNode,
 } from '@clario/schema';
+import { packageAliases } from './alias.ts';
+import { functionDigest, lookUpFunction } from './function-context.ts';
 import { Failure } from './io.ts';
-import { shortName, where } from './query.ts';
+import { label, shortName } from './names.ts';
+import { where } from './query.ts';
 
 const SOURCE_LABEL: Record<CgraphFeature['source'], string> = {
   config: 'set in the config',
@@ -17,11 +20,6 @@ const SOURCE_LABEL: Record<CgraphFeature['source'], string> = {
 };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-const label = (node: CgraphNode | undefined, id: string): string => {
-  if (node?.kind === 'external') return `${node.module.replace(/^pkg:/, '')} ${node.name}`;
-  return shortName(id);
-};
 
 function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
   const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
@@ -94,8 +92,15 @@ function overview(doc: CgraphDocument): string {
   return `${lines.join('\n')}\n`;
 }
 
-/** A digest sized for an AI agent: names, places and call order, no source code. */
-export function renderContext(doc: CgraphDocument, query: string | undefined): string {
+/**
+ * A digest sized for an AI agent: names, places and call order, no source code.
+ * `root` is the folder the map was scanned from.
+ */
+export function renderContext(
+  doc: CgraphDocument,
+  query: string | undefined,
+  root: string,
+): string {
   if (!query) return overview(doc);
 
   const wanted = query.trim().toLowerCase();
@@ -133,8 +138,12 @@ export function renderContext(doc: CgraphDocument, query: string | undefined): s
     return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;
   }
 
+  const aliases = packageAliases(doc, root);
+  const node = lookUpFunction(doc, query.trim(), aliases);
+  if (node) return functionDigest(doc, node, aliases);
+
   const keys = doc.features.map((f) => f.id.replace(/^feat:/, ''));
   throw new Failure(
-    `No feature or action called "${query}".\nFeatures: ${keys.join(', ') || 'none'}\nActions: ${doc.actions.map((a) => a.name).join(', ') || 'none'}`,
+    `No feature, action or function called "${query}".\nFeatures: ${keys.join(', ') || 'none'}\nActions: ${doc.actions.map((a) => a.name).join(', ') || 'none'}`,
   );
 }

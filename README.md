@@ -109,7 +109,8 @@ your editor. The viewer serves on `127.0.0.1` only and reads files only from ins
 ### Give your agent the map
 
 `clario context` prints a feature or an action in a few hundred tokens: where it starts, each call
-in order, and what it passes along. Point your agent at it from `AGENTS.md` or `CLAUDE.md`:
+in order, and what it passes along. Give it any other function to see its callers, what it calls and
+which entry points reach it. Point your agent at it from `AGENTS.md` or `CLAUDE.md`:
 
 ```md
 This project has a Clario map. Before changing a feature, run
@@ -189,7 +190,7 @@ npm install --save-dev clario   # or pin it in the project
 | Command | What it does |
 |---|---|
 | [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph`. |
-| [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature or action, made for an agent's context. |
+| [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature, action or function, made for an agent's context. |
 | [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Opens the map in your browser. |
 | [`clario query callers\|callees <id>`](https://clario.fandees.tech/docs/query/) | Who calls a function, and what it calls. |
 | [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches. `--json` or `--markdown`. |
