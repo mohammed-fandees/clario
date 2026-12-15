@@ -1,7 +1,8 @@
 import type { CgraphDocument, CgraphEdge, CgraphNode } from '@clario/schema';
 import { Failure } from './io.ts';
+import { shortName } from './names.ts';
 
-export const shortName = (id: string): string => id.slice(id.indexOf('#') + 1);
+export { shortName };
 
 const MAX_LISTED = 8;
 
@@ -12,19 +13,39 @@ const ambiguous = (query: string, nodes: readonly CgraphNode[]): Failure => {
   );
 };
 
+/** Drops the package ids whose function is already in the list. */
+function withoutAliases(
+  nodes: readonly CgraphNode[],
+  aliases: ReadonlyMap<string, string>,
+): CgraphNode[] {
+  const ids = new Set(nodes.map((node) => node.id));
+  return nodes.filter((node) => !ids.has(aliases.get(node.id) ?? ''));
+}
+
 /** An exact id, or a name that picks out exactly one function. */
-export function findNode(doc: CgraphDocument, query: string): CgraphNode {
+export function findNode(
+  doc: CgraphDocument,
+  query: string,
+  aliases: ReadonlyMap<string, string>,
+): CgraphNode {
   const exact = doc.nodes.find((node) => node.id === query);
   if (exact) return exact;
 
-  const named = doc.nodes.filter(
-    (node) => shortName(node.id) === query || node.name === query || node.id.endsWith(`/${query}`),
+  const named = withoutAliases(
+    doc.nodes.filter(
+      (node) =>
+        shortName(node.id) === query || node.name === query || node.id.endsWith(`/${query}`),
+    ),
+    aliases,
   );
   if (named.length === 1) return named[0] as CgraphNode;
   if (named.length > 1) throw ambiguous(query, named);
 
   const needle = query.toLowerCase();
-  const close = doc.nodes.filter((node) => node.id.toLowerCase().includes(needle));
+  const close = withoutAliases(
+    doc.nodes.filter((node) => node.id.toLowerCase().includes(needle)),
+    aliases,
+  );
   if (close.length > 1) throw ambiguous(query, close);
   const hint = close.length === 1 ? `\nDid you mean:\n  ${(close[0] as CgraphNode).id}` : '';
   throw new Failure(`No function matches "${query}".${hint}`);
@@ -50,14 +71,16 @@ export function related(
   doc: CgraphDocument,
   node: CgraphNode,
   direction: 'callers' | 'callees',
+  aliases: ReadonlyMap<string, string>,
 ): Related[] {
   const [near, far] =
     direction === 'callers' ? (['to', 'from'] as const) : (['from', 'to'] as const);
   return doc.edges
-    .filter((edge) => edge[near] === node.id)
+    .filter((edge) => edge[near] === node.id || aliases.get(edge[near]) === node.id)
     .sort(direction === 'callers' ? byCaller : byPosition)
     .map((edge) => {
-      const item: Related = { id: edge[far], kind: edge.kind, confidence: edge.confidence };
+      const id = aliases.get(edge[far]) ?? edge[far];
+      const item: Related = { id, kind: edge.kind, confidence: edge.confidence };
       if (edge.at) item.at = edge.at;
       if (edge.via) item.via = edge.via;
       if (edge.await) item.await = true;

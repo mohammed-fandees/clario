@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { clario, copyFixture } from './helpers.ts';
 
@@ -109,5 +110,68 @@ describe('clario query', () => {
     const result = await clario(['query', 'callers', 'signToken'], { cwd: dir });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('clario scan');
+  });
+});
+
+describe('clario query across workspace packages', () => {
+  const ADD = 'packages/math/src/add.js#add';
+  const TOTAL = 'packages/app/src/main.js#total';
+
+  const workspace = async () => {
+    const dir = copyFixture('link-workspace');
+    await clario(['scan'], { cwd: dir });
+    return dir;
+  };
+
+  const ids = async (dir: string, kind: 'callers' | 'callees', query: string) => {
+    const result = await clario(['query', kind, query, '--json'], { cwd: dir });
+    expect(result.stderr).toBe('');
+    return JSON.parse(result.stdout)[kind].map((item: { id: string }) => item.id);
+  };
+
+  it('lists a caller that imports the function through its package', async () => {
+    const dir = await workspace();
+    expect(await ids(dir, 'callers', ADD)).toEqual([TOTAL]);
+  });
+
+  it('treats a function and its package alias as one when asked by name', async () => {
+    const dir = await workspace();
+    const result = await clario(['query', 'callers', 'add'], { cwd: dir });
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(
+      'Callers of add (packages/math/src/add.js:1)\n  total  packages/app/src/main.js:4  call\n',
+    );
+  });
+
+  it('names the real function among the callees', async () => {
+    const dir = await workspace();
+    expect(await ids(dir, 'callees', TOTAL)).toEqual(['packages/math/src/scale.js#scale', ADD]);
+  });
+
+  it('still answers for the package id itself', async () => {
+    const dir = await workspace();
+    expect(await ids(dir, 'callers', 'pkg:@acme/math#add')).toEqual([TOTAL]);
+  });
+
+  it('gives the alias to the export the package re-exports, not to a namesake', async () => {
+    const dir = await workspace();
+    expect(await ids(dir, 'callers', 'packages/math/src/scale.js#scale')).toEqual([TOTAL]);
+    expect(await ids(dir, 'callers', 'packages/math/src/legacy.js#scale')).toEqual([]);
+  });
+
+  it('says so when nothing calls a function', async () => {
+    const dir = await workspace();
+    const result = await clario(['query', 'callers', 'packages/math/src/add.js#unused'], {
+      cwd: dir,
+    });
+    expect(result.stdout).toBe('Nothing calls unused.\n');
+  });
+
+  it('finds the packages next to the map, wherever it is run from', async () => {
+    const dir = await workspace();
+    const result = await clario(['query', 'callers', ADD, '--file', '../../project.cgraph'], {
+      cwd: join(dir, 'packages/app'),
+    });
+    expect(result.stdout).toContain('total  packages/app/src/main.js:4');
   });
 });
