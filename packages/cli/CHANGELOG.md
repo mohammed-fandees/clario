@@ -1,5 +1,14 @@
 # clario
 
+## 0.4.2
+
+### Patch Changes
+
+- 8232210: `clario context` now explains any function, not only actions and features: where it is, who calls it, what it calls, and which entry points reach it.
+- d40f192: The npm page now links to the documentation site and the issue tracker.
+- e9b8797: `clario query` now counts calls made through a workspace package (`import { x } from '@scope/pkg'`) as calls to the function itself.
+- 3134b4b: The npm page shows the viewer and every command, `clario view` included.
+
 ## 0.4.1
 
 ### Patch Changes
