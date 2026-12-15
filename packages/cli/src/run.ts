@@ -120,18 +120,19 @@ export function createMain(io: Io): CommandDef {
   const context = defineCommand({
     meta: {
       name: 'context',
-      description: 'Print a short digest of a feature or action, for an AI agent',
+      description: 'Print a short digest of a feature, action or function, for an AI agent',
     },
     args: {
       name: {
         type: 'positional',
-        description: 'Feature or action (default: the whole project)',
+        description: 'Feature, action or function (default: the whole project)',
         required: false,
       },
       file: fileArg,
     },
     run({ args }) {
-      io.out(renderContext(readDocument(io.cwd, args.file), args.name));
+      const doc = readDocument(io.cwd, args.file);
+      io.out(renderContext(doc, args.name, dirname(resolve(io.cwd, args.file))));
     },
   });
 

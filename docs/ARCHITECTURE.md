@@ -301,7 +301,7 @@ The browser build talks to the CLI's Hono server. The VS Code build talks to the
 ```
 clario scan [dir]            write .cgraph (default <dir>/project.cgraph)
 clario view [file]           start local server, open viewer
-clario context [feature]     compact markdown digest for an AI agent (stdout)
+clario context [name]        compact markdown digest for an AI agent (stdout)
 clario query <expr> --json   callers/callees/slice/entries as JSON
 clario impact --base <ref>   features and actions touched by a git diff (--json, --markdown)
 clario validate <file>       check a .cgraph file against the schema
