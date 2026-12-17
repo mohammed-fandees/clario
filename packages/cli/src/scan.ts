@@ -39,7 +39,7 @@ export function analyzeFolder(
   onSkip?: (file: string, reason: string) => void,
 ): Analysis {
   const settings = config ?? loadConfig(root);
-  const files = discoverSources(root, settings);
+  const files = discoverSources(root, settings, onSkip);
   if (files.length === 0) {
     throw new Failure(
       `No JavaScript or TypeScript files found in ${root}. Is this the right folder?`,

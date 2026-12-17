@@ -219,3 +219,77 @@ describe('clario scan', () => {
     expect(modules.map((m) => m.id)).toEqual(['src/a.js']);
   });
 });
+
+describe('clario scan: which folders are skipped', () => {
+  const modulesOf = async (files: Record<string, string>) => {
+    const dir = writeProject({ 'package.json': '{"name":"p"}', ...files });
+    const result = await clario(['scan'], { cwd: dir });
+    const modules = JSON.parse(read(dir)).modules.map((m: { id: string }) => m.id);
+    return { modules, result };
+  };
+  const fn = (name: string) => `export function ${name}() {}\n`;
+
+  it('keeps source folders named build, out or test below the package root', async () => {
+    const { modules } = await modulesOf({
+      'src/app.js': fn('app'),
+      'src/build/compile.js': fn('compile'),
+      'src/out/writer.js': fn('writer'),
+      'src/test/helpers.js': fn('helpers'),
+      'lib/tests/runner.js': fn('runner'),
+    });
+    expect(modules).toEqual([
+      'lib/tests/runner.js',
+      'src/app.js',
+      'src/build/compile.js',
+      'src/out/writer.js',
+      'src/test/helpers.js',
+    ]);
+  });
+
+  it('skips build output and tests next to a package.json, in any workspace package', async () => {
+    const { modules } = await modulesOf({
+      'src/app.js': fn('app'),
+      'dist/app.js': fn('built'),
+      'test/setup.js': fn('setup'),
+      'packages/x/package.json': '{"name":"x"}',
+      'packages/x/src/real.js': fn('real'),
+      'packages/x/dist/real.js': fn('builtReal'),
+      'packages/x/tests/real.js': fn('specReal'),
+    });
+    expect(modules).toEqual(['packages/x/src/real.js', 'src/app.js']);
+  });
+
+  it('follows a .gitignore in a subfolder', async () => {
+    const { modules } = await modulesOf({
+      'packages/x/package.json': '{"name":"x"}',
+      'packages/x/.gitignore': 'gen/\n*.tmp.js\n',
+      'packages/x/real.js': fn('real'),
+      'packages/x/gen/generated.js': fn('generated'),
+      'packages/x/sub/a.tmp.js': fn('tmp'),
+      'packages/y/gen/kept.js': fn('kept'),
+    });
+    expect(modules).toEqual(['packages/x/real.js', 'packages/y/gen/kept.js']);
+  });
+
+  it('says which folders it left out, and why', async () => {
+    const { result } = await modulesOf({
+      '.gitignore': 'generated/\n',
+      'src/app.js': fn('app'),
+      'generated/api.js': fn('api'),
+      'test/setup.js': fn('setup'),
+      'packages/x/package.json': '{"name":"x"}',
+      'packages/x/src/real.js': fn('real'),
+      'packages/x/dist/real.js': fn('builtReal'),
+      'node_modules/dep/index.js': fn('dep'),
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      [
+        'Skipped generated/: matched an ignore rule.',
+        'Skipped packages/x/dist/: build output.',
+        'Skipped test/: tests and fixtures.',
+        '',
+      ].join('\n'),
+    );
+  });
+});
