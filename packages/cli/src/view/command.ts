@@ -36,7 +36,7 @@ function openBrowser(url: string): void {
 
 export function viewCommand(io: Io) {
   return defineCommand({
-    meta: { name: 'view', description: 'Open the map in your browser' },
+    meta: { name: 'view', description: 'Serve the map and print its address' },
     args: {
       file: {
         type: 'positional',
@@ -44,7 +44,7 @@ export function viewCommand(io: Io) {
         required: false,
       },
       port: { type: 'string', description: `Port to listen on (default: ${DEFAULT_PORT})` },
-      open: { type: 'boolean', description: 'Open the browser for you' },
+      open: { type: 'boolean', description: 'Also open it in your browser' },
     },
     async run({ args }) {
       const port = parsePort(args.port);
