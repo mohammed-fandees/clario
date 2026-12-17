@@ -1,7 +1,7 @@
 import Type, { type Static, type TSchema } from 'typebox';
 
 export const CGRAPH_FORMAT = 'cgraph';
-export const CGRAPH_FORMAT_VERSION = '1.1.0';
+export const CGRAPH_FORMAT_VERSION = '1.2.0';
 export const CGRAPH_SCHEMA_URL = 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json';
 
 export const NODE_KINDS = [
@@ -96,12 +96,23 @@ const PositionSchema = tuple<[number, number]>(
 
 const GeneratorSchema = Type.Object({ name: NonEmpty, version: NonEmpty }, closed);
 
+/**
+ * A folder inside the project, `/`-separated: `.` for the project itself. Nothing absolute and
+ * no `.` or `..` segments, so a shared map never carries a path from the machine that made it.
+ */
+const ProjectFolder = Type.String({
+  pattern: '^(?:\\.|(?!\\.\\.?(?:/|$))[^/\\\\:]+(?:/(?!\\.\\.?(?:/|$))[^/\\\\:]+)*)$',
+});
+
+const PackageSchema = Type.Object({ name: NonEmpty, folder: ProjectFolder }, closed);
+
 const ProjectSchema = Type.Object(
   {
     name: NonEmpty,
     languages: Type.Array(NonEmpty),
     commit: Type.Optional(NonEmpty),
     generatedAt: Type.String({ format: 'date-time' }),
+    packages: Type.Optional(Type.Array(PackageSchema)),
   },
   closed,
 );
@@ -234,6 +245,7 @@ export type CgraphEdge = Static<typeof EdgeSchema>;
 export type CgraphAction = Static<typeof ActionSchema>;
 export type CgraphFeature = Static<typeof FeatureSchema>;
 export type CgraphModule = Static<typeof ModuleSchema>;
+export type CgraphPackage = Static<typeof PackageSchema>;
 export type SourceSpan = Static<typeof SourceSpanSchema>;
 
 /** Plain JSON Schema (draft 2020-12) for consumers outside TypeScript. */

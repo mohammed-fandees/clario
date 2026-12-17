@@ -11,6 +11,7 @@ import {
   type CgraphDocument,
 } from '@clario/schema';
 import pkg from '../package.json' with { type: 'json' };
+import { listPackages, packageFolders } from './alias.ts';
 import { type ClarioConfig, loadConfig } from './config.ts';
 import { discoverSources } from './discover.ts';
 import { Failure, type Io } from './io.ts';
@@ -66,7 +67,12 @@ export function analyzeFolder(
     format: CGRAPH_FORMAT,
     formatVersion: CGRAPH_FORMAT_VERSION,
     generator: { name: 'clario', version: pkg.version },
-    project: { name: packageJson?.name || basename(root), languages, generatedAt },
+    project: {
+      name: packageJson?.name || basename(root),
+      languages,
+      generatedAt,
+      packages: listPackages(packageFolders(root, graph.modules)),
+    },
     stats: {
       modules: graph.modules.length,
       nodes: derived.nodes.length,

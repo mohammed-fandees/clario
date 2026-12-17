@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
-import type { CgraphDocument, CgraphModule, CgraphNode } from '@clario/schema';
+import type { CgraphDocument, CgraphModule, CgraphNode, CgraphPackage } from '@clario/schema';
 import { shortName } from './names.ts';
 
-/** Where a map's project can be: next to the map, else where the command runs. */
+/** Where the project of a map that lists no packages can be: next to the map, else here. */
 export const projectRoots = (cwd: string, file: string): string[] => [
   dirname(resolve(cwd, file)),
   cwd,
@@ -12,7 +12,10 @@ export const projectRoots = (cwd: string, file: string): string[] => [
 const ENTRY_MODULE = /^(?:src\/)?index\.[cm]?[jt]sx?$/;
 
 /** Package name to folder (`''` is the project root), for every package that holds a module. */
-function packageFolders(root: string, modules: readonly CgraphModule[]): Map<string, string> {
+export function packageFolders(
+  root: string,
+  modules: readonly Pick<CgraphModule, 'id'>[],
+): Map<string, string> {
   const names = new Map<string, string | undefined>();
   const nameOf = (folder: string): string | undefined => {
     if (!names.has(folder)) {
@@ -74,26 +77,53 @@ function reExported(
   return found;
 }
 
+/** The `project.packages` entries a scan records, sorted by folder. */
+export const listPackages = (folders: ReadonlyMap<string, string>): CgraphPackage[] =>
+  [...folders]
+    .map(([name, folder]) => ({ name, folder: folder || '.' }))
+    .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
+
+export interface MapPackages {
+  /** Package name to folder inside the project (`''` is the project root). */
+  folders: Map<string, string>;
+  /** Set when calls between packages can't be followed, saying why. */
+  missing?: string;
+}
+
+const MISSING_PACKAGES =
+  "This map is from an older clario and doesn't list its packages, and the project isn't next to the map or in this folder, so calls between packages are left out. Run this from the project folder, or run clario scan again to update the map.\n";
+
+/**
+ * The map's workspace packages. Maps since format 1.2 list them. For older maps they are read
+ * from the `package.json` files of the first of `roots` that holds the map's source files.
+ */
+export function mapPackages(doc: CgraphDocument, roots: readonly string[]): MapPackages {
+  const listed = doc.project.packages;
+  if (listed) {
+    return {
+      folders: new Map(listed.map(({ name, folder }) => [name, folder === '.' ? '' : folder])),
+    };
+  }
+  const root = roots.find((candidate) =>
+    doc.modules.some((module) => existsSync(join(candidate, module.id))),
+  );
+  if (root !== undefined) return { folders: packageFolders(root, doc.modules) };
+  const needed = doc.nodes.some((node) => node.kind === 'external');
+  return { folders: new Map(), ...(needed ? { missing: MISSING_PACKAGES } : {}) };
+}
+
 /**
  * Code in another workspace package calls `pkg:<name>#<export>`, not the function
  * itself. Maps each such id to the node it stands for, when exactly one fits.
- * Package names come from the `package.json` files under the first of `roots` that has them:
- * the map records no project folder, and it often lives outside the project it describes.
  */
-export function packageAliases(doc: CgraphDocument, roots: readonly string[]): Map<string, string> {
-  for (const root of roots) {
-    const aliases = aliasesUnder(doc, root);
-    if (aliases.size > 0) return aliases;
-  }
-  return new Map();
-}
-
-function aliasesUnder(doc: CgraphDocument, root: string): Map<string, string> {
+export function packageAliases(
+  doc: CgraphDocument,
+  folders: ReadonlyMap<string, string>,
+): Map<string, string> {
   const aliases = new Map<string, string>();
   const external = doc.nodes.filter((node) => node.kind === 'external');
-  if (external.length === 0) return aliases;
+  if (external.length === 0 || folders.size === 0) return aliases;
 
-  const folders = packageFolders(root, doc.modules);
   const modules = new Map(doc.modules.map((module) => [module.id, module]));
 
   for (const alias of external) {

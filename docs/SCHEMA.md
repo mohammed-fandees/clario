@@ -1,4 +1,4 @@
-# `.cgraph` format — v1.1.0
+# `.cgraph` format — v1.2.0
 
 The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
 
@@ -46,6 +46,22 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
 | `feature.icon` | `lock`, `user`, `database`, `api`, `clock`, `flow`, `chart`, `card`, `mail`, `file`, `search`, `terminal`, `settings`, `window`, `folder`. Optional, set from `clario.config.json` (since 1.1). Without it a viewer picks one from the feature's name. |
 | `import.kind` | `esm`, `cjs`, `dynamic` |
+
+## Project packages
+
+`project.packages` (since 1.2) lists the workspace packages that hold scanned files, sorted by `folder`:
+
+```json
+"packages": [
+  { "name": "@acme/app", "folder": "packages/app" },
+  { "name": "@acme/engine", "folder": "packages/engine" }
+]
+```
+
+- `name` is the `name` field of the package's `package.json`. `folder` is where that `package.json` sits, relative to the scanned folder, with `/` separators; `.` is the scanned folder itself. A file belongs to the nearest package above it.
+- Folders never hold an absolute path or a `.`/`..` segment, so a map can be committed or shared without the path of the machine that made it. `parseCgraph` rejects any other folder.
+- Readers use it to tie a call into `pkg:<name>#<export>` to the function in the project that the export names, without reading the project's files. The map then answers the same from any folder.
+- A writer at 1.2 or later always writes the field, `[]` when no `package.json` holds a scanned file. When it is absent, the map comes from an older writer: a reader may look for the `package.json` files itself, and should say so when it can't find them rather than return fewer callers.
 
 ## Imports
 
