@@ -32,6 +32,7 @@ export function analyzeFolder(
   generatedAt: string,
   config?: ClarioConfig,
   onSkip?: (file: string, reason: string) => void,
+  onWarning?: (file: string, message: string) => void,
 ): Analysis {
   const settings = config ?? loadConfig(root);
   const files = discoverSources(root, settings, onSkip);
@@ -47,6 +48,7 @@ export function analyzeFolder(
     files,
     aliases: settings.aliases,
     ...(onSkip ? { onSkip } : {}),
+    ...(onWarning ? { onWarning } : {}),
   });
   const graph = assembleGraph(result);
   const entries = detectEntries({
@@ -94,6 +96,12 @@ export const reportSkipped =
   (file: string, reason: string): void =>
     io.err(`Skipped ${file}: ${reason}.\n`);
 
+/** Tells the user about a file that was scanned but may be incomplete. */
+export const reportWarning =
+  (io: Pick<Io, 'err'>) =>
+  (file: string, message: string): void =>
+    io.err(`Warning: ${file} ${message}\n`);
+
 /** `SOURCE_DATE_EPOCH` (reproducible-builds convention) wins over the clock. */
 export function timestamp(io: Pick<Io, 'env' | 'now'>): string {
   const epoch = Number(io.env.SOURCE_DATE_EPOCH);
@@ -122,7 +130,13 @@ export function scanFolder(
   out: string,
   io: Pick<Io, 'env' | 'now' | 'err'>,
 ): ScanOutcome {
-  let { document } = analyzeFolder(root, timestamp(io), undefined, reportSkipped(io));
+  let { document } = analyzeFolder(
+    root,
+    timestamp(io),
+    undefined,
+    reportSkipped(io),
+    reportWarning(io),
+  );
 
   let previous: string | undefined;
   try {

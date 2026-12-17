@@ -20,7 +20,13 @@ export interface Project {
   resolveSpecifier(specifier: string, containingFile: string): string;
 }
 
-export function createProject({ root, files, aliases = {}, onSkip }: ProjectInput): Project {
+export function createProject({
+  root,
+  files,
+  aliases = {},
+  onSkip,
+  onWarning,
+}: ProjectInput): Project {
   for (const file of files) languageOf(file);
 
   const options = compilerOptions(root);
@@ -49,6 +55,15 @@ export function createProject({ root, files, aliases = {}, onSkip }: ProjectInpu
     options,
     host,
   });
+  for (const file of usable) {
+    const first = firstSyntaxError(program.getSourceFile(join(root, file)));
+    if (first) {
+      onWarning?.(
+        file,
+        `has a syntax error at line ${first.line}: ${first.message}. Functions near it may be missing from the map.`,
+      );
+    }
+  }
   const known = new Set(usable);
   const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
 
@@ -88,6 +103,21 @@ export function createProject({ root, files, aliases = {}, onSkip }: ProjectInpu
       const name = packageName(specifier);
       return name ? `pkg:${name}` : `unresolved:${specifier}`;
     },
+  };
+}
+
+/** The first error the parser itself reported, which is where error recovery may drop code. */
+function firstSyntaxError(
+  sourceFile: ts.SourceFile | undefined,
+): { line: number; message: string } | undefined {
+  const diagnostics = (sourceFile as { parseDiagnostics?: readonly ts.DiagnosticWithLocation[] })
+    ?.parseDiagnostics;
+  const first = diagnostics?.[0];
+  if (!sourceFile || !first) return undefined;
+  const { line } = sourceFile.getLineAndCharacterOfPosition(first.start);
+  return {
+    line: line + 1,
+    message: ts.flattenDiagnosticMessageText(first.messageText, ' ').replace(/\.$/, ''),
   };
 }
 

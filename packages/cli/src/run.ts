@@ -11,7 +11,14 @@ import { changesSince } from './git.ts';
 import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { findNode, related, shortName, where } from './query.ts';
-import { analyzeFolder, DEFAULT_OUT, reportSkipped, scanFolder, timestamp } from './scan.ts';
+import {
+  analyzeFolder,
+  DEFAULT_OUT,
+  reportSkipped,
+  reportWarning,
+  scanFolder,
+  timestamp,
+} from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { viewCommand } from './view/command.ts';
 
@@ -171,7 +178,13 @@ export function createMain(io: Io): CommandDef {
 `,
         );
       }
-      const { document } = analyzeFolder(root, timestamp(io), undefined, reportSkipped(io));
+      const { document } = analyzeFolder(
+        root,
+        timestamp(io),
+        undefined,
+        reportSkipped(io),
+        reportWarning(io),
+      );
       const result = impact(document, spans);
       if (args.json) {
         io.out(`${JSON.stringify({ base: args.base, files, deleted, ...result }, null, 2)}\n`);
