@@ -5,6 +5,7 @@ import type {
   CgraphFeature,
   CgraphNode,
 } from '@clario/schema';
+import { escapeStrings, escapeText } from './escape.ts';
 import { functionDigest, lookUpFunction } from './function-context.ts';
 import { Failure } from './io.ts';
 import { label, shortName } from './names.ts';
@@ -96,10 +97,15 @@ function overview(doc: CgraphDocument): string {
  * `aliases` is only called when the query names a function, the one case that needs packages.
  */
 export function renderContext(
-  doc: CgraphDocument,
-  query: string | undefined,
-  aliases: () => ReadonlyMap<string, string>,
+  source: CgraphDocument,
+  rawQuery: string | undefined,
+  rawAliases: () => ReadonlyMap<string, string>,
 ): string {
+  // The digest is read by terminals and AI agents, so every name from the code is escaped first.
+  const doc = escapeStrings(source);
+  const query = rawQuery === undefined ? undefined : escapeText(rawQuery);
+  const aliases = () =>
+    new Map([...rawAliases()].map(([from, to]) => [escapeText(from), escapeText(to)]));
   if (!query) return overview(doc);
 
   const wanted = query.trim().toLowerCase();
