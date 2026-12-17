@@ -77,3 +77,23 @@ test.describe('screens', () => {
     await expect(page).toHaveScreenshot('narrow.png');
   });
 });
+
+test('the policy the server sends stops an inline script from running', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
+  await page.goto('/');
+  await expect(page.getByText('Pick an action to light its path.')).toBeVisible();
+  await page.evaluate(
+    "document.head.append(Object.assign(document.createElement('script'), { textContent: 'window.__injected = true' }))",
+  );
+  expect(await page.evaluate('window.__injected')).toBeUndefined();
+  expect(violations.length).toBeGreaterThan(0);
+});
+
+test('the theme script in the page still runs under the policy', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('clario-theme', 'dark'));
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
