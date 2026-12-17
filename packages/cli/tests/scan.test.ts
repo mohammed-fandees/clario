@@ -293,3 +293,13 @@ describe('clario scan: which folders are skipped', () => {
     );
   });
 });
+
+describe('clario scan: the $schema field', () => {
+  it('does not point at a schema URL that nobody serves', async () => {
+    const dir = copyFixture('express-auth');
+    await clario(['scan'], { cwd: dir });
+    const doc = JSON.parse(read(dir));
+    expect(doc).not.toHaveProperty('$schema');
+    expect(Object.keys(doc).slice(0, 2)).toEqual(['format', 'formatVersion']);
+  });
+});
