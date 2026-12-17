@@ -191,7 +191,7 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 
 | Detector | Applies when | Finds | Trigger |
 |---|---|---|---|
-| `node-bin` | `package.json` has `bin` | each bin file's `<module>` node | `bin`, `command` |
+| `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
 | `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument | `http`, `method`, `path` |
 | `commander` | depends on `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found | `export` |
