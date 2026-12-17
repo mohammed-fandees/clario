@@ -1,4 +1,5 @@
 import type { CgraphDocument } from '@clario/schema';
+import { describeTopLevel, type TopLevelChange } from './top-level.ts';
 
 /** The hidden first line the GitHub Action looks for, to edit its own comment instead of adding another. */
 export const IMPACT_MARKER = '<!-- clario-impact -->';
@@ -16,6 +17,7 @@ export interface ImpactComment {
   changed: number;
   actions: readonly string[];
   deleted: readonly string[];
+  topLevel?: readonly TopLevelChange[];
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -39,11 +41,16 @@ function deletedLine(deleted: readonly string[]): string {
 
 /** A pull request comment: actions grouped under the feature they belong to. */
 export function renderImpactComment(input: ImpactComment): string {
-  const { document, deleted } = input;
+  const { document, deleted, topLevel = [] } = input;
   const blocks = [HEADING];
+  const topLines = describeTopLevel(topLevel, code);
 
   if (input.changed === 0) {
-    blocks.push('No functions changed, so no actions are affected.');
+    blocks.push(
+      topLines.length > 0
+        ? `No functions changed. ${topLines.join(' ')}`
+        : 'No functions changed, so no actions are affected.',
+    );
   } else {
     blocks.push(
       `${plural(input.files, 'file')} changed, touching ${plural(input.changed, 'function')}.`,
@@ -70,6 +77,7 @@ export function renderImpactComment(input: ImpactComment): string {
       );
     }
     if (hit.length === 0) blocks.push('No actions run the changed code.');
+    if (topLines.length > 0) blocks.push(topLines.join('\n'));
   }
 
   if (deleted.length > 0) blocks.push(deletedLine(deleted));
