@@ -51,7 +51,8 @@ export function fakeAssets(): { dir: string; secretBeside: string } {
   const base = tempDir();
   const dir = join(base, 'viewer');
   writeTree(dir, {
-    'index.html': '<!doctype html><title>Clario</title><div id="root"></div>\n',
+    'index.html':
+      '<!doctype html><title>Clario</title><script>document.documentElement.dataset.t = "x";</script><div id="root"></div>\n',
     'assets/app.js': 'console.log("app");\n',
     'assets/app.css': 'body{}\n',
     'assets/font.woff2': 'wOF2',

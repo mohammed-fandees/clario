@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createViewApp } from '../../src/view/app.ts';
-import { fakeAssets, linkDir, project, readJson } from './support.ts';
+import { fakeAssets, linkDir, project, readJson, writeTree } from './support.ts';
 
 const ORIGIN = 'http://127.0.0.1:4310';
 
@@ -112,6 +115,47 @@ describe('GET /api/source', () => {
     const { get } = setup();
     const res = await get('/api/source?file=%2e%2e%2foutside%2fsecret.js');
     expect(res.status).toBe(400);
+  });
+
+  it('refuses dotfiles and .git even though they sit in the served folder', async () => {
+    const { get, root } = setup();
+    writeTree(root, { '.git/config': '[remote "origin"]\nurl = https://token@example.com\n' });
+    for (const file of ['.env', '.git/config']) {
+      const res = await get(`/api/source?file=${file}`);
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      const body = await res.text();
+      expect(body).not.toContain('SECRET');
+      expect(body).not.toContain('token@');
+    }
+  });
+
+  it('refuses a dotfile even when the map lists it', async () => {
+    const { get, graphFile } = setup();
+    writeFileSync(
+      graphFile,
+      JSON.stringify({ format: 'cgraph', modules: [{ id: '.env' }, { id: 'src/a.js' }] }),
+    );
+    const res = await get('/api/source?file=.env');
+    expect(res.status).toBe(400);
+    expect(await res.text()).not.toContain('SECRET');
+  });
+
+  it('serves only files the map lists, not any other file in its folder', async () => {
+    const { get, root } = setup();
+    writeTree(root, { 'notes/todo.txt': 'unlisted\n', 'src/unlisted.js': 'export const u = 1;\n' });
+    for (const file of ['notes/todo.txt', 'src/unlisted.js', 'package.json']) {
+      const res = await get(`/api/source?file=${file}`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain('unlisted');
+    }
+  });
+
+  it('refuses to open an unlisted file in the editor', async () => {
+    const { post, opened, root } = setup();
+    writeTree(root, { 'src/unlisted.js': 'export const u = 1;\n' });
+    const res = await post('/api/open', { file: 'src/unlisted.js', line: 1 });
+    expect(res.status).toBe(404);
+    expect(opened).toEqual([]);
   });
 
   it('rejects a symlink that points out of the project', async () => {
@@ -304,5 +348,47 @@ describe('the viewer files', () => {
     const { get } = setup();
     expect(await (await get('/.env')).text()).not.toContain('SECRET=1');
     expect(await (await get('/src/a.js')).text()).not.toContain('export const a');
+  });
+});
+
+describe('Content-Security-Policy', () => {
+  const policyOf = (res: Response) => res.headers.get('content-security-policy') ?? '';
+  const directive = (policy: string, name: string) =>
+    policy
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${name} `));
+
+  it('comes with the page, the map and the errors', async () => {
+    const { get } = setup();
+    for (const path of ['/', '/api/graph', '/api/nope']) {
+      expect(policyOf(await get(path))).toContain("default-src 'none'");
+    }
+  });
+
+  it('allows scripts only from the viewer itself, plus the one inline script it ships', async () => {
+    const { get } = setup();
+    const page = await (await get('/')).text();
+    const inline = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
+    const hash = `'sha256-${createHash('sha256').update(inline).digest('base64')}'`;
+    const scripts = directive(policyOf(await get('/')), 'script-src') ?? '';
+    expect(scripts).toBe(`script-src 'self' ${hash}`);
+  });
+
+  it('does not allow a script that is not in the page the server shipped', async () => {
+    const { get } = setup();
+    const scripts = directive(policyOf(await get('/')), 'script-src') ?? '';
+    const injected = createHash('sha256').update('alert(1)').digest('base64');
+    expect(scripts).not.toContain(injected);
+    expect(scripts).not.toContain('unsafe-inline');
+    expect(scripts).not.toContain('unsafe-eval');
+  });
+
+  it('keeps the page out of frames and forms and closes <base>', async () => {
+    const policy = policyOf(await setup().get('/'));
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("connect-src 'self'");
   });
 });

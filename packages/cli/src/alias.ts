@@ -9,6 +9,10 @@ export const projectRoots = (cwd: string, file: string): string[] => [
   cwd,
 ];
 
+/** A module id is a path below the project; a forged map must not point the lookup elsewhere. */
+const insideProject = (id: string): boolean =>
+  !posix.isAbsolute(id) && !/^[a-zA-Z]:/.test(id) && !id.split(/[\\/]/).includes('..');
+
 const ENTRY_MODULE = /^(?:src\/)?index\.[cm]?[jt]sx?$/;
 
 /** Package name to folder (`''` is the project root), for every package that holds a module. */
@@ -32,6 +36,7 @@ export function packageFolders(
 
   const folders = new Map<string, string>();
   for (const module of modules) {
+    if (!insideProject(module.id)) continue;
     let folder = posix.dirname(module.id);
     for (;;) {
       if (folder === '.') folder = '';
@@ -105,7 +110,9 @@ export function mapPackages(doc: CgraphDocument, roots: readonly string[]): MapP
     };
   }
   const root = roots.find((candidate) =>
-    doc.modules.some((module) => existsSync(join(candidate, module.id))),
+    doc.modules.some(
+      (module) => insideProject(module.id) && existsSync(join(candidate, module.id)),
+    ),
   );
   if (root !== undefined) return { folders: packageFolders(root, doc.modules) };
   const needed = doc.nodes.some((node) => node.kind === 'external');

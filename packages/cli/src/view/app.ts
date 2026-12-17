@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { extname, join } from 'node:path';
 import { sliceLines } from '@clario/host-bridge';
 import { Hono } from 'hono';
 import { PathMissing, PathRejected, resolveInside } from './paths.ts';
@@ -39,8 +41,69 @@ function positiveInt(raw: string | undefined): number | undefined | null {
   return value >= 1 && value <= MAX_LINE ? value : null;
 }
 
+/** The hashes of the inline scripts in the page, so only those run and an injected one doesn't. */
+function inlineScriptHashes(assetsDir: string): string[] {
+  let page: string;
+  try {
+    page = readFileSync(join(assetsDir, 'index.html'), 'utf8');
+  } catch {
+    return [];
+  }
+  const hashes: string[] = [];
+  for (const [, attributes, body] of page.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+    if (!/\bsrc\s*=/.test(attributes ?? '')) {
+      hashes.push(
+        `'sha256-${createHash('sha256')
+          .update(body ?? '')
+          .digest('base64')}'`,
+      );
+    }
+  }
+  return hashes;
+}
+
+/**
+ * Style attributes set by the UI can't be hashed, so styles allow inline; scripts, which can run
+ * code, do not.
+ */
+const policyFor = (assetsDir: string) =>
+  [
+    "default-src 'none'",
+    `script-src 'self' ${inlineScriptHashes(assetsDir).join(' ')}`.trimEnd(),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+/** Whether any part of the path is hidden (`.env`, `.git/config`, `.ssh/id_rsa`). */
+const isHidden = (file: string) =>
+  file.split(/[\\/]+/).some((part) => part.startsWith('.') && part !== '.');
+
+const normalise = (file: string) =>
+  file
+    .split(/[\\/]+/)
+    .filter((part) => part !== '' && part !== '.')
+    .join('/');
+
+/** The files the map names. The map is read on each call, so a rescan shows up without a restart. */
+async function listedFiles(graphFile: string): Promise<Set<string>> {
+  try {
+    const doc = JSON.parse(await readFile(graphFile, 'utf8')) as { modules?: { id?: unknown }[] };
+    const ids = (doc.modules ?? []).map((module) => module.id);
+    return new Set(ids.filter((id): id is string => typeof id === 'string').map(normalise));
+  } catch {
+    return new Set();
+  }
+}
+
 export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAppOptions): Hono {
   const app = new Hono();
+  const policy = policyFor(assetsDir);
 
   app.use('*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -51,6 +114,8 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
       return c.text('Forbidden', 403);
     }
     await next();
+    c.header('content-security-policy', policy);
+
     c.header('x-frame-options', 'DENY');
     c.header('x-content-type-options', 'nosniff');
     c.header('referrer-policy', 'no-referrer');
@@ -68,13 +133,22 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
     }
   });
 
+  /** The real path of a file the map lists, or a refusal. Nothing else in the folder is served. */
+  async function mappedFile(file: string): Promise<string> {
+    if (isHidden(file)) throw new PathRejected('Hidden file.');
+    const real = await resolveInside(root, file);
+    if (!(await listedFiles(graphFile)).has(normalise(file)))
+      throw new PathMissing('Not in the map.');
+    return real;
+  }
+
   app.get('/api/source', async (c) => {
     const file = c.req.query('file');
     const from = positiveInt(c.req.query('from'));
     const to = positiveInt(c.req.query('to'));
     if (!file || from === null || to === null) return c.text('Bad request', 400);
     try {
-      const real = await resolveInside(root, file);
+      const real = await mappedFile(file);
       if ((await stat(real)).size > MAX_SOURCE_BYTES) return c.text('File too large', 413);
       const text = await readFile(real, 'utf8');
       return c.json({
@@ -104,7 +178,7 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
     }
     let real: string;
     try {
-      real = await resolveInside(root, file);
+      real = await mappedFile(file);
     } catch (error) {
       return refusal(c, error);
     }
