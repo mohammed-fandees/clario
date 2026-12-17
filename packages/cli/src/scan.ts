@@ -32,7 +32,12 @@ export interface Analysis {
 }
 
 /** The whole pipeline: discover, extract, link, detect entries, derive, assemble the document. */
-export function analyzeFolder(root: string, generatedAt: string, config?: ClarioConfig): Analysis {
+export function analyzeFolder(
+  root: string,
+  generatedAt: string,
+  config?: ClarioConfig,
+  onSkip?: (file: string, reason: string) => void,
+): Analysis {
   const settings = config ?? loadConfig(root);
   const files = discoverSources(root, settings);
   if (files.length === 0) {
@@ -42,7 +47,12 @@ export function analyzeFolder(root: string, generatedAt: string, config?: Clario
   }
 
   const packageJson = readPackageJson(root);
-  const result = jsAdapter.analyze({ root, files, aliases: settings.aliases });
+  const result = jsAdapter.analyze({
+    root,
+    files,
+    aliases: settings.aliases,
+    ...(onSkip ? { onSkip } : {}),
+  });
   const graph = assembleGraph(result);
   const entries = detectEntries({
     graph,
@@ -84,6 +94,12 @@ export function analyzeFolder(root: string, generatedAt: string, config?: Clario
   return { document, entries };
 }
 
+/** Tells the user which file was left out and why, one line each. */
+export const reportSkipped =
+  (io: Pick<Io, 'err'>) =>
+  (file: string, reason: string): void =>
+    io.err(`Skipped ${file}: ${reason}.\n`);
+
 /** `SOURCE_DATE_EPOCH` (reproducible-builds convention) wins over the clock. */
 export function timestamp(io: Pick<Io, 'env' | 'now'>): string {
   const epoch = Number(io.env.SOURCE_DATE_EPOCH);
@@ -107,8 +123,12 @@ export interface ScanOutcome {
  * `generatedAt`; when nothing else changed the existing file's value is kept, so a
  * repeat scan leaves the file byte-for-byte alone.
  */
-export function scanFolder(root: string, out: string, io: Pick<Io, 'env' | 'now'>): ScanOutcome {
-  let { document } = analyzeFolder(root, timestamp(io));
+export function scanFolder(
+  root: string,
+  out: string,
+  io: Pick<Io, 'env' | 'now' | 'err'>,
+): ScanOutcome {
+  let { document } = analyzeFolder(root, timestamp(io), undefined, reportSkipped(io));
 
   let previous: string | undefined;
   try {

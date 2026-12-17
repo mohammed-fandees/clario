@@ -10,6 +10,8 @@ export interface ProjectInput {
    * `{ "~": "src" }` maps `~/lib/store` to `src/lib/store`.
    */
   aliases?: Readonly<Record<string, string>>;
+  /** Called for each file the adapter leaves out because it can't analyze it safely. */
+  onSkip?: (file: string, reason: string) => void;
 }
 
 /** A module before the CLI adds its content hash. */
