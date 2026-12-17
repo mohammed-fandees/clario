@@ -136,6 +136,10 @@ edits it on every push:
 The [CI guide](https://clario.fandees.tech/docs/ci/) has the full workflow, its permissions and how
 to pin the action.
 
+Git runs with the project's own git config kept from starting programs: no hooks, filters, fsmonitor
+or credential helpers, and no fetches. A partial clone (`--filter`) needs the base's objects already
+downloaded.
+
 <img src="docs/images/pr-impact.png" alt="clario impact in the terminal and the same result as a pull request comment: one file changed, touching POST /auth/login in the Auth feature" />
 
 ### Hidden calls, linked
