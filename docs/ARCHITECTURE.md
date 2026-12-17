@@ -69,7 +69,7 @@ discover ─► extract (adapter) ─► link ─► enrich ─► derive ─►
 
 | Stage | Owner | Output | Notes |
 |---|---|---|---|
-| **discover** | cli | file list + content hashes | respects `.gitignore` and `clario.config.ts` include/exclude |
+| **discover** | cli | file list + content hashes | respects every `.gitignore` (each below its own folder) and the config's include/exclude. Skips `node_modules`, `.git`, `coverage` and tool folders silently; skips `dist`, `build`, `out`, `test`, `tests` and `fixtures` only beside a `package.json`, and says which folders it skipped |
 | **extract** | adapter | `FileFacts` (symbols, call sites, imports, exports, emitter usage) | per file, cacheable by content hash |
 | **link** | core | `Graph` with resolved call edges | uses adapter's `resolveSymbol` for cross-module targets |
 | **enrich** | core + adapter hints | callback, promise, event edges | each tagged `confidence` |
