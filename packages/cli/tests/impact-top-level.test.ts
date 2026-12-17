@@ -105,3 +105,35 @@ Top-level code changed in src/app.js (DOUBLE, LIMIT), read by 1 function.
     expect(parsed).not.toHaveProperty('topLevel');
   });
 });
+
+describe('clario impact: changed configuration files', () => {
+  it('lists a changed config file the map does not cover, in JSON and text', async () => {
+    const dir = repo();
+    edit(dir, 'package.json', '"express":"^5.1.0"', '"express":"^5.2.0"');
+    writeFileSync(join(dir, 'README.md'), '# notes\n');
+    const json = JSON.parse(
+      (await clario(['impact', '--base', 'HEAD', '--json'], { cwd: dir })).stdout,
+    );
+    expect(json.config).toEqual(['package.json']);
+
+    const text = (await clario(['impact', '--base', 'HEAD'], { cwd: dir })).stdout;
+    expect(text).toContain('Configuration changed, not mapped: package.json.');
+    expect(text).not.toContain('README.md');
+  });
+
+  it('says nothing when no config file changed', async () => {
+    const dir = repo();
+    edit(dir, 'src/app.js', 'const LIMIT = 5;', 'const LIMIT = 500;');
+    const json = JSON.parse(
+      (await clario(['impact', '--base', 'HEAD', '--json'], { cwd: dir })).stdout,
+    );
+    expect(json.config).toBeUndefined();
+  });
+
+  it('puts it in the pull request comment, in a code span', async () => {
+    const dir = repo();
+    edit(dir, 'package.json', '"limits"', '"limits2"');
+    const out = (await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir })).stdout;
+    expect(out).toContain('Configuration changed, not mapped: `package.json`.');
+  });
+});
