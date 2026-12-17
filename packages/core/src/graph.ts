@@ -81,9 +81,13 @@ function duplicates(keys: readonly string[]): string[] {
 function withIds(drafts: readonly EdgeDraft[]): CgraphEdge[] {
   const hashes = drafts.map((edge) => createHash('sha1').update(edgeKey(edge)).digest('hex'));
   const sorted = [...hashes].sort();
+  const position = new Map<string, number>();
+  sorted.forEach((hash, i) => {
+    if (!position.has(hash)) position.set(hash, i);
+  });
   return drafts.map((edge, i) => {
     const hash = hashes[i] as string;
-    const at = sorted.indexOf(hash);
+    const at = position.get(hash) as number;
     const shared = Math.max(
       commonPrefix(hash, sorted[at - 1] ?? ''),
       commonPrefix(hash, sorted[at + 1] ?? ''),

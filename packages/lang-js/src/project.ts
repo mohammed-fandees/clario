@@ -31,6 +31,13 @@ export function createProject({
 
   const options = compilerOptions(root);
   const host = ts.createCompilerHost(options);
+  // The depth check and the program both read each file; the second read comes from memory.
+  const texts = new Map<string, string | undefined>();
+  const readFromDisk = host.readFile.bind(host);
+  host.readFile = (name) => {
+    if (!texts.has(name)) texts.set(name, readFromDisk(name));
+    return texts.get(name);
+  };
 
   const skipped = new Set<string>();
   const usable: string[] = [];

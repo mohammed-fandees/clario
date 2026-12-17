@@ -46,6 +46,23 @@ export function outgoing(graph: Graph): Map<string, CgraphEdge[]> {
   return byFrom;
 }
 
+/** What every slice of one graph needs, built once: a scan slices the same graph per action. */
+export interface SliceIndex {
+  graph: Graph;
+  out: Map<string, CgraphEdge[]>;
+  kinds: Map<string, CgraphNode>;
+  edgesById: Map<string, CgraphEdge>;
+}
+
+export function indexForSlicing(graph: Graph): SliceIndex {
+  return {
+    graph,
+    out: outgoing(graph),
+    kinds: new Map(graph.nodes.map((node) => [node.id, node])),
+    edgesById: new Map(graph.edges.map((edge) => [edge.id, edge])),
+  };
+}
+
 /**
  * Everything one entry point runs. Depth is the shortest distance from the entry,
  * so the depth limit cuts the same nodes however the walk happens to reach them.
@@ -53,9 +70,8 @@ export function outgoing(graph: Graph): Map<string, CgraphEdge[]> {
  * call to an async function nobody awaits runs its body after the caller's remaining
  * calls, because the caller doesn't wait for it.
  */
-export function sliceFrom(graph: Graph, entry: string, options: SliceOptions): Slice {
-  const out = outgoing(graph);
-  const kinds = new Map(graph.nodes.map((node) => [node.id, node]));
+export function sliceFrom(source: Graph | SliceIndex, entry: string, options: SliceOptions): Slice {
+  const { out, kinds, edgesById } = 'edgesById' in source ? source : indexForSlicing(source);
   const hidden = options.hidden ?? new Set<string>();
   const isLeaf = (id: string) => LEAF_KINDS.has(kinds.get(id)?.kind as CgraphNode['kind']);
   const edgesOf = (id: string) =>
@@ -99,7 +115,6 @@ export function sliceFrom(graph: Graph, entry: string, options: SliceOptions): S
   walk(entry);
 
   const reached = new Set([entry]);
-  const byId = new Map(graph.edges.map((edge) => [edge.id, edge]));
-  for (const step of steps) reached.add((byId.get(step.edge) as CgraphEdge).to);
+  for (const step of steps) reached.add((edgesById.get(step.edge) as CgraphEdge).to);
   return { nodes: [...reached].sort(), steps };
 }
