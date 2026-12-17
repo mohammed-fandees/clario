@@ -1,5 +1,16 @@
 # clario
 
+## 0.5.0
+
+### Minor Changes
+
+- bb6cf6c: `clario query` and `clario context` now find calls between workspace packages wherever the map is kept and wherever you run them from. The scan lists each package's name and folder in the map, so the `.cgraph` format moves to 1.2.0 with an optional `project.packages`. Older maps still work from inside their project; away from it, the CLI now says that calls between packages are left out instead of answering "Nothing calls".
+
+### Patch Changes
+
+- 82cecae: A file that is nested too deeply (generated code, a very long operator chain) is now skipped with a message naming it, instead of stopping the whole scan.
+- 388085f: `clario impact` no longer lets the project's git config start programs. A crafted `.git/config` could run a command through `core.fsmonitor`, hooks, filter drivers, credential helpers or a partial clone's fetch. Git now runs with those keys switched off, submodules ignored and fetching disabled.
+
 ## 0.4.3
 
 ### Patch Changes

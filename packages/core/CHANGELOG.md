@@ -1,5 +1,13 @@
 # @clario/core
 
+## 0.3.1
+
+### Patch Changes
+
+- 82cecae: A file that is nested too deeply (generated code, a very long operator chain) is now skipped with a message naming it, instead of stopping the whole scan.
+- Updated dependencies [bb6cf6c]
+  - @clario/schema@0.3.0
+
 ## 0.3.0
 
 ### Minor Changes
