@@ -3,7 +3,7 @@ import type { DetectedEntry } from '../detector.ts';
 import type { Graph } from '../graph.ts';
 import { type FeatureRule, groupFeatures } from './features.ts';
 import { findUtilities, type NoiseOptions } from './noise.ts';
-import { sliceFrom } from './slice.ts';
+import { indexForSlicing, sliceFrom } from './slice.ts';
 
 const DEFAULT_MAX_DEPTH = 12;
 
@@ -41,24 +41,25 @@ export function derive({
     if (!known.has(entry.node)) throw new Error(`entry "${entry.node}" is not a node of the graph`);
   }
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+  const index = indexForSlicing(graph);
 
   // Noise is judged on full slices: a helper can't hide itself by being cut off.
   const full = entries.map((entry) => ({
     entry: entry.node,
-    nodes: sliceFrom(graph, entry.node, { maxDepth }).nodes,
+    nodes: sliceFrom(index, entry.node, { maxDepth }).nodes,
   }));
   const utilities = findUtilities(graph, full, options.noise);
 
   const drafts = entries.map((entry) => ({
     entry,
-    slice: sliceFrom(graph, entry.node, { maxDepth, hidden: utilities }),
+    slice: sliceFrom(index, entry.node, { maxDepth, hidden: utilities }),
   }));
   const ids = uniqueIds(drafts.map(({ entry }) => `act:${entry.name}`));
   const infos = drafts.map(({ entry }, i) => ({
     id: ids[i] as string,
     name: entry.name,
     trigger: entry.trigger,
-    module: (graph.nodes.find((node) => node.id === entry.node) as CgraphNode).module,
+    module: (index.kinds.get(entry.node) as CgraphNode).module,
   }));
 
   const features = groupFeatures(infos, options.features);
