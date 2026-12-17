@@ -54,6 +54,7 @@ export function analyzeFolder(
   const entries = detectEntries({
     graph,
     calls: result.calls,
+    ...(result.programs ? { programs: result.programs } : {}),
     ...(packageJson ? { packageJson } : {}),
   });
   const derived = derive({ graph, entries, options: settings.derive });

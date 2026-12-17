@@ -11,6 +11,7 @@ import ts from 'typescript';
 import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { isStackOverflow, TOO_DEEP } from './guard.ts';
 import { languageOf, SCRIPT_KINDS } from './languages.ts';
+import { isProgram } from './programs.ts';
 import { createProject, type Project } from './project.ts';
 import { moduleLinks } from './resolve.ts';
 
@@ -83,6 +84,7 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
     nodes: [...nodes, ...linked.nodes],
     edges: linked.edges,
     calls: linked.calls,
+    programs: project.ids.filter((id) => isProgram(project.sourceFile(id))),
   };
 }
 

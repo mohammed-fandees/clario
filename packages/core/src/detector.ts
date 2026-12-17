@@ -25,6 +25,8 @@ export interface DetectInput {
   graph: Graph;
   calls: readonly CallSite[];
   packageJson?: PackageInfo;
+  /** Modules the adapter found to be programs: files meant to be started directly. */
+  programs?: readonly string[];
   /** Entries earlier detectors found, so fallbacks can skip them. */
   found: readonly DetectedEntry[];
 }

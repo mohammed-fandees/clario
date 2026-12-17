@@ -7,6 +7,7 @@ import {
   express,
   fallback,
   nodeBin,
+  script,
 } from '../src/index.ts';
 import { binding, call, fn, graphOf, importer, node, str } from './helpers.ts';
 
@@ -351,9 +352,56 @@ describe('detectEntries', () => {
       'node-bin',
       'express',
       'commander',
+      'script',
       'fallback',
     ]);
     const graph = graphOf([node('src/a.js#zeta', 'function', true)]);
     expect(detectEntries({ graph, calls: [] }, [])).toEqual([]);
+  });
+});
+
+describe('script', () => {
+  const graph = graphOf([
+    node('scripts/migrate.mjs#<module>', 'module-init'),
+    node('scripts/lib.js#<module>', 'module-init'),
+    node('bin/tool.js#<module>', 'module-init'),
+  ]);
+
+  it('starts each program module at its top level, named after the file', () => {
+    expect(
+      script.detect({
+        graph,
+        calls: [],
+        programs: ['scripts/migrate.mjs', 'scripts/gone.js'],
+        found: [],
+      }),
+    ).toEqual([
+      {
+        node: 'scripts/migrate.mjs#<module>',
+        name: 'migrate',
+        trigger: { kind: 'bin', detector: 'script', command: 'migrate' },
+      },
+    ]);
+  });
+
+  it('leaves out a file an earlier detector already found', () => {
+    expect(
+      script.detect({
+        graph,
+        calls: [],
+        programs: ['bin/tool.js'],
+        found: [
+          {
+            node: 'bin/tool.js#<module>',
+            name: 'tool',
+            trigger: { kind: 'bin', detector: 'node-bin', command: 'tool' },
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it('finds nothing when the adapter reports no programs', () => {
+    expect(script.detect({ graph, calls: [], found: [] })).toEqual([]);
   });
 });
