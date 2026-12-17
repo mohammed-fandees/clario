@@ -2,6 +2,7 @@ import { isBuiltin } from 'node:module';
 import { isAbsolute, join, relative } from 'node:path';
 import type { ProjectInput } from '@clario/core';
 import ts from 'typescript';
+import { unsafeReason } from './guard.ts';
 import { languageOf } from './languages.ts';
 
 const CONFIG_FILES = ['tsconfig.json', 'jsconfig.json'];
@@ -19,17 +20,36 @@ export interface Project {
   resolveSpecifier(specifier: string, containingFile: string): string;
 }
 
-export function createProject({ root, files, aliases = {} }: ProjectInput): Project {
+export function createProject({ root, files, aliases = {}, onSkip }: ProjectInput): Project {
   for (const file of files) languageOf(file);
 
   const options = compilerOptions(root);
   const host = ts.createCompilerHost(options);
+
+  const skipped = new Set<string>();
+  const usable: string[] = [];
+  for (const file of files) {
+    const text = host.readFile(join(root, file));
+    const reason = text === undefined ? null : unsafeReason(file, text);
+    if (reason === null) {
+      usable.push(file);
+      continue;
+    }
+    skipped.add(host.getCanonicalFileName(join(root, file)));
+    onSkip?.(file, reason);
+  }
+  // A skipped file stays out of the program even when another file imports it.
+  const hidden = (name: string) => skipped.has(host.getCanonicalFileName(name));
+  const { getSourceFile, fileExists } = host;
+  host.getSourceFile = (name, ...rest) => (hidden(name) ? undefined : getSourceFile(name, ...rest));
+  host.fileExists = (name) => !hidden(name) && fileExists(name);
+
   const program = ts.createProgram({
-    rootNames: files.map((file) => join(root, file)),
+    rootNames: usable.map((file) => join(root, file)),
     options,
     host,
   });
-  const known = new Set(files);
+  const known = new Set(usable);
   const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
 
   const toProjectPath = (absolute: string): string =>

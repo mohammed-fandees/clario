@@ -9,6 +9,7 @@ import type {
 import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
 import { calleeLabel, collectNodes, unwrap } from './extract.ts';
+import { isStackOverflow, TOO_DEEP } from './guard.ts';
 import { languageOf, SCRIPT_KINDS } from './languages.ts';
 import { createProject, type Project } from './project.ts';
 import { moduleLinks } from './resolve.ts';
@@ -51,16 +52,30 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
   const project = createProject(input);
   const nodes: CgraphNode[] = [];
   const declarations = new Map<ts.Node, string>();
-  for (const id of project.ids) {
-    const collected = collectNodes(project.sourceFile(id), id);
-    nodes.push(...collected.nodes);
-    for (const [declaration, nodeId] of collected.declarations) {
-      declarations.set(declaration, nodeId);
+  // The depth check in createProject keeps deep files out; this catches whatever it missed.
+  const skipped = new Set<string>();
+  const guarded = (id: string, work: () => void): void => {
+    if (skipped.has(id)) return;
+    try {
+      work();
+    } catch (error) {
+      if (!isStackOverflow(error)) throw error;
+      skipped.add(id);
+      input.onSkip?.(id, TOO_DEEP);
     }
+  };
+  for (const id of project.ids) {
+    guarded(id, () => {
+      const collected = collectNodes(project.sourceFile(id), id);
+      nodes.push(...collected.nodes);
+      for (const [declaration, nodeId] of collected.declarations) {
+        declarations.set(declaration, nodeId);
+      }
+    });
   }
 
   const linker = new Linker(project, nodes, declarations);
-  for (const id of project.ids) linker.linkFile(id);
+  for (const id of project.ids) guarded(id, () => linker.linkFile(id));
   const linked = linker.finish();
 
   return {
