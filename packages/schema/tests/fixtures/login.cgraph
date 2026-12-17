@@ -34,9 +34,9 @@
         "src/services/auth.js#AuthService.login"
       ],
       "steps": [
-        { "edge": "e:1a2b", "depth": 1 },
-        { "edge": "e:3c4d", "depth": 2 },
-        { "edge": "e:5e6f", "depth": 2 }
+        { "edge": "e:ed05", "depth": 1 },
+        { "edge": "e:6c79", "depth": 2 },
+        { "edge": "e:9d2d", "depth": 2 }
       ]
     }
   ],
@@ -123,7 +123,7 @@
   ],
   "edges": [
     {
-      "id": "e:1a2b",
+      "id": "e:ed05",
       "from": "src/routes/auth.js#router.post('/auth/login')$0",
       "to": "src/services/auth.js#AuthService.login",
       "kind": "call",
@@ -136,7 +136,7 @@
       "confidence": "certain"
     },
     {
-      "id": "e:3c4d",
+      "id": "e:6c79",
       "from": "src/services/auth.js#AuthService.login",
       "to": "pkg:bcrypt#compare",
       "kind": "call",
@@ -146,7 +146,7 @@
       "confidence": "certain"
     },
     {
-      "id": "e:5e6f",
+      "id": "e:9d2d",
       "from": "src/services/auth.js#AuthService.login",
       "to": "src/lib/token.js#signToken",
       "kind": "call",
@@ -155,7 +155,7 @@
       "confidence": "certain"
     },
     {
-      "id": "e:7a8b",
+      "id": "e:b3cf",
       "from": "src/services/auth.js#AuthService.login",
       "to": "src/lib/logger.js#log",
       "kind": "call",

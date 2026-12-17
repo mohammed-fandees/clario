@@ -1,5 +1,12 @@
 import type { CgraphIssue } from './issues.ts';
 import type { CgraphDocument } from './schema.ts';
+import { sha1Hex } from './sha1.ts';
+
+const MIN_ID_HEX = 4;
+
+/** What the id of an edge is made from: its ends, kind and call site. */
+const edgeKey = (edge: CgraphDocument['edges'][number]): string =>
+  `${edge.from}|${edge.to}|${edge.kind}|${edge.at ? `${edge.at[0]}:${edge.at[1]}` : ''}`;
 
 /** Module ids that refer to something outside the scanned project. */
 const EXTERNAL_MODULE_PREFIXES = ['pkg:', 'unresolved:'] as const;
@@ -45,9 +52,29 @@ export function findReferenceIssues(doc: CgraphDocument): CgraphIssue[] {
 
   for (const [n, node] of doc.nodes.entries()) checkModule(`/nodes/${n}/module`, node.module);
 
+  for (const [n, node] of doc.nodes.entries()) {
+    const [startLine = 0, startCol = 0, endLine = 0, endCol = 0] = node.span ?? [];
+    if (node.span && (endLine < startLine || (endLine === startLine && endCol < startCol))) {
+      add(
+        `/nodes/${n}/span`,
+        `ends at ${endLine}:${endCol}, before it starts at ${startLine}:${startCol}`,
+      );
+    }
+  }
+
   for (const [e, edge] of doc.edges.entries()) {
     checkNode(`/edges/${e}/from`, edge.from);
     checkNode(`/edges/${e}/to`, edge.to);
+    // An edge that points nowhere or repeats an id is reported already; its id would repeat the fault.
+    if (!nodes.has(edge.from) || !nodes.has(edge.to) || edges.get(edge.id) !== edge) continue;
+    const hash = sha1Hex(edgeKey(edge));
+    const wanted = edge.id.startsWith('e:') ? edge.id.slice(2) : '';
+    if (wanted.length < MIN_ID_HEX || !hash.startsWith(wanted)) {
+      add(
+        `/edges/${e}/id`,
+        `is "${edge.id}", but an edge id is "e:" plus the start of the sha1 of from|to|kind|at`,
+      );
+    }
   }
 
   for (const [a, action] of doc.actions.entries()) {

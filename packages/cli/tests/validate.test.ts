@@ -36,6 +36,24 @@ describe('clario validate', () => {
     expect(result.stderr).toContain('/stats/edges: ');
   });
 
+  it('rejects a span that ends before it starts and an edge id that is not its hash', async () => {
+    const dir = await scanned();
+    const doc = JSON.parse(readFileSync(join(dir, 'project.cgraph'), 'utf8'));
+    doc.nodes[0].span = [10, 5, 2, 0];
+    const old = doc.edges[0].id;
+    doc.edges[0].id = 'e:ffff';
+    for (const action of doc.actions) {
+      for (const step of action.steps) if (step.edge === old) step.edge = 'e:ffff';
+    }
+    writeFileSync(join(dir, 'forged.cgraph'), JSON.stringify(doc));
+
+    const result = await clario(['validate', 'forged.cgraph'], { cwd: dir });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('forged.cgraph has 2 problems');
+    expect(result.stderr).toContain('/edges/0/id: is "e:ffff"');
+    expect(result.stderr).toContain('/nodes/0/span: ends at 2:0, before it starts at 10:5');
+  });
+
   it('uses the singular for one problem', async () => {
     const dir = await scanned();
     const doc = JSON.parse(readFileSync(join(dir, 'project.cgraph'), 'utf8'));

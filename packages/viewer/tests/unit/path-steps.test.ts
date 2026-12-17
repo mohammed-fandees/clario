@@ -32,7 +32,7 @@ describe('pathSteps', () => {
     const action = doc.actions.find((a) => a.id === REPEATED_CALL.action);
     if (!action) throw new Error('fixture changed');
     const depth = action.steps[1]?.depth ?? 1;
-    const order = ['e:79c0', 'e:ea52', 'e:b7ce', 'e:ea53', 'e:ea54', 'e:2db3', 'e:f02e'];
+    const order = ['e:79c0', 'e:ea52', 'e:b7ce', 'e:ee6d', 'e:ae0a', 'e:2db3', 'e:f02e'];
     action.steps = order.map((edge) => ({ edge, depth }));
     const steps = pathSteps(buildGraphIndex(doc), action);
     expect(steps.map((s) => s.count)).toEqual([1, 1, 1, 2, 1, 1]);

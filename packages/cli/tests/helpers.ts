@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { CgraphDocument } from '@clario/schema';
 import { afterEach } from 'vitest';
 import { run } from '../src/run.ts';
 
@@ -83,3 +85,22 @@ export const git = (cwd: string, ...args: string[]): string =>
     ],
     { cwd, encoding: 'utf8' },
   );
+
+/**
+ * A copy of a hand-written map whose edge ids are the real ones (`e:` and the start of the sha1 of
+ * `from|to|kind|at`), with the steps that name an edge following it. Written maps are checked.
+ */
+export function withEdgeIds<T extends CgraphDocument>(doc: T): T {
+  const renamed = new Map<string, string>();
+  const edges = doc.edges.map((edge) => {
+    const key = `${edge.from}|${edge.to}|${edge.kind}|${edge.at ? `${edge.at[0]}:${edge.at[1]}` : ''}`;
+    const id = `e:${createHash('sha1').update(key).digest('hex').slice(0, 8)}`;
+    renamed.set(edge.id, id);
+    return { ...edge, id };
+  });
+  const actions = doc.actions.map((action) => ({
+    ...action,
+    steps: action.steps.map((step) => ({ ...step, edge: renamed.get(step.edge) ?? step.edge })),
+  }));
+  return { ...doc, edges, actions };
+}

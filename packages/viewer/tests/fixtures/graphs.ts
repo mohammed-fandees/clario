@@ -134,7 +134,7 @@ export const expressAuthSources: Readonly<Record<string, string>> = {
 
 export const REPEATED_CALL = {
   action: 'act:POST /auth/login',
-  edges: ['e:ea52', 'e:ea53', 'e:ea54'],
+  edges: ['e:ea52', 'e:ee6d', 'e:ae0a'],
 } as const;
 
 /**

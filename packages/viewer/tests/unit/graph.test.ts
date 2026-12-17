@@ -10,16 +10,16 @@ describe('buildGraphIndex', () => {
 
   it('looks nodes, edges, features and actions up by id', () => {
     expect(index.nodesById.get(LOGIN)?.name).toBe('login');
-    expect(index.edgesById.get('e:1a2b')?.to).toBe(LOGIN);
+    expect(index.edgesById.get('e:ed05')?.to).toBe(LOGIN);
     expect(index.featuresById.get('feat:auth')?.name).toBe('Auth');
     expect(index.actionsById.get('act:POST /auth/login')?.name).toBe('Log in');
   });
 
   it('lists callees in source order', () => {
     expect(index.callees.get(LOGIN)?.map((edge) => edge.id)).toEqual([
-      'e:3c4d',
-      'e:5e6f',
-      'e:7a8b',
+      'e:6c79',
+      'e:9d2d',
+      'e:b3cf',
     ]);
   });
 

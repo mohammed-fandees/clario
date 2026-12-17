@@ -7,7 +7,7 @@ import {
   type CgraphIssue,
   parseCgraph,
 } from '../src/index.ts';
-import { emptyDocument, type LooseDocument, loadFixture } from './helpers.ts';
+import { edgeId, emptyDocument, type LooseDocument, loadFixture } from './helpers.ts';
 
 const issuesOf = (input: unknown): CgraphIssue[] => {
   const result = parseCgraph(input);
@@ -250,7 +250,10 @@ describe('parseCgraph — versions', () => {
   it('reads a newer minor version leniently: unknown fields and enum values pass', () => {
     const doc = withChange((d) => {
       d.formatVersion = '1.7.0';
+      const old = d.edges[0].id;
       d.edges[0].kind = 'teleport';
+      d.edges[0].id = edgeId(d.edges[0]);
+      for (const step of d.actions[0].steps) if (step.edge === old) step.edge = d.edges[0].id;
       d.nodes[1].colour = 'amber';
     });
     expect(parseCgraph(doc)).toMatchObject({ ok: true, compatibility: 'newer-minor' });

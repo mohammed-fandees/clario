@@ -88,7 +88,7 @@ describe('actionScope with repeated calls', () => {
 
   it('keeps calls of different kinds apart', () => {
     const doc = repeatedCallGraph();
-    const second = doc.edges.find((edge) => edge.id === 'e:ea53');
+    const second = doc.edges.find((edge) => edge.id === 'e:ee6d');
     if (!second) throw new Error('fixture changed');
     second.kind = 'new';
     const index = buildGraphIndex(doc);
@@ -120,11 +120,11 @@ describe('actionScope merging only calls in a row', () => {
     const scope = scopeFor(repeatedCallGraph({ separated: true }), 'runs');
     expect(scope.edges.filter((edge) => edge.to === toFind).map((edge) => edge.id)).toEqual([
       'e:ea52',
-      'e:ea53',
+      'e:ee6d',
     ]);
     expect(scope.calls.get('e:ea52')).toEqual(['e:ea52']);
-    expect(scope.calls.get('e:ea53')).toEqual(['e:ea53', 'e:ea54']);
-    expect(scope.arrowOf.get('e:ea54')).toBe('e:ea53');
+    expect(scope.calls.get('e:ee6d')).toEqual(['e:ee6d', 'e:ae0a']);
+    expect(scope.arrowOf.get('e:ae0a')).toBe('e:ee6d');
   });
 
   it('merges all of them, whatever comes between, when asked', () => {
@@ -178,7 +178,7 @@ describe('actionScope arrow of a merged group', () => {
       if (edge) edge.confidence = levels[i] ?? 'unknown';
     });
     const scope = scopeOf(doc);
-    expect(arrowsToTarget(scope).map((edge) => edge.id)).toEqual(['e:ea54']);
-    expect(scope.arrowOf.get('e:ea52')).toBe('e:ea54');
+    expect(arrowsToTarget(scope).map((edge) => edge.id)).toEqual(['e:ae0a']);
+    expect(scope.arrowOf.get('e:ea52')).toBe('e:ae0a');
   });
 });
