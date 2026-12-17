@@ -50,7 +50,7 @@ a few lines, and CI reads on every pull request. **It never runs your code.** It
   every action once per worktree copy.
 - **A comment on every pull request** (0.4.0). `clario impact --markdown` and a GitHub Action keep
   one comment per pull request up to date with the actions and features it touches.
-- **The viewer** (0.3.0). `clario view` opens the map in your browser: pick an action and watch its
+- **The viewer** (0.3.0). `clario view` serves the map in your browser (`--open` launches it): pick an action and watch its
   path light up, then press <kbd>O</kbd> to open a function in your editor.
 - **Feature icons** (0.2.0). Give a feature an icon in `clario.config.json`, and the viewer uses it.
 
@@ -96,7 +96,8 @@ The whole login flow, in order, with the arguments each call receives. The
 ### Watch a path run
 
 ```sh
-npx clario view
+npx clario view          # prints http://127.0.0.1:4310
+npx clario view --open   # also opens it in your browser
 ```
 
 Pick an action and its path lights up over the call graph, one call at a time, with the arguments
@@ -195,7 +196,7 @@ npm install --save-dev clario   # or pin it in the project
 |---|---|
 | [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph`. |
 | [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature, action or function, made for an agent's context. |
-| [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Opens the map in your browser. |
+| [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Serves the map on `127.0.0.1` and prints the address; `--open` also opens your browser. |
 | [`clario query callers\|callees <id>`](https://clario.fandees.tech/docs/query/) | Who calls a function, and what it calls. |
 | [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches. `--json` or `--markdown`. |
 | [`clario validate [file]`](https://clario.fandees.tech/docs/validate/) | Checks a `.cgraph` file against the format. |

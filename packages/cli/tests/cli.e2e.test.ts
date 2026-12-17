@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { execa } from 'execa';
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json' with { type: 'json' };
@@ -28,6 +29,16 @@ describe('clario binary', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('clario');
     expect(result.stdout).toContain(pkg.description);
+  });
+});
+
+describe('clario view --help', () => {
+  it('says it serves the map and prints an address, and that only --open launches a browser', async () => {
+    const result = await runClario(['view', '--help']);
+    const plain = stripVTControlCharacters(result.stdout);
+    expect(plain).toContain('Serve the map and print its address');
+    expect(plain).toMatch(/--open\s+Also open it in your browser/);
+    expect(plain).not.toContain('Open the map in your browser');
   });
 });
 
