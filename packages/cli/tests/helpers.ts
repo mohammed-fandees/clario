@@ -48,9 +48,12 @@ const tempDir = () => {
   return dir;
 };
 
-/** A private copy of a fixture project, so a scan never writes into the repository. */
-export function copyFixture(name: string): string {
-  const dir = tempDir();
+/**
+ * A private copy of a fixture project, so a scan never writes into the repository.
+ * With `folder`, the copy goes one level down, leaving room for sibling folders next to it.
+ */
+export function copyFixture(name: string, folder?: string): string {
+  const dir = folder ? join(tempDir(), folder) : tempDir();
   cpSync(join(fixtures, name), dir, { recursive: true });
   return dir;
 }

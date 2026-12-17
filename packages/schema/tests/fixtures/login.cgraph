@@ -1,13 +1,14 @@
 {
   "$schema": "https://unpkg.com/@clario/schema/dist/cgraph.schema.json",
   "format": "cgraph",
-  "formatVersion": "1.1.0",
+  "formatVersion": "1.2.0",
   "generator": { "name": "clario", "version": "0.1.0" },
   "project": {
     "name": "shop-api",
     "languages": ["javascript"],
     "commit": "a1b2c3d",
-    "generatedAt": "2026-12-08T10:00:00Z"
+    "generatedAt": "2026-12-08T10:00:00Z",
+    "packages": [{ "name": "shop-api", "folder": "." }]
   },
   "stats": { "modules": 4, "nodes": 5, "edges": 4, "actions": 1, "features": 1 },
   "features": [

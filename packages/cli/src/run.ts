@@ -2,15 +2,16 @@ import { existsSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { impact } from '@clario/core';
 import { jsAdapter } from '@clario/lang-js';
+import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, renderUsage, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
-import { packageAliases, projectRoots } from './alias.ts';
+import { mapPackages, packageAliases, projectRoots } from './alias.ts';
 import { renderContext } from './context.ts';
 import { changesSince } from './git.ts';
 import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { findNode, related, shortName, where } from './query.ts';
-import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp } from './scan.ts';
+import { analyzeFolder, DEFAULT_OUT, reportSkipped, scanFolder, timestamp } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { viewCommand } from './view/command.ts';
 
@@ -23,6 +24,13 @@ function folderOf(io: Io, dir: string | undefined): string {
   }
   return root;
 }
+
+/** Package aliases for a map, saying on stderr when its packages can't be found. */
+const aliasesFor = (io: Io, doc: CgraphDocument, file: string) => (): Map<string, string> => {
+  const { folders, missing } = mapPackages(doc, projectRoots(io.cwd, file));
+  if (missing) io.err(missing);
+  return packageAliases(doc, folders);
+};
 
 const fileArg = {
   type: 'string',
@@ -89,7 +97,7 @@ export function createMain(io: Io): CommandDef {
         throw new UsageError(`Ask for callers or callees, not "${args.kind}".`);
       }
       const doc = readDocument(io.cwd, args.file);
-      const aliases = packageAliases(doc, projectRoots(io.cwd, args.file));
+      const aliases = aliasesFor(io, doc, args.file)();
       const node = findNode(doc, args.id, aliases);
       const found = related(doc, node, args.kind, aliases);
       if (args.json) {
@@ -132,7 +140,7 @@ export function createMain(io: Io): CommandDef {
     },
     run({ args }) {
       const doc = readDocument(io.cwd, args.file);
-      io.out(renderContext(doc, args.name, projectRoots(io.cwd, args.file)));
+      io.out(renderContext(doc, args.name, aliasesFor(io, doc, args.file)));
     },
   });
 
@@ -163,7 +171,7 @@ export function createMain(io: Io): CommandDef {
 `,
         );
       }
-      const { document } = analyzeFolder(root, timestamp(io));
+      const { document } = analyzeFolder(root, timestamp(io), undefined, reportSkipped(io));
       const result = impact(document, spans);
       if (args.json) {
         io.out(`${JSON.stringify({ base: args.base, files, deleted, ...result }, null, 2)}\n`);
