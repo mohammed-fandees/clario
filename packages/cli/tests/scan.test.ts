@@ -302,4 +302,22 @@ describe('clario scan: the $schema field', () => {
     expect(doc).not.toHaveProperty('$schema');
     expect(Object.keys(doc).slice(0, 2)).toEqual(['format', 'formatVersion']);
   });
+
+  it('removes the field from a map an older clario wrote, then leaves the file alone', async () => {
+    const dir = copyFixture('express-auth');
+    await clario(['scan'], { cwd: dir });
+    const old = {
+      $schema: 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json',
+      ...JSON.parse(read(dir)),
+    };
+    writeFileSync(join(dir, 'project.cgraph'), `${JSON.stringify(old, null, 2)}\n`);
+
+    const rescan = await clario(['scan'], { cwd: dir });
+    expect(rescan.stdout).not.toContain('unchanged');
+    expect(JSON.parse(read(dir))).not.toHaveProperty('$schema');
+
+    const again = read(dir);
+    expect((await clario(['scan'], { cwd: dir })).stdout).toContain('unchanged');
+    expect(read(dir)).toBe(again);
+  });
 });
