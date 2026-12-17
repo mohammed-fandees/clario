@@ -1,5 +1,14 @@
 # clario
 
+## 0.5.1
+
+### Patch Changes
+
+- 604382c: `clario context` now escapes control characters in every name it prints, so a name from the code can't recolour the terminal or inject lines into the digest.
+- 9ccf84b: A `*` in a feature rule of `clario.config.json` is matched in one pass, so a pattern with many stars can't hang the scan.
+- 5a25be1: The viewer now sends a Content-Security-Policy that allows scripts only from itself and the one inline theme script, which it hashes.
+- 2d32c53: The viewer now serves and opens only files the map lists, and never dotfiles or `.git`. A map that names a path outside the project no longer makes the package lookup read a `package.json` there.
+
 ## 0.5.0
 
 ### Minor Changes
