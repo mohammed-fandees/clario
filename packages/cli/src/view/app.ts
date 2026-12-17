@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { extname, join } from 'node:path';
 import { sliceLines } from '@clario/host-bridge';
 import { Hono } from 'hono';
 import { PathMissing, PathRejected, resolveInside } from './paths.ts';
@@ -39,8 +41,48 @@ function positiveInt(raw: string | undefined): number | undefined | null {
   return value >= 1 && value <= MAX_LINE ? value : null;
 }
 
+/** The hashes of the inline scripts in the page, so only those run and an injected one doesn't. */
+function inlineScriptHashes(assetsDir: string): string[] {
+  let page: string;
+  try {
+    page = readFileSync(join(assetsDir, 'index.html'), 'utf8');
+  } catch {
+    return [];
+  }
+  const hashes: string[] = [];
+  for (const [, attributes, body] of page.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+    if (!/\bsrc\s*=/.test(attributes ?? '')) {
+      hashes.push(
+        `'sha256-${createHash('sha256')
+          .update(body ?? '')
+          .digest('base64')}'`,
+      );
+    }
+  }
+  return hashes;
+}
+
+/**
+ * Style attributes set by the UI can't be hashed, so styles allow inline; scripts, which can run
+ * code, do not.
+ */
+const policyFor = (assetsDir: string) =>
+  [
+    "default-src 'none'",
+    `script-src 'self' ${inlineScriptHashes(assetsDir).join(' ')}`.trimEnd(),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
 export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAppOptions): Hono {
   const app = new Hono();
+  const policy = policyFor(assetsDir);
 
   app.use('*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -51,6 +93,8 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
       return c.text('Forbidden', 403);
     }
     await next();
+    c.header('content-security-policy', policy);
+
     c.header('x-frame-options', 'DENY');
     c.header('x-content-type-options', 'nosniff');
     c.header('referrer-policy', 'no-referrer');

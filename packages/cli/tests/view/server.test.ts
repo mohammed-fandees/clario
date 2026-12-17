@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createViewApp } from '../../src/view/app.ts';
@@ -304,5 +305,47 @@ describe('the viewer files', () => {
     const { get } = setup();
     expect(await (await get('/.env')).text()).not.toContain('SECRET=1');
     expect(await (await get('/src/a.js')).text()).not.toContain('export const a');
+  });
+});
+
+describe('Content-Security-Policy', () => {
+  const policyOf = (res: Response) => res.headers.get('content-security-policy') ?? '';
+  const directive = (policy: string, name: string) =>
+    policy
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${name} `));
+
+  it('comes with the page, the map and the errors', async () => {
+    const { get } = setup();
+    for (const path of ['/', '/api/graph', '/api/nope']) {
+      expect(policyOf(await get(path))).toContain("default-src 'none'");
+    }
+  });
+
+  it('allows scripts only from the viewer itself, plus the one inline script it ships', async () => {
+    const { get } = setup();
+    const page = await (await get('/')).text();
+    const inline = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
+    const hash = `'sha256-${createHash('sha256').update(inline).digest('base64')}'`;
+    const scripts = directive(policyOf(await get('/')), 'script-src') ?? '';
+    expect(scripts).toBe(`script-src 'self' ${hash}`);
+  });
+
+  it('does not allow a script that is not in the page the server shipped', async () => {
+    const { get } = setup();
+    const scripts = directive(policyOf(await get('/')), 'script-src') ?? '';
+    const injected = createHash('sha256').update('alert(1)').digest('base64');
+    expect(scripts).not.toContain(injected);
+    expect(scripts).not.toContain('unsafe-inline');
+    expect(scripts).not.toContain('unsafe-eval');
+  });
+
+  it('keeps the page out of frames and forms and closes <base>', async () => {
+    const policy = policyOf(await setup().get('/'));
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("connect-src 'self'");
   });
 });
