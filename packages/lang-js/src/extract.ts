@@ -42,6 +42,15 @@ export interface CollectedNodes {
   declarations: Map<ts.Node, string>;
 }
 
+const COMMONJS_EXPORT = /^(?:module\.)?exports(?:\.[A-Za-z_$][\w$]*)?$/;
+
+/** `module.exports`, `module.exports.name` or `exports.name` as written, else undefined. */
+function commonJsExportLabel(target: ts.Expression): string | undefined {
+  if (!ts.isPropertyAccessExpression(target)) return undefined;
+  const text = target.getText();
+  return COMMONJS_EXPORT.test(text) && text !== 'exports' ? text : undefined;
+}
+
 export function collectNodes(sourceFile: ts.SourceFile, path: string): CollectedNodes {
   const collector = new Collector(sourceFile, path);
   for (const statement of sourceFile.statements) {
@@ -134,7 +143,7 @@ class Collector {
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      this.visitAssignment(node, ctx)
+      (this.visitCommonJsExport(node, ctx) || this.visitAssignment(node, ctx))
     ) {
       return;
     }
@@ -298,6 +307,43 @@ class Collector {
   }
 
   /** Handles `X.prototype.m = fn`, `name = fn` and `a.b = fn`; returns false for anything else. */
+  /**
+   * `module.exports = value`, `module.exports.name = value` and `exports.name = value` at the top of
+   * a file: what the file hands to `require`. The functions in them are exported, as with `export`.
+   */
+  private visitCommonJsExport(node: ts.BinaryExpression, ctx: Context): boolean {
+    if (ctx.scope.length > 0) return false;
+    const label = commonJsExportLabel(unwrap(node.left));
+    if (!label) return false;
+    const value = unwrap(node.right);
+
+    if (ts.isIdentifier(value)) {
+      this.exportedNames.add(value.text);
+      return true;
+    }
+    if (
+      !isFunctionExpression(value) &&
+      !ts.isObjectLiteralExpression(value) &&
+      !ts.isClassExpression(value)
+    ) {
+      return false;
+    }
+    this.exportedNames.add(label);
+    if (ts.isObjectLiteralExpression(value)) this.exportReferencedNames(value);
+    this.visitNamedValue(value, ctx, label, label);
+    return true;
+  }
+
+  /** `{ parse, stringify: stringifyValue }`: the functions declared elsewhere that an object hands out. */
+  private exportReferencedNames(object: ts.ObjectLiteralExpression): void {
+    for (const property of object.properties) {
+      if (ts.isShorthandPropertyAssignment(property)) this.exportedNames.add(property.name.text);
+      else if (ts.isPropertyAssignment(property) && ts.isIdentifier(unwrap(property.initializer))) {
+        this.exportedNames.add((unwrap(property.initializer) as ts.Identifier).text);
+      }
+    }
+  }
+
   private visitAssignment(node: ts.BinaryExpression, ctx: Context): boolean {
     const value = unwrap(node.right);
     if (
