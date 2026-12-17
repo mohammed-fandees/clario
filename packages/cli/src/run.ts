@@ -6,6 +6,7 @@ import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, renderUsage, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
 import { mapPackages, packageAliases, projectRoots } from './alias.ts';
+import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
 import { changesSince } from './git.ts';
 import { renderImpactComment } from './impact-markdown.ts';
@@ -187,6 +188,7 @@ export function createMain(io: Io): CommandDef {
         reportWarning(io),
       );
       const topLevel = topLevelChanges(root, document, spans);
+      const config = changedConfig(document, files);
       const result = impact(
         document,
         spans,
@@ -194,7 +196,7 @@ export function createMain(io: Io): CommandDef {
       );
       if (args.json) {
         io.out(
-          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(topLevel.length > 0 ? { topLevel } : {}) }, null, 2)}\n`,
+          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}) }, null, 2)}\n`,
         );
         return;
       }
@@ -207,14 +209,16 @@ export function createMain(io: Io): CommandDef {
             actions: result.actions,
             deleted,
             topLevel,
+            config,
           }),
         );
         return;
       }
+      const notes = [...describeTopLevel(topLevel), ...describeConfig(config)];
       if (result.changed.length === 0) {
         io.out(
-          topLevel.length > 0
-            ? `No functions changed. ${describeTopLevel(topLevel).join(' ')}\n`
+          notes.length > 0
+            ? `No functions changed. ${notes.join(' ')}\n`
             : 'No functions changed, so no actions are affected.\n',
         );
         return;
@@ -225,9 +229,7 @@ export function createMain(io: Io): CommandDef {
         `${plural(files.length, 'file')} changed, touching ${plural(result.changed.length, 'function')}.\n` +
           `Actions: ${names(result.actions, document.actions) || 'none'}\n` +
           `Features: ${names(result.features, document.features) || 'none'}\n` +
-          describeTopLevel(topLevel)
-            .map((line) => `${line}\n`)
-            .join(''),
+          notes.map((line) => `${line}\n`).join(''),
       );
     },
   });

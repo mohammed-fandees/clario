@@ -1,4 +1,5 @@
 import type { CgraphDocument } from '@clario/schema';
+import { describeConfig } from './config-changes.ts';
 import { describeTopLevel, type TopLevelChange } from './top-level.ts';
 
 /** The hidden first line the GitHub Action looks for, to edit its own comment instead of adding another. */
@@ -18,6 +19,7 @@ export interface ImpactComment {
   actions: readonly string[];
   deleted: readonly string[];
   topLevel?: readonly TopLevelChange[];
+  config?: readonly string[];
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -43,7 +45,10 @@ function deletedLine(deleted: readonly string[]): string {
 export function renderImpactComment(input: ImpactComment): string {
   const { document, deleted, topLevel = [] } = input;
   const blocks = [HEADING];
-  const topLines = describeTopLevel(topLevel, code);
+  const topLines = [
+    ...describeTopLevel(topLevel, code),
+    ...describeConfig(input.config ?? [], code),
+  ];
 
   if (input.changed === 0) {
     blocks.push(
