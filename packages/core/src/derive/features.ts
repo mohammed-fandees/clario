@@ -60,10 +60,35 @@ const titleOf = (key: string): string => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-const globToRegExp = (pattern: string): RegExp =>
-  new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`);
+interface Glob {
+  test(text: string): boolean;
+}
 
-const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * A matcher for `*` wildcards. It scans the text once per piece between the stars instead of
+ * building a regular expression, because patterns come from the project's config and a regex with
+ * many `.*` backtracks without end on a name that almost matches.
+ */
+function globMatcher(pattern: string): Glob {
+  const [head = '', ...rest] = pattern.split('*');
+  const tail = rest.pop();
+  return {
+    test(text) {
+      if (tail === undefined) return text === head;
+      if (text.length < head.length + tail.length) return false;
+      if (!text.startsWith(head) || !text.endsWith(tail)) return false;
+      let at = head.length;
+      const end = text.length - tail.length;
+      for (const piece of rest) {
+        if (piece === '') continue;
+        const found = text.indexOf(piece, at);
+        if (found === -1 || found + piece.length > end) return false;
+        at = found + piece.length;
+      }
+      return true;
+    },
+  };
+}
 
 /** First path segment that names something: not `api`, a version, or a parameter. */
 function routePrefix(path: string | undefined): string | undefined {
@@ -109,8 +134,8 @@ export function groupFeatures(
     return {
       name: rule.name,
       id,
-      actions: (rule.actions ?? []).map(globToRegExp),
-      files: (rule.files ?? []).map(globToRegExp),
+      actions: (rule.actions ?? []).map(globMatcher),
+      files: (rule.files ?? []).map(globMatcher),
       icon: rule.icon,
     };
   });
