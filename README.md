@@ -164,7 +164,7 @@ always looks like a guess.
   what it calls, with `--json` for scripts.
 - **Plain JSON config.** `clario.config.json` sets includes, aliases, feature rules, icons and noise
   thresholds. Clario never executes config code.
-- **An open format.** `.cgraph` has a published JSON Schema and `clario validate` checks any file
+- **An open format.** `.cgraph` has a JSON Schema (in `@clario/schema`, built from the repo) and `clario validate` checks any file
   against it. Any tool can read it.
 
 ## Languages

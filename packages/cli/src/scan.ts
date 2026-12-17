@@ -4,12 +4,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { assembleGraph, type DetectedEntry, derive, type PackageInfo } from '@clario/core';
 import { detectEntries } from '@clario/detectors';
 import { jsAdapter } from '@clario/lang-js';
-import {
-  CGRAPH_FORMAT,
-  CGRAPH_FORMAT_VERSION,
-  CGRAPH_SCHEMA_URL,
-  type CgraphDocument,
-} from '@clario/schema';
+import { CGRAPH_FORMAT, CGRAPH_FORMAT_VERSION, type CgraphDocument } from '@clario/schema';
 import pkg from '../package.json' with { type: 'json' };
 import { listPackages, packageFolders } from './alias.ts';
 import { type ClarioConfig, loadConfig } from './config.ts';
@@ -63,7 +58,6 @@ export function analyzeFolder(
 
   const languages = [...new Set(graph.modules.map((module) => module.language))].sort();
   const document: CgraphDocument = {
-    $schema: CGRAPH_SCHEMA_URL,
     format: CGRAPH_FORMAT,
     formatVersion: CGRAPH_FORMAT_VERSION,
     generator: { name: 'clario', version: pkg.version },
