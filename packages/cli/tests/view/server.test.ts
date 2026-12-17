@@ -1,7 +1,8 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createViewApp } from '../../src/view/app.ts';
-import { fakeAssets, linkDir, project, readJson } from './support.ts';
+import { fakeAssets, linkDir, project, readJson, writeTree } from './support.ts';
 
 const ORIGIN = 'http://127.0.0.1:4310';
 
@@ -112,6 +113,47 @@ describe('GET /api/source', () => {
     const { get } = setup();
     const res = await get('/api/source?file=%2e%2e%2foutside%2fsecret.js');
     expect(res.status).toBe(400);
+  });
+
+  it('refuses dotfiles and .git even though they sit in the served folder', async () => {
+    const { get, root } = setup();
+    writeTree(root, { '.git/config': '[remote "origin"]\nurl = https://token@example.com\n' });
+    for (const file of ['.env', '.git/config']) {
+      const res = await get(`/api/source?file=${file}`);
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      const body = await res.text();
+      expect(body).not.toContain('SECRET');
+      expect(body).not.toContain('token@');
+    }
+  });
+
+  it('refuses a dotfile even when the map lists it', async () => {
+    const { get, graphFile } = setup();
+    writeFileSync(
+      graphFile,
+      JSON.stringify({ format: 'cgraph', modules: [{ id: '.env' }, { id: 'src/a.js' }] }),
+    );
+    const res = await get('/api/source?file=.env');
+    expect(res.status).toBe(400);
+    expect(await res.text()).not.toContain('SECRET');
+  });
+
+  it('serves only files the map lists, not any other file in its folder', async () => {
+    const { get, root } = setup();
+    writeTree(root, { 'notes/todo.txt': 'unlisted\n', 'src/unlisted.js': 'export const u = 1;\n' });
+    for (const file of ['notes/todo.txt', 'src/unlisted.js', 'package.json']) {
+      const res = await get(`/api/source?file=${file}`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain('unlisted');
+    }
+  });
+
+  it('refuses to open an unlisted file in the editor', async () => {
+    const { post, opened, root } = setup();
+    writeTree(root, { 'src/unlisted.js': 'export const u = 1;\n' });
+    const res = await post('/api/open', { file: 'src/unlisted.js', line: 1 });
+    expect(res.status).toBe(404);
+    expect(opened).toEqual([]);
   });
 
   it('rejects a symlink that points out of the project', async () => {
