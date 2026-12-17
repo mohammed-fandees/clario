@@ -28,7 +28,7 @@ function setup() {
       headers: { 'content-type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
-  return { root, outside, graphFile, assetsDir, secretBeside, opened, get, post };
+  return { app, root, outside, graphFile, assetsDir, secretBeside, opened, get, post };
 }
 
 describe('GET /api/graph', () => {
@@ -182,6 +182,38 @@ describe('POST /api/open', () => {
     const { post, opened } = setup();
     await post('/api/open', { file: 'src/a.js' });
     expect(opened[0]?.line).toBe(1);
+  });
+
+  it('refuses a body larger than a request ever needs, without opening anything', async () => {
+    const { post, opened } = setup();
+    const res = await post('/api/open', {
+      file: 'src/a.js',
+      line: 1,
+      padding: 'x'.repeat(100_000),
+    });
+    expect(res.status).toBe(413);
+    expect(opened).toHaveLength(0);
+  });
+
+  it('counts the bytes it reads when the request does not say how long it is', async () => {
+    const { app } = setup();
+    const chunk = new TextEncoder().encode(`{"file":"src/a.js","padding":"${'x'.repeat(8000)}`);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        controller.enqueue(sent === 1 ? chunk : new Uint8Array(8000).fill(120));
+        if (sent >= 500) controller.close();
+      },
+    });
+    const res = await app.request(`${ORIGIN}/api/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(10);
   });
 
   it.each([

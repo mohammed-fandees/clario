@@ -125,7 +125,8 @@ Run `npx clario scan` again after you change how code is wired together.
 
 `clario impact` maps a diff to the functions it changes, then to the actions and features that run
 them, uncommitted work included. A changed top-level `const` counts too: the functions that read it
-are treated as changed. In CI, the GitHub Action keeps one comment per pull request and
+are treated as changed. A changed config file (`package.json`, `.env`, YAML, TOML, other JSON) isn't
+mapped, so it is listed on its own line. In CI, the GitHub Action keeps one comment per pull request and
 edits it on every push:
 
 ```yaml
