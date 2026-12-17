@@ -1,5 +1,11 @@
 # clario
 
+## 0.4.3
+
+### Patch Changes
+
+- 30366f6: `clario query callers` now finds callers and resolves names for functions in other workspace packages even when the map is saved outside the project folder.
+
 ## 0.4.2
 
 ### Patch Changes
