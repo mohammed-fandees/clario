@@ -1,5 +1,8 @@
 import type { DetectedEntry, EntryDetector } from '@clario/core';
 
+/** `module.exports.parse` is the export named `parse`; the prefix is how CommonJS spells it. */
+const exportName = (path: string): string => path.replace(/^(?:module\.)?exports\./, '');
+
 /** Exported functions and methods nothing else in the project calls: the public API. */
 export const fallback: EntryDetector = {
   id: 'fallback',
@@ -15,7 +18,7 @@ export const fallback: EntryDetector = {
       if (reached.has(node.id) || known.has(node.id)) continue;
       entries.push({
         node: node.id,
-        name: node.id.slice(node.id.indexOf('#') + 1),
+        name: exportName(node.id.slice(node.id.indexOf('#') + 1)),
         trigger: { kind: 'export', detector: 'fallback' },
       });
     }
