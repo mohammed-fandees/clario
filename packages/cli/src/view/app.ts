@@ -39,6 +39,27 @@ function positiveInt(raw: string | undefined): number | undefined | null {
   return value >= 1 && value <= MAX_LINE ? value : null;
 }
 
+/** Whether any part of the path is hidden (`.env`, `.git/config`, `.ssh/id_rsa`). */
+const isHidden = (file: string) =>
+  file.split(/[\\/]+/).some((part) => part.startsWith('.') && part !== '.');
+
+const normalise = (file: string) =>
+  file
+    .split(/[\\/]+/)
+    .filter((part) => part !== '' && part !== '.')
+    .join('/');
+
+/** The files the map names. The map is read on each call, so a rescan shows up without a restart. */
+async function listedFiles(graphFile: string): Promise<Set<string>> {
+  try {
+    const doc = JSON.parse(await readFile(graphFile, 'utf8')) as { modules?: { id?: unknown }[] };
+    const ids = (doc.modules ?? []).map((module) => module.id);
+    return new Set(ids.filter((id): id is string => typeof id === 'string').map(normalise));
+  } catch {
+    return new Set();
+  }
+}
+
 export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAppOptions): Hono {
   const app = new Hono();
 
@@ -68,13 +89,22 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
     }
   });
 
+  /** The real path of a file the map lists, or a refusal. Nothing else in the folder is served. */
+  async function mappedFile(file: string): Promise<string> {
+    if (isHidden(file)) throw new PathRejected('Hidden file.');
+    const real = await resolveInside(root, file);
+    if (!(await listedFiles(graphFile)).has(normalise(file)))
+      throw new PathMissing('Not in the map.');
+    return real;
+  }
+
   app.get('/api/source', async (c) => {
     const file = c.req.query('file');
     const from = positiveInt(c.req.query('from'));
     const to = positiveInt(c.req.query('to'));
     if (!file || from === null || to === null) return c.text('Bad request', 400);
     try {
-      const real = await resolveInside(root, file);
+      const real = await mappedFile(file);
       if ((await stat(real)).size > MAX_SOURCE_BYTES) return c.text('File too large', 413);
       const text = await readFile(real, 'utf8');
       return c.json({
@@ -104,7 +134,7 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
     }
     let real: string;
     try {
-      real = await resolveInside(root, file);
+      real = await mappedFile(file);
     } catch (error) {
       return refusal(c, error);
     }
