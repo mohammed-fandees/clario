@@ -321,3 +321,37 @@ describe('clario scan: the $schema field', () => {
     expect(read(dir)).toBe(again);
   });
 });
+
+describe('clario scan: a file with a syntax error', () => {
+  const broken = () =>
+    writeProject({
+      'package.json': '{"name":"syn"}',
+      'src/a.js': 'function broken( { return ;\nexport function after() { good(); }\n',
+      'src/b.js': 'export function fine() {}\n',
+    });
+
+  it('names the file and the first error on stderr', async () => {
+    const dir = broken();
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      "Warning: src/a.js has a syntax error at line 1: ':' expected. Functions near it may be missing from the map.\n",
+    );
+  });
+
+  it('keeps the rest of the scan', async () => {
+    const dir = broken();
+    await clario(['scan'], { cwd: dir });
+    const ids = JSON.parse(read(dir)).nodes.map((n: { id: string }) => n.id);
+    expect(ids).toContain('src/b.js#fine');
+    expect(ids).toContain('src/a.js#broken');
+  });
+
+  it('says nothing about a file that parses', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"ok"}',
+      'src/a.js': 'export function a() {}\n',
+    });
+    expect((await clario(['scan'], { cwd: dir })).stderr).toBe('');
+  });
+});

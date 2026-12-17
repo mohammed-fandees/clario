@@ -12,6 +12,8 @@ export interface ProjectInput {
   aliases?: Readonly<Record<string, string>>;
   /** Called for each file the adapter leaves out because it can't analyze it safely. */
   onSkip?: (file: string, reason: string) => void;
+  /** Called for a file that is analyzed but may be incomplete, such as one with a syntax error. */
+  onWarning?: (file: string, message: string) => void;
 }
 
 /** A module before the CLI adds its content hash. */
