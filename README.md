@@ -50,7 +50,7 @@ a few lines, and CI reads on every pull request. **It never runs your code.** It
   every action once per worktree copy.
 - **A comment on every pull request** (0.4.0). `clario impact --markdown` and a GitHub Action keep
   one comment per pull request up to date with the actions and features it touches.
-- **The viewer** (0.3.0). `clario view` opens the map in your browser: pick an action and watch its
+- **The viewer** (0.3.0). `clario view` serves the map in your browser (`--open` launches it): pick an action and watch its
   path light up, then press <kbd>O</kbd> to open a function in your editor.
 - **Feature icons** (0.2.0). Give a feature an icon in `clario.config.json`, and the viewer uses it.
 
