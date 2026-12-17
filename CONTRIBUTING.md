@@ -8,8 +8,10 @@
 2. **Write the test first.** Run it and confirm it fails for the expected reason (an assertion, not a typo or missing import, once the module exists).
 3. Write the smallest code that makes it pass. Refactor with the test green.
 4. `pnpm check` must pass locally.
-5. If a package under `packages/` changed, add a changeset: `pnpm changeset`.
-6. Open a PR and fill in the template. PRs are squash-merged, so the PR title becomes the commit on `main`. Titles and commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `test:`, `chore:` …). Hooks check this locally.
+5. Update the docs the change touches (README, `docs/*`, CLI `--help`) in the same PR. They always
+   describe what the code does now.
+6. If a package under `packages/` changed, add a changeset: `pnpm changeset`.
+7. Open a PR and fill in the template. PRs are squash-merged, so the PR title becomes the commit on `main`. Titles and commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `test:`, `chore:` …). Hooks check this locally.
 
 ## Test rules
 

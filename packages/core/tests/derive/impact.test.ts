@@ -155,3 +155,15 @@ describe('impact', () => {
     });
   });
 });
+
+describe('impact: nodes the caller knows changed', () => {
+  it('treats them as changed and follows their callers to the actions', () => {
+    const result = impact(doc, [], [HELPER]);
+    expect(result.changed).toEqual([HELPER]);
+    expect(result.actions).toEqual(['act:login', 'act:signup']);
+  });
+
+  it('ignores an id that is not in the graph', () => {
+    expect(impact(doc, [], ['src/nowhere.js#ghost'])).toMatchObject({ changed: [], actions: [] });
+  });
+});

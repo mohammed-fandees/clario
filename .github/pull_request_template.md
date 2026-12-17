@@ -22,7 +22,7 @@
 - [ ] New or changed behaviour has a test that failed before this change
 - [ ] `pnpm check` passes locally
 - [ ] A changeset is added (`pnpm changeset`) if a package under `packages/` changed
-- [ ] Docs updated if the `.cgraph` format, CLI or architecture changed
+- [ ] Docs match the code after this change (README, `docs/*`, `--help`); say which ones you checked
 
 ## Breaking changes
 

@@ -20,6 +20,7 @@ import {
   timestamp,
 } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
+import { describeTopLevel, topLevelChanges } from './top-level.ts';
 import { viewCommand } from './view/command.ts';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -185,9 +186,16 @@ export function createMain(io: Io): CommandDef {
         reportSkipped(io),
         reportWarning(io),
       );
-      const result = impact(document, spans);
+      const topLevel = topLevelChanges(root, document, spans);
+      const result = impact(
+        document,
+        spans,
+        topLevel.flatMap((change) => change.readers),
+      );
       if (args.json) {
-        io.out(`${JSON.stringify({ base: args.base, files, deleted, ...result }, null, 2)}\n`);
+        io.out(
+          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(topLevel.length > 0 ? { topLevel } : {}) }, null, 2)}\n`,
+        );
         return;
       }
       if (args.markdown) {
@@ -198,12 +206,17 @@ export function createMain(io: Io): CommandDef {
             changed: result.changed.length,
             actions: result.actions,
             deleted,
+            topLevel,
           }),
         );
         return;
       }
       if (result.changed.length === 0) {
-        io.out('No functions changed, so no actions are affected.\n');
+        io.out(
+          topLevel.length > 0
+            ? `No functions changed. ${describeTopLevel(topLevel).join(' ')}\n`
+            : 'No functions changed, so no actions are affected.\n',
+        );
         return;
       }
       const names = (ids: string[], list: { id: string; name: string }[]) =>
@@ -211,7 +224,10 @@ export function createMain(io: Io): CommandDef {
       io.out(
         `${plural(files.length, 'file')} changed, touching ${plural(result.changed.length, 'function')}.\n` +
           `Actions: ${names(result.actions, document.actions) || 'none'}\n` +
-          `Features: ${names(result.features, document.features) || 'none'}\n`,
+          `Features: ${names(result.features, document.features) || 'none'}\n` +
+          describeTopLevel(topLevel)
+            .map((line) => `${line}\n`)
+            .join(''),
       );
     },
   });

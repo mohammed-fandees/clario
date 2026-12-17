@@ -30,13 +30,17 @@ const contains = (outer: Span, inner: Span): boolean =>
  * The blast radius of a change: the nodes it touches, everything upstream that can
  * reach them, and the actions and features those belong to. An action counts when its
  * slice holds any affected node, which also catches changes in hidden utilities
- * through the callers that stay in the slice.
+ * through the callers that stay in the slice. `alsoChanged` names nodes the caller knows
+ * changed without an edit inside them, such as functions that read a changed top-level const.
  */
 export function impact(
   doc: Pick<CgraphDocument, 'nodes' | 'edges' | 'actions'>,
   changes: readonly ChangedSpan[],
+  alsoChanged: readonly string[] = [],
 ): ImpactResult {
   const changed = new Set<string>();
+  const known = new Set(doc.nodes.map((node) => node.id));
+  for (const id of alsoChanged) if (known.has(id)) changed.add(id);
   for (const { file, lines } of changes) {
     if (lines && lines[0] > lines[1]) {
       throw new Error(`Changed lines for "${file}" run backwards: ${lines[0]}-${lines[1]}`);
