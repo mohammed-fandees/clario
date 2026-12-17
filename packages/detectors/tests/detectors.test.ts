@@ -8,7 +8,7 @@ import {
   fallback,
   nodeBin,
 } from '../src/index.ts';
-import { binding, call, fn, graphOf, node, str } from './helpers.ts';
+import { binding, call, fn, graphOf, importer, node, str } from './helpers.ts';
 
 const expressApp = binding(
   'src/app.js#app@1:0',
@@ -171,6 +171,50 @@ describe('commander', () => {
   it('applies only to projects that depend on commander', () => {
     expect(commander.appliesTo({ dependencies: { commander: '^14.0.0' } })).toBe(true);
     expect(commander.appliesTo({})).toBe(false);
+  });
+});
+
+describe('node-bin: a bin that only imports', () => {
+  const entries = (nodes: ReturnType<typeof node>[], modules: ReturnType<typeof importer>[]) =>
+    nodeBin.detect({
+      graph: graphOf(nodes, [], modules),
+      calls: [],
+      packageJson: { bin: { todo: 'bin/todo.js' } },
+      found: [],
+    });
+
+  it('starts at the top level of the file it imports', () => {
+    expect(
+      entries(
+        [node('src/server.js#<module>', 'module-init')],
+        [importer('bin/todo.js', 'src/server.js'), importer('src/server.js')],
+      ),
+    ).toEqual([
+      {
+        node: 'src/server.js#<module>',
+        name: 'todo',
+        trigger: { kind: 'bin', detector: 'node-bin', command: 'todo' },
+      },
+    ]);
+  });
+
+  it('follows imports through files that run nothing themselves', () => {
+    expect(
+      entries(
+        [node('src/server.js#<module>', 'module-init')],
+        [
+          importer('bin/todo.js', 'src/cli.js'),
+          importer('src/cli.js', 'src/server.js'),
+          importer('src/server.js'),
+        ],
+      ).map((entry) => entry.node),
+    ).toEqual(['src/server.js#<module>']);
+  });
+
+  it('stops on import cycles and finds nothing when no imported file runs code', () => {
+    expect(
+      entries([], [importer('bin/todo.js', 'src/a.js'), importer('src/a.js', 'bin/todo.js')]),
+    ).toEqual([]);
   });
 });
 

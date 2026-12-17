@@ -28,11 +28,20 @@ export const node = (id: string, kind: CgraphNode['kind'], exported = false): Cg
   return result;
 };
 
+/** A module that does nothing but import these project files, as a bin that starts a server does. */
+export const importer = (id: string, ...from: string[]): Graph['modules'][number] => ({
+  id,
+  language: 'javascript',
+  imports: from.map((file) => ({ from: file, names: [], kind: 'esm' as const })),
+  exports: [],
+});
+
 export const graphOf = (
   nodes: CgraphNode[],
   edges: Pick<EdgeDraft, 'from' | 'to' | 'kind'>[] = [],
+  modules: Graph['modules'] = [],
 ): Graph => ({
-  modules: [],
+  modules,
   nodes,
   edges: edges.map((edge, i) => ({
     id: `e:${String(i).padStart(4, '0')}`,
