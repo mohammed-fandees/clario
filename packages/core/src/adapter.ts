@@ -61,6 +61,8 @@ export interface AnalysisResult {
   nodes: CgraphNode[];
   edges: EdgeDraft[];
   calls: CallSite[];
+  /** Modules that run as a program when started directly (a shebang, or a main-module check). */
+  programs?: string[];
 }
 
 /** One language. Adding a language means one new package implementing this. */

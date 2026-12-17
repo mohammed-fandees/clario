@@ -194,6 +194,7 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 | `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
 | `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument | `http`, `method`, `path` |
 | `commander` | depends on `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
+| `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs`. A file that merely calls a function at its top level is not guessed to be one | `bin`, `command` = the file name without extension |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found | `export` |
 
 Detectors run in that order, and each sees what earlier ones found. Planned next: `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`), `yargs`, `dom-events` (phase 2).
