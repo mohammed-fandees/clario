@@ -11,6 +11,7 @@ export {
   type CgraphFeature,
   type CgraphModule,
   type CgraphNode,
+  type CgraphPackage,
   CONFIDENCE_LEVELS,
   cgraphJsonSchema,
   EDGE_KINDS,

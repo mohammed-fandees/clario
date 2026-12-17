@@ -5,7 +5,6 @@ import type {
   CgraphFeature,
   CgraphNode,
 } from '@clario/schema';
-import { packageAliases } from './alias.ts';
 import { functionDigest, lookUpFunction } from './function-context.ts';
 import { Failure } from './io.ts';
 import { label, shortName } from './names.ts';
@@ -94,12 +93,12 @@ function overview(doc: CgraphDocument): string {
 
 /**
  * A digest sized for an AI agent: names, places and call order, no source code.
- * `roots` are the folders the map may have been scanned from, best guess first.
+ * `aliases` is only called when the query names a function, the one case that needs packages.
  */
 export function renderContext(
   doc: CgraphDocument,
   query: string | undefined,
-  roots: readonly string[],
+  aliases: () => ReadonlyMap<string, string>,
 ): string {
   if (!query) return overview(doc);
 
@@ -138,9 +137,9 @@ export function renderContext(
     return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;
   }
 
-  const aliases = packageAliases(doc, roots);
-  const node = lookUpFunction(doc, query.trim(), aliases);
-  if (node) return functionDigest(doc, node, aliases);
+  const packages = aliases();
+  const node = lookUpFunction(doc, query.trim(), packages);
+  if (node) return functionDigest(doc, node, packages);
 
   const keys = doc.features.map((f) => f.id.replace(/^feat:/, ''));
   throw new Failure(

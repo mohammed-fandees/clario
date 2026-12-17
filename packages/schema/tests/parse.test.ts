@@ -58,6 +58,14 @@ describe('parseCgraph — valid documents', () => {
     expect(issuesOf(doc)).toEqual([]);
   });
 
+  it('accepts the workspace packages a project lists, and a project that lists none', () => {
+    expect(loadFixture().project.packages).toEqual([{ name: 'shop-api', folder: '.' }]);
+    const without = withChange((d) => {
+      delete d.project.packages;
+    });
+    expect(issuesOf(without)).toEqual([]);
+  });
+
   it('accepts namespaced custom tags', () => {
     const doc = withChange((d) => {
       d.nodes[1].tags = ['utility', 'x-team:payments'];
@@ -151,6 +159,23 @@ describe('parseCgraph — structure', () => {
           'must be one of: lock, user, database, api, clock, flow, chart, card, mail, file, search, terminal, settings, window, folder',
       },
     ]);
+  });
+
+  it('rejects package folders that leave the project or hold a path from one machine', () => {
+    for (const folder of [
+      '',
+      '/srv/app',
+      '../other',
+      'packages/../..',
+      'C:/work',
+      'packages\\app',
+      './app',
+    ]) {
+      const doc = withChange((d) => {
+        d.project.packages = [{ name: 'x', folder }];
+      });
+      expect(issuesOf(doc).map((issue) => issue.path)).toEqual(['/project/packages/0/folder']);
+    }
   });
 
   it('rejects tags outside the known set and the x-namespace:tag form', () => {
