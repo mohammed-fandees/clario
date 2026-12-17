@@ -1,10 +1,10 @@
 import { existsSync, statSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { impact } from '@clario/core';
 import { jsAdapter } from '@clario/lang-js';
 import { type CommandDef, defineCommand, renderUsage, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
-import { packageAliases } from './alias.ts';
+import { packageAliases, projectRoots } from './alias.ts';
 import { renderContext } from './context.ts';
 import { changesSince } from './git.ts';
 import { renderImpactComment } from './impact-markdown.ts';
@@ -89,7 +89,7 @@ export function createMain(io: Io): CommandDef {
         throw new UsageError(`Ask for callers or callees, not "${args.kind}".`);
       }
       const doc = readDocument(io.cwd, args.file);
-      const aliases = packageAliases(doc, dirname(resolve(io.cwd, args.file)));
+      const aliases = packageAliases(doc, projectRoots(io.cwd, args.file));
       const node = findNode(doc, args.id, aliases);
       const found = related(doc, node, args.kind, aliases);
       if (args.json) {
@@ -132,7 +132,7 @@ export function createMain(io: Io): CommandDef {
     },
     run({ args }) {
       const doc = readDocument(io.cwd, args.file);
-      io.out(renderContext(doc, args.name, dirname(resolve(io.cwd, args.file))));
+      io.out(renderContext(doc, args.name, projectRoots(io.cwd, args.file)));
     },
   });
 

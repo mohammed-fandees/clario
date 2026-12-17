@@ -94,12 +94,12 @@ function overview(doc: CgraphDocument): string {
 
 /**
  * A digest sized for an AI agent: names, places and call order, no source code.
- * `root` is the folder the map was scanned from.
+ * `roots` are the folders the map may have been scanned from, best guess first.
  */
 export function renderContext(
   doc: CgraphDocument,
   query: string | undefined,
-  root: string,
+  roots: readonly string[],
 ): string {
   if (!query) return overview(doc);
 
@@ -138,7 +138,7 @@ export function renderContext(
     return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;
   }
 
-  const aliases = packageAliases(doc, root);
+  const aliases = packageAliases(doc, roots);
   const node = lookUpFunction(doc, query.trim(), aliases);
   if (node) return functionDigest(doc, node, aliases);
 

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clario, copyFixture } from './helpers.ts';
+import { clario, copyFixture, writeProject } from './helpers.ts';
 
 const LOGIN_METHOD = 'src/services/auth.js#AuthService.login';
 
@@ -173,5 +173,47 @@ describe('clario query across workspace packages', () => {
       cwd: join(dir, 'packages/app'),
     });
     expect(result.stdout).toContain('total  packages/app/src/main.js:4');
+  });
+});
+
+describe('clario query with the map kept outside the project', () => {
+  const DERIVE = 'packages/engine/src/derive.js#derive';
+
+  const mapped = async () => {
+    const dir = copyFixture('query-workspace');
+    const maps = writeProject({ 'keep.txt': '' });
+    const file = join(maps, 'project.cgraph');
+    await clario(['scan', '--out', file], { cwd: dir });
+    return { dir, file };
+  };
+
+  const query = async (query: string) => {
+    const { dir, file } = await mapped();
+    return clario(['query', 'callers', query, '--file', file], { cwd: dir });
+  };
+
+  it('lists the importing caller for the file-path id of an export', async () => {
+    const result = await query(DERIVE);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(
+      'Callers of derive (packages/engine/src/derive.js:1)\n  build  packages/app/src/main.js:4  call\n',
+    );
+  });
+
+  it('resolves a bare name to the one function behind its package alias', async () => {
+    const result = await query('derive');
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(
+      'Callers of derive (packages/engine/src/derive.js:1)\n  build  packages/app/src/main.js:4  call\n',
+    );
+  });
+
+  it('still lists both functions when a bare name matches two different ones', async () => {
+    const result = await query('render');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('"render" matches 2 functions');
+    expect(result.stderr).toContain('packages/engine/src/render.js#render');
+    expect(result.stderr).toContain('packages/tools/src/render.js#render');
+    expect(result.stderr).not.toContain('pkg:');
   });
 });

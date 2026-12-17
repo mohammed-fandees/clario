@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import type { CgraphDocument, CgraphModule, CgraphNode } from '@clario/schema';
 import { shortName } from './names.ts';
+
+/** Where a map's project can be: next to the map, else where the command runs. */
+export const projectRoots = (cwd: string, file: string): string[] => [
+  dirname(resolve(cwd, file)),
+  cwd,
+];
 
 const ENTRY_MODULE = /^(?:src\/)?index\.[cm]?[jt]sx?$/;
 
@@ -71,9 +77,18 @@ function reExported(
 /**
  * Code in another workspace package calls `pkg:<name>#<export>`, not the function
  * itself. Maps each such id to the node it stands for, when exactly one fits.
- * Package names come from the `package.json` files under `root`.
+ * Package names come from the `package.json` files under the first of `roots` that has them:
+ * the map records no project folder, and it often lives outside the project it describes.
  */
-export function packageAliases(doc: CgraphDocument, root: string): Map<string, string> {
+export function packageAliases(doc: CgraphDocument, roots: readonly string[]): Map<string, string> {
+  for (const root of roots) {
+    const aliases = aliasesUnder(doc, root);
+    if (aliases.size > 0) return aliases;
+  }
+  return new Map();
+}
+
+function aliasesUnder(doc: CgraphDocument, root: string): Map<string, string> {
   const aliases = new Map<string, string>();
   const external = doc.nodes.filter((node) => node.kind === 'external');
   if (external.length === 0) return aliases;
