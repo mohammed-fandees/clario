@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { type CgraphIssue, parseCgraph } from '../src/index.ts';
-import { type LooseDocument, loadFixture } from './helpers.ts';
+import { edgeId, type LooseDocument, loadFixture } from './helpers.ts';
 
 const referenceIssues = (change: (doc: LooseDocument) => void): CgraphIssue[] => {
   const doc = loadFixture();
   change(doc);
   const result = parseCgraph(doc);
   return result.ok ? [] : result.issues;
+};
+
+/** Gives an edge a new id and keeps the steps that use it pointing at it. */
+const renameEdge = (doc: LooseDocument, index: number, id: string) => {
+  const old = doc.edges[index].id;
+  doc.edges[index].id = id;
+  for (const action of doc.actions) {
+    for (const step of action.steps) if (step.edge === old) step.edge = id;
+  }
 };
 
 const ENTRY = "src/routes/auth.js#router.post('/auth/login')$0";
@@ -58,12 +67,12 @@ describe('parseCgraph — references between sections', () => {
   it('reports duplicate ids', () => {
     expect(
       referenceIssues((d) => {
-        d.edges[3].id = 'e:1a2b';
+        d.edges[3].id = d.edges[0].id;
         d.nodes.push({ ...d.nodes[0] });
         d.stats.nodes = 6;
       }),
     ).toEqual([
-      { kind: 'reference', path: '/edges/3/id', message: 'duplicates id "e:1a2b"' },
+      { kind: 'reference', path: '/edges/3/id', message: 'duplicates id "e:ed05"' },
       { kind: 'reference', path: '/nodes/5/id', message: 'duplicates id "pkg:bcrypt#compare"' },
     ]);
   });
@@ -106,7 +115,7 @@ describe('parseCgraph — references between sections', () => {
   it("reports steps whose edge leaves the action's nodes", () => {
     expect(
       referenceIssues((d) => {
-        d.actions[0].steps.push({ edge: 'e:7a8b', depth: 2 });
+        d.actions[0].steps.push({ edge: 'e:b3cf', depth: 2 });
       }),
     ).toEqual([
       {
@@ -197,5 +206,67 @@ describe('parseCgraph — references between sections', () => {
       { kind: 'reference', path: '/stats/edges', message: 'is 40, but there are 4 edges' },
       { kind: 'reference', path: '/stats/modules', message: 'is 3, but there are 4 modules' },
     ]);
+  });
+});
+
+describe('parseCgraph — spans and edge ids', () => {
+  it('accepts a span that is one point or runs forward', () => {
+    expect(
+      referenceIssues((d) => {
+        d.nodes[0].span = [3, 4, 3, 4];
+        d.nodes[1].span = [3, 4, 3, 9];
+        d.nodes[2].span = [3, 40, 4, 0];
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['ends on an earlier line', [10, 5, 2, 0]],
+    ['ends on the same line, before it starts', [10, 5, 10, 4]],
+  ])('reports a span that %s', (_name, span) => {
+    expect(
+      referenceIssues((d) => {
+        d.nodes[1].span = span;
+      }),
+    ).toEqual([
+      {
+        kind: 'reference',
+        path: '/nodes/1/span',
+        message: `ends at ${span[2]}:${span[3]}, before it starts at ${span[0]}:${span[1]}`,
+      },
+    ]);
+  });
+
+  it('reports an edge id that is not the hash of the edge', () => {
+    const issues = referenceIssues((d) => {
+      renameEdge(d, 1, 'e:ffff');
+    });
+    expect(issues).toEqual([
+      {
+        kind: 'reference',
+        path: '/edges/1/id',
+        message:
+          'is "e:ffff", but an edge id is "e:" plus the start of the sha1 of from|to|kind|at',
+      },
+    ]);
+  });
+
+  it('reports an id with fewer than 4 hex characters or none at all', () => {
+    const edge = loadFixture().edges[0];
+    const id = edge.id as string;
+    for (const short of [id.slice(0, 4), 'e:', id.replace('e:', 'x:')]) {
+      const issues = referenceIssues((d) => {
+        renameEdge(d, 0, short);
+      });
+      expect(issues.map((issue) => issue.path)).toContain('/edges/0/id');
+    }
+  });
+
+  it('accepts a longer prefix of the hash, as written when two edges collide', () => {
+    expect(
+      referenceIssues((d) => {
+        renameEdge(d, 0, edgeId(d.edges[0], 6));
+      }),
+    ).toEqual([]);
   });
 });

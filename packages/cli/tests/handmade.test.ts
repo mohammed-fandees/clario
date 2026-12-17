@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CgraphDocument } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
-import { clario, copyFixture, writeProject } from './helpers.ts';
+import { clario, copyFixture, withEdgeIds, writeProject } from './helpers.ts';
 
 /** A map with edge kinds and node shapes the express-auth fixture doesn't produce. */
 const doc: CgraphDocument = {
@@ -94,7 +94,7 @@ const doc: CgraphDocument = {
 };
 
 const withDoc = () => {
-  const dir = writeProject({ 'map.cgraph': JSON.stringify(doc) });
+  const dir = writeProject({ 'map.cgraph': JSON.stringify(withEdgeIds(doc)) });
   return dir;
 };
 
@@ -188,7 +188,7 @@ Starts at run (a.js:1)
       ],
       stats: { ...doc.stats, edges: 8 },
     };
-    const dir = writeProject({ 'two.cgraph': JSON.stringify(two) });
+    const dir = writeProject({ 'two.cgraph': JSON.stringify(withEdgeIds(two)) });
     const result = await clario(
       ['query', 'callers', 'pkg:x#go', '--json', '--file', 'two.cgraph'],
       { cwd: dir },
@@ -218,7 +218,7 @@ describe('names that match more than one function', () => {
       ],
       stats: { ...doc.stats, nodes: 8 },
     };
-    const dir = writeProject({ 'twin.cgraph': JSON.stringify(twin) });
+    const dir = writeProject({ 'twin.cgraph': JSON.stringify(withEdgeIds(twin)) });
     const result = await clario(['query', 'callers', 'run', '--file', 'twin.cgraph'], { cwd: dir });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('"run" matches 2 functions');

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { sha1Hex } from '../src/sha1.ts';
 
 const fixtureText = readFileSync(new URL('./fixtures/login.cgraph', import.meta.url), 'utf8');
 
@@ -20,3 +21,10 @@ export const emptyDocument = (): LooseDocument => ({
   nodes: [],
   edges: [],
 });
+
+/** The id an edge must have: `e:` and the start of the sha1 of `from|to|kind|at`. */
+export const edgeId = (
+  edge: { from: string; to: string; kind: string; at?: number[] },
+  length = 4,
+): string =>
+  `e:${sha1Hex(`${edge.from}|${edge.to}|${edge.kind}|${edge.at ? `${edge.at[0]}:${edge.at[1]}` : ''}`).slice(0, length)}`;

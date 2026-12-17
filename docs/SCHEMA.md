@@ -29,7 +29,11 @@ One JSON document, two reading levels:
 | Cross-references | `reference` | `/edges/0/to` points to unknown node "…" |
 | Action integrity | `reference` | `/actions/0/steps/3/edge` connects "…", which is not in the action's nodes |
 | Feature ↔ action agreement | `reference` | `/actions/0/feature` is "feat:account", but feature "feat:auth" lists this action |
+| Spans run forward | `reference` | `/nodes/2/span` ends at 2:0, before it starts at 10:5 |
+| Edge ids are the hash | `reference` | `/edges/3/id` is "e:ffff", but an edge id is "e:" plus the start of the sha1 of from\|to\|kind\|at |
 | Stats match section sizes | `reference` | `/stats/edges` is 40, but there are 4 edges |
+
+The ordering rules ("Deterministic" above) are what a writer must do; `parseCgraph` does not check them.
 
 Issues carry a JSON Pointer `path`, are reported once per path, and are sorted by path.
 
@@ -81,7 +85,7 @@ Type-only imports and exports are left out: they don't exist at runtime. `module
 
 ## Edge ID
 
-`e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs.
+`e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs. `at` is `line:col`, or empty when the edge has no call site. `parseCgraph` recomputes the hash and rejects an id that is not a prefix of it.
 
 ## Versioning
 
