@@ -1,5 +1,11 @@
 # @clario/core
 
+## 0.3.2
+
+### Patch Changes
+
+- 9ccf84b: A `*` in a feature rule of `clario.config.json` is matched in one pass, so a pattern with many stars can't hang the scan.
+
 ## 0.3.1
 
 ### Patch Changes
