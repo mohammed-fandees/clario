@@ -135,6 +135,7 @@ Rules behind the IDs:
 - **Symbol path, not line numbers**, so editing a file above a function does not change its ID.
 - **Callbacks** are named `<callee>(<first string argument>)$<n>`, where `n` counts only inline function arguments. Adding middleware such as `auth` therefore does not rename the handler. Callees are written structurally (`app.route().get`, `items[].map`), never with argument text.
 - **Nesting** uses `.`. Members of an exported class or object are `exported`; functions nested inside a function body never are.
+- **CommonJS exports** at the top of a file count as exports: the functions in `module.exports = {…}`, `module.exports.x = …` and `exports.x = …` (ids `module.exports.x`, `exports.x`), and the functions a `module.exports = name` or `{ name }` hands out. The `fallback` detector names those actions `x`.
 - **Duplicates** in one file (`app.get('/x', …)` twice) get `~2`, `~3` in source order.
 - TypeScript overload signatures, abstract members, `declare` functions and type-level code produce no nodes.
 - Output is sorted by ID. Parsing is error-tolerant, so a syntax error does not hide the valid functions in the rest of the file.
