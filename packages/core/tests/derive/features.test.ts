@@ -154,6 +154,42 @@ describe('groupFeatures: config rules', () => {
     ]);
   });
 
+  it('matches a pattern with many stars against a long route in linear time', () => {
+    const route = http('GET', `/${'a'.repeat(400)}`);
+    const started = performance.now();
+    const features = groupFeatures([route], [{ name: 'X', actions: ['*a*a*a*a*a*a*a*a*a*b'] }]);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(features[0]?.source).toBe('route-prefix');
+  });
+
+  it('lets * match any run of characters, line breaks included', () => {
+    const features = groupFeatures(
+      [cli('first\nsecond', 'src/x.js')],
+      [{ name: 'Multi', actions: ['first*second'] }],
+    );
+    expect(features[0]?.source).toBe('config');
+  });
+
+  it('matches stars at the start, middle and end exactly like a wildcard', () => {
+    const names = ['abc', 'xabc', 'abcx', 'axc', 'ac', 'a', 'abcc'];
+    const hits = (pattern: string) =>
+      groupFeatures(
+        names.map((name) => cli(name, 'src/x.js')),
+        [{ name: 'M', actions: [pattern] }],
+      )
+        .filter((f) => f.source === 'config')
+        .flatMap((f) => f.actions.map((id) => id.slice(4)))
+        .sort();
+    expect(hits('a*c')).toEqual(['abc', 'abcc', 'ac', 'axc']);
+    expect(hits('*abc')).toEqual(['abc', 'xabc']);
+    expect(hits('abc*')).toEqual(['abc', 'abcc', 'abcx']);
+    expect(hits('*')).toEqual([...names].sort());
+    expect(hits('a**c')).toEqual(['abc', 'abcc', 'ac', 'axc']);
+    expect(hits('abc')).toEqual(['abc']);
+    expect(hits('a*b*c')).toEqual(['abc', 'abcc']);
+    expect(hits('a*bc*c')).toEqual(['abcc']);
+  });
+
   it('treats other regex characters in a pattern as plain text', () => {
     const features = groupFeatures(
       [cli('a.b', 'src/x.js'), cli('axb', 'src/x.js')],
