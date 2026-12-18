@@ -44,6 +44,20 @@ a few lines, and CI reads on every pull request. **It never runs your code.** It
 
 ## What's new
 
+- **A real `--help`, and `clario --update`** (0.5.3). Every command explains itself with
+  examples, and `-h`, `-v` and `clario help <command>` all work. Short options `-o`, `-p`,
+  `-b`, `-j` and `-m` join `-f`. `clario --update` installs the latest version from npm.
+- **More of your project, mapped** (0.5.2). Scripts that start with a shebang or check
+  `require.main === module`, CommonJS libraries, a `bin` that only imports the real entry, and
+  routes registered in a loop over a literal list each get their actions. A scan keeps source
+  folders named `build`, `out` or `test` below a package root, follows nested `.gitignore`
+  files, says what it skipped and warns about a file with a syntax error.
+- **Sharper `impact`** (0.5.2). A changed top-level `const`, class or enum maps to the functions
+  that read it, and a changed config file is listed instead of ignored.
+- **A hardened viewer and output** (0.5.1 and 0.5.2). The viewer serves only files the map lists, sends
+  a Content-Security-Policy and caps request bodies; names printed by `context` and `query` are
+  escaped; `validate` rejects backward spans and edge ids that are not the edge hash; and a scan
+  with thousands of actions is linear.
 - **Repeated calls, merged** (0.4.1). When one function calls another several times, the viewer
   draws one arrow with a count. A switch above the map merges calls in a row, or all of them.
 - **Agent worktrees stay out of the map** (0.4.1). `.claude/` is skipped, so a scan no longer lists
@@ -97,13 +111,13 @@ The whole login flow, in order, with the arguments each call receives. The
 
 ```sh
 npx clario view          # prints http://127.0.0.1:4310
-npx clario view --open   # also opens it in your browser
+npx clario view -o        # also opens it in your browser (--open)
 ```
 
 Pick an action and its path lights up over the call graph, one call at a time, with the arguments
 each function receives. Step with <kbd>J</kbd> and <kbd>K</kbd> or the arrow keys, play it with
 <kbd>Space</kbd>, read each function's code beside the map, and press <kbd>O</kbd> to open it in
-your editor. The viewer serves on `127.0.0.1` only and reads files only from inside your project.
+your editor. The viewer serves on `127.0.0.1` only, and only the files the map lists.
 
 <img src="docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code and the arguments it received in the side panel" />
 
@@ -156,8 +170,9 @@ always looks like a guess.
 
 ### And the details
 
-- **Entry points, found for you.** Express routes, Commander commands, `bin` entries and exported
-  functions nothing else calls each become an action.
+- **Entry points, found for you.** Express routes (also ones registered in a loop), Commander
+  commands, `bin` entries, scripts and exported functions nothing else calls, in ESM or CommonJS,
+  each become an action.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.
@@ -190,18 +205,22 @@ Needs Node 22 or newer.
 ```sh
 npx clario scan                 # run it without installing
 npm install --save-dev clario   # or pin it in the project
+clario --update                 # install the latest version from npm
 ```
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph`. |
+| [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph` (`-o` picks the file). |
 | [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature, action or function, made for an agent's context. |
-| [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Serves the map on `127.0.0.1` and prints the address; `--open` also opens your browser. |
+| [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Serves the map on `127.0.0.1` and prints the address; `-o`/`--open` also opens your browser, `-p` sets the port. |
 | [`clario query callers\|callees <id>`](https://clario.fandees.tech/docs/query/) | Who calls a function, and what it calls. |
-| [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches. `--json` or `--markdown`. |
+| [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches. `-j`/`--json` or `-m`/`--markdown`. |
 | [`clario validate [file]`](https://clario.fandees.tech/docs/validate/) | Checks a `.cgraph` file against the format. |
+
+Run `clario -h` for the commands, `clario <command> -h` (or `clario help <command>`) for one command's
+options and examples, `clario -v` for the version and `clario --update` to install the latest one.
 
 Every option, with examples, is in the [documentation](https://clario.fandees.tech/docs/). Known
 limits are in the [FAQ](https://clario.fandees.tech/docs/faq/).
