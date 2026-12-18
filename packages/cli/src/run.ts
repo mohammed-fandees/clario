@@ -8,6 +8,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { mapPackages, packageAliases, projectRoots } from './alias.ts';
 import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
+import { escapeText } from './escape.ts';
 import { changesSince } from './git.ts';
 import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
@@ -118,7 +119,7 @@ export function createMain(io: Io): CommandDef {
       }
       if (found.length === 0) {
         io.out(
-          `Nothing ${args.kind === 'callers' ? 'calls' : 'is called by'} ${shortName(node.id)}.\n`,
+          `Nothing ${args.kind === 'callers' ? 'calls' : 'is called by'} ${escapeText(shortName(node.id))}.\n`,
         );
         return;
       }
@@ -126,10 +127,10 @@ export function createMain(io: Io): CommandDef {
         const other = doc.nodes.find((n) => n.id === item.id);
         const site =
           item.at && args.kind === 'callers' ? `${other?.module}:${item.at[0]}` : where(other);
-        return `  ${shortName(item.id)}  ${site}  ${item.kind}`;
+        return `  ${escapeText(shortName(item.id))}  ${escapeText(site)}  ${item.kind}`;
       });
       io.out(
-        `${args.kind === 'callers' ? 'Callers' : 'Callees'} of ${shortName(node.id)} (${where(node)})\n${lines.join('\n')}\n`,
+        `${args.kind === 'callers' ? 'Callers' : 'Callees'} of ${escapeText(shortName(node.id))} (${escapeText(where(node))})\n${lines.join('\n')}\n`,
       );
     },
   });
