@@ -43,8 +43,12 @@ export function viewCommand(io: Io) {
         description: `The .cgraph file (default: ${DEFAULT_OUT})`,
         required: false,
       },
-      port: { type: 'string', description: `Port to listen on (default: ${DEFAULT_PORT})` },
-      open: { type: 'boolean', description: 'Also open it in your browser' },
+      port: {
+        type: 'string',
+        alias: 'p',
+        description: `Port to listen on (default: ${DEFAULT_PORT})`,
+      },
+      open: { type: 'boolean', alias: 'o', description: 'Also open it in your browser' },
     },
     async run({ args }) {
       const port = parsePort(args.port);

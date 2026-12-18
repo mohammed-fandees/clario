@@ -7,6 +7,8 @@ export interface Io {
   err: (text: string) => void;
   /** Aborted when the user stops a long-running command such as `view`. */
   signal?: AbortSignal | undefined;
+  /** Installs the latest clario and resolves with the exit code, for `clario --update`. */
+  update?: (() => Promise<number>) | undefined;
 }
 
 /** Wrong command line: exit code 2. */

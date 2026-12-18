@@ -309,7 +309,7 @@ clario impact --base <ref>   features and actions touched by a git diff (--json,
 clario validate <file>       check a .cgraph file against the schema
 ```
 
-Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
+Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`, `clario <command> -h` and `clario help [command]` print the same text, with a description, examples, notes and the docs URL per command; `-v`/`--version` prints the version. Short options: `-o` (`scan --out`, `view --open`), `-p` (port), `-b` (base), `-j` (json), `-m` (markdown), `-f` (file). `clario --update` runs `npm install -g clario@latest` through an injected `Io.update` (so tests never touch npm), passes npm's output through and exits 0 on success, 1 otherwise, printing the command so the user can run it; it does not combine with other arguments. Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem, failed update), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
 
 `clario view` rules, each covered by tests in `packages/cli/tests/view`:
 

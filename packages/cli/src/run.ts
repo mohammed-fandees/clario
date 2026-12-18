@@ -3,13 +3,14 @@ import { relative, resolve } from 'node:path';
 import { impact } from '@clario/core';
 import { jsAdapter } from '@clario/lang-js';
 import type { CgraphDocument } from '@clario/schema';
-import { type CommandDef, defineCommand, renderUsage, runCommand } from 'citty';
+import { type CommandDef, defineCommand, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
 import { mapPackages, packageAliases, projectRoots } from './alias.ts';
 import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
 import { escapeText } from './escape.ts';
 import { changesSince } from './git.ts';
+import { renderHelp } from './help.ts';
 import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { findNode, related, shortName, where } from './query.ts';
@@ -23,6 +24,7 @@ import {
 } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { describeTopLevel, topLevelChanges } from './top-level.ts';
+import { UPDATE_COMMAND } from './update.ts';
 import { viewCommand } from './view/command.ts';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -99,7 +101,7 @@ export function createMain(io: Io): CommandDef {
         description: 'Function id, or a name that is unique',
         required: true,
       },
-      json: { type: 'boolean', description: 'Print JSON' },
+      json: { type: 'boolean', alias: 'j', description: 'Print JSON instead of text' },
       file: fileArg,
     },
     run({ args }) {
@@ -160,11 +162,16 @@ export function createMain(io: Io): CommandDef {
       dir: { type: 'positional', description: 'Project folder (default: here)', required: false },
       base: {
         type: 'string',
+        alias: 'b',
         description: 'Branch, tag or commit to compare with, like origin/main',
         required: true,
       },
-      json: { type: 'boolean', description: 'Print JSON' },
-      markdown: { type: 'boolean', description: 'Print a pull request comment in Markdown' },
+      json: { type: 'boolean', alias: 'j', description: 'Print JSON instead of text' },
+      markdown: {
+        type: 'boolean',
+        alias: 'm',
+        description: 'Print a pull request comment in Markdown',
+      },
     },
     run({ args }) {
       if (args.json && args.markdown) {
@@ -242,20 +249,43 @@ export function createMain(io: Io): CommandDef {
 }
 
 const HELP = new Set(['--help', '-h']);
+const VERSION = new Set(['--version', '-v']);
+
+async function update(io: Io): Promise<number> {
+  io.out(`Updating clario ${pkg.version} with \`${UPDATE_COMMAND}\`...\n`);
+  const code = io.update ? await io.update() : 1;
+  if (code !== 0) {
+    io.err(`Couldn't update clario. Run it yourself: ${UPDATE_COMMAND}\n`);
+    return EXIT_FAILURE;
+  }
+  io.out('Done. Run `clario -v` to see the version you have now.\n');
+  return 0;
+}
 
 export async function run(argv: readonly string[], io: Io): Promise<number> {
   const main = createMain(io);
   const rawArgs = [...argv];
+  const commands = (main.subCommands ?? {}) as Record<string, CommandDef>;
   try {
-    if (rawArgs.length === 1 && rawArgs[0] === '--version') {
+    const [first, second] = rawArgs;
+    if (rawArgs.length === 1 && first !== undefined && VERSION.has(first)) {
       io.out(`${pkg.version}\n`);
       return 0;
     }
+    if (rawArgs.includes('--update')) {
+      if (rawArgs.length > 1) throw new UsageError('--update works on its own: clario --update');
+      return await update(io);
+    }
+    if (first === 'help') {
+      if (second !== undefined && !(second in commands)) {
+        throw new UsageError(`There's no command called "${second}".`);
+      }
+      io.out(`${await renderHelp(main, second, commands)}\n`);
+      return 0;
+    }
     if (rawArgs.some((arg) => HELP.has(arg))) {
-      const subs = (main.subCommands ?? {}) as Record<string, CommandDef>;
-      const name = rawArgs.find((arg) => arg in subs);
-      const sub = name ? subs[name] : undefined;
-      io.out(`${await renderUsage(sub ?? main, sub ? main : undefined)}\n`);
+      const name = rawArgs.find((arg) => arg in commands);
+      io.out(`${await renderHelp(main, name, commands)}\n`);
       return 0;
     }
     await runCommand(main, { rawArgs });
