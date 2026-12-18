@@ -11,6 +11,7 @@ import ts from 'typescript';
 import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { isStackOverflow, TOO_DEEP } from './guard.ts';
 import { languageOf, SCRIPT_KINDS } from './languages.ts';
+import { loopRows } from './loops.ts';
 import { isProgram } from './programs.ts';
 import { createProject, type Project } from './project.ts';
 import { moduleLinks } from './resolve.ts';
@@ -164,7 +165,7 @@ class Linker {
     const callee = unwrap(call.expression);
     const args = call.arguments ?? ts.factory.createNodeArray<ts.Expression>();
     const at = position(sourceFile, call);
-    this.calls.push(this.describeCall(call, owner()));
+    this.calls.push(this.describeCall(call, owner()), ...this.expandLoopCall(call, owner()));
 
     if (ts.isCallExpression(call) && isComputedLoad(call)) {
       this.addDynamic(owner(), moduleId, at);
@@ -239,6 +240,46 @@ class Linker {
     }
 
     this.recordEvent(call, callee, args, owner, at);
+  }
+
+  /**
+   * A call made from a `forEach` over a literal list, with the callback's parameters replaced by
+   * what each row holds: `routes.forEach(([method, path, handler]) => app[method](path, handler))`
+   * is one `app.get(...)`-like fact per row. Detectors see them as separate calls.
+   */
+  private expandLoopCall(call: ts.CallExpression | ts.NewExpression, owner: string): CallSite[] {
+    if (!ts.isCallExpression(call)) return [];
+    const rows = loopRows(call, (identifier) => {
+      const declaration = this.checker.getSymbolAtLocation(identifier)?.valueDeclaration;
+      return declaration && ts.isVariableDeclaration(declaration)
+        ? declaration.initializer
+        : undefined;
+    });
+    if (rows.length === 0) return [];
+    const base = this.describeCall(call, owner);
+    const callee = unwrap(call.expression);
+    const sites: CallSite[] = [];
+    for (const row of rows) {
+      let substituted = false;
+      const pick = (expression: ts.Expression): ts.Expression => {
+        const value = unwrap(expression);
+        const item = ts.isIdentifier(value) ? row.get(value.text) : undefined;
+        if (item) substituted = true;
+        return item ?? value;
+      };
+      const site: CallSite = {
+        ...base,
+        args: (call.arguments ?? []).map((arg) => this.valueOf(pick(arg), owner, 0)),
+      };
+      if (ts.isElementAccessExpression(callee)) {
+        const key = unwrap(pick(callee.argumentExpression));
+        site.callee = `${calleeLabel(callee.expression)}.${ts.isStringLiteralLike(key) ? key.text : '[]'}`;
+        if (ts.isStringLiteralLike(key)) site.method = key.text;
+        site.receiver = this.valueOf(callee.expression, owner, 0);
+      }
+      if (substituted) sites.push(site);
+    }
+    return sites;
   }
 
   /** A call as a language-neutral fact, for entry detectors. */
