@@ -1,5 +1,11 @@
 # @clario/schema
 
+## 0.3.1
+
+### Patch Changes
+
+- 47f645f: `validate` now rejects a span that ends before it starts and an edge id that is not the sha1 of its edge, as the format already said. Not a format change, so no version bump of the format.
+
 ## 0.3.0
 
 ### Minor Changes

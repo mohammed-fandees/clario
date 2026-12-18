@@ -1,5 +1,22 @@
 # @clario/lang-js
 
+## 0.3.3
+
+### Patch Changes
+
+- f48a126: Functions a CommonJS file exports through `module.exports` or `exports.x` are now exported nodes, so a library written that way gets an action for each of them.
+- 000753c: Routes registered in a loop over a literal list, such as `routes.forEach(([method, path, handler]) => app[method](path, handler))`, now become actions: calls inside a `forEach` callback are read once per row.
+- fc5ef8b: A scan no longer rebuilds the graph for every action: it is indexed once, edge ids are found with a map, and each file is read from disk once by the analyzer. A scan with thousands of actions is linear instead of quadratic.
+- 28ecd70: A file that starts with a shebang or checks whether it is the main module (`require.main === module`, `import.meta.main`) now gets an action named after the file, so scripts without a `bin` entry are mapped.
+- 0dfb9ff: A scan and `impact` now warn on stderr about a file with a syntax error, naming the file and the first error, and keep scanning.
+- Updated dependencies [0e0fa3a]
+- Updated dependencies [fc5ef8b]
+- Updated dependencies [28ecd70]
+- Updated dependencies [47f645f]
+- Updated dependencies [0dfb9ff]
+  - @clario/core@0.3.3
+  - @clario/schema@0.3.1
+
 ## 0.3.2
 
 ### Patch Changes

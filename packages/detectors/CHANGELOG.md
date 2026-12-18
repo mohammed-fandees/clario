@@ -1,5 +1,20 @@
 # @clario/detectors
 
+## 0.1.3
+
+### Patch Changes
+
+- f8be18d: A `bin` file that only imports the file that starts the program now gets an action: the entry is the nearest imported file that runs code at its top level.
+- f48a126: Functions a CommonJS file exports through `module.exports` or `exports.x` are now exported nodes, so a library written that way gets an action for each of them.
+- 28ecd70: A file that starts with a shebang or checks whether it is the main module (`require.main === module`, `import.meta.main`) now gets an action named after the file, so scripts without a `bin` entry are mapped.
+- Updated dependencies [0e0fa3a]
+- Updated dependencies [fc5ef8b]
+- Updated dependencies [28ecd70]
+- Updated dependencies [47f645f]
+- Updated dependencies [0dfb9ff]
+  - @clario/core@0.3.3
+  - @clario/schema@0.3.1
+
 ## 0.1.2
 
 ### Patch Changes
