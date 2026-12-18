@@ -1,5 +1,24 @@
 # clario
 
+## 0.5.2
+
+### Patch Changes
+
+- f8be18d: A `bin` file that only imports the file that starts the program now gets an action: the entry is the nearest imported file that runs code at its top level.
+- f48a126: Functions a CommonJS file exports through `module.exports` or `exports.x` are now exported nodes, so a library written that way gets an action for each of them.
+- 230235e: A scan no longer drops source folders named `build`, `out` or `test` deeper than a package root, follows `.gitignore` files in subfolders, and lists the folders it skipped.
+- 7ddeb71: New maps no longer carry a `$schema` URL, since the schema was never served there.
+- 0f6296c: `clario impact` lists changed configuration files (package.json, YAML, TOML, .env) that the map doesn't cover, in text, `--json` (as `config`) and `--markdown`.
+- 0e0fa3a: `clario impact` now maps a changed top-level `const`, class or enum to the functions that read it, in the same file and in files that import it, instead of saying no function changed.
+- 6c3484c: The viewer refuses a `POST /api/open` body over 4 KB with 413, reading no more of it than that.
+- 46809fa: `clario query` escapes control characters in the names and messages it prints, as `context` does.
+- 000753c: Routes registered in a loop over a literal list, such as `routes.forEach(([method, path, handler]) => app[method](path, handler))`, now become actions: calls inside a `forEach` callback are read once per row.
+- fc5ef8b: A scan no longer rebuilds the graph for every action: it is indexed once, edge ids are found with a map, and each file is read from disk once by the analyzer. A scan with thousands of actions is linear instead of quadratic.
+- 28ecd70: A file that starts with a shebang or checks whether it is the main module (`require.main === module`, `import.meta.main`) now gets an action named after the file, so scripts without a `bin` entry are mapped.
+- 47f645f: `validate` now rejects a span that ends before it starts and an edge id that is not the sha1 of its edge, as the format already said. Not a format change, so no version bump of the format.
+- a875a1e: `clario view` help now says it serves the map and prints the address, and that only `--open` launches a browser.
+- 0dfb9ff: A scan and `impact` now warn on stderr about a file with a syntax error, naming the file and the first error, and keep scanning.
+
 ## 0.5.1
 
 ### Patch Changes

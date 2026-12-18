@@ -1,5 +1,16 @@
 # @clario/core
 
+## 0.3.3
+
+### Patch Changes
+
+- 0e0fa3a: `clario impact` now maps a changed top-level `const`, class or enum to the functions that read it, in the same file and in files that import it, instead of saying no function changed.
+- fc5ef8b: A scan no longer rebuilds the graph for every action: it is indexed once, edge ids are found with a map, and each file is read from disk once by the analyzer. A scan with thousands of actions is linear instead of quadratic.
+- 28ecd70: A file that starts with a shebang or checks whether it is the main module (`require.main === module`, `import.meta.main`) now gets an action named after the file, so scripts without a `bin` entry are mapped.
+- 0dfb9ff: A scan and `impact` now warn on stderr about a file with a syntax error, naming the file and the first error, and keep scanning.
+- Updated dependencies [47f645f]
+  - @clario/schema@0.3.1
+
 ## 0.3.2
 
 ### Patch Changes
