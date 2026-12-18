@@ -1,4 +1,5 @@
 import type { CgraphDocument, CgraphEdge, CgraphNode } from '@clario/schema';
+import { escapeText } from './escape.ts';
 import { Failure } from './io.ts';
 import { shortName } from './names.ts';
 
@@ -7,9 +8,9 @@ export { shortName };
 const MAX_LISTED = 8;
 
 const ambiguous = (query: string, nodes: readonly CgraphNode[]): Failure => {
-  const listed = nodes.slice(0, MAX_LISTED).map((node) => `  ${node.id}`);
+  const listed = nodes.slice(0, MAX_LISTED).map((node) => `  ${escapeText(node.id)}`);
   return new Failure(
-    `"${query}" matches ${nodes.length} functions. Use the full id:\n${listed.join('\n')}`,
+    `"${escapeText(query)}" matches ${nodes.length} functions. Use the full id:\n${listed.join('\n')}`,
   );
 };
 
@@ -47,8 +48,9 @@ export function findNode(
     aliases,
   );
   if (close.length > 1) throw ambiguous(query, close);
-  const hint = close.length === 1 ? `\nDid you mean:\n  ${(close[0] as CgraphNode).id}` : '';
-  throw new Failure(`No function matches "${query}".${hint}`);
+  const hint =
+    close.length === 1 ? `\nDid you mean:\n  ${escapeText((close[0] as CgraphNode).id)}` : '';
+  throw new Failure(`No function matches "${escapeText(query)}".${hint}`);
 }
 
 export interface Related {
