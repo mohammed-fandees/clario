@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "allowJs": true, "checkJs": true },
-  "include": ["src", "tests", "vitest.config.ts", "../../action/*.mjs", "../../scripts/*.mjs"]
+  "include": ["src", "tests", "vitest.config.ts", "../../action/*.mjs"]
 }

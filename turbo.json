@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": ["fixtures/**", "action/**", "scripts/**"],
+  "globalDependencies": ["fixtures/**", "action/**"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

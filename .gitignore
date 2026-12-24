@@ -12,9 +12,6 @@ coverage/
 
 # Private planning notes; never published
 .private/
-
-# What `pnpm ship` is about to send
-.ship.md
 .vitest/
 test-results/
 playwright-report/
