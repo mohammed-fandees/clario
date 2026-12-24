@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ChangedSpan } from '@clario/core';
+import type { ChangedSpan, LanguageAdapter } from '@clario/core';
 import type { CgraphDocument } from '@clario/schema';
-import ts from 'typescript';
 import { escapeText } from './escape.ts';
+import { adapterOf, LANGUAGES } from './languages.ts';
 
 /** Changed top-level declarations of one file and the functions that read them. */
 export interface TopLevelChange {
@@ -17,50 +17,6 @@ export interface TopLevelChange {
 const wordOf = (name: string): RegExp =>
   new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`);
 
-function boundNames(name: ts.BindingName, into: string[]): void {
-  if (ts.isIdentifier(name)) {
-    into.push(name.text);
-    return;
-  }
-  for (const element of name.elements) {
-    if (ts.isBindingElement(element)) boundNames(element.name, into);
-  }
-}
-
-interface Declaration {
-  names: string[];
-  start: number;
-  end: number;
-  text: string;
-}
-
-/** Variables, classes and enums declared at the top of a file. Functions are nodes of their own. */
-function declarationsOf(file: string, text: string): Declaration[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
-  const found: Declaration[] = [];
-  for (const statement of source.statements) {
-    const names: string[] = [];
-    if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        boundNames(declaration.name, names);
-      }
-    } else if (
-      (ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) &&
-      statement.name
-    ) {
-      names.push(statement.name.text);
-    }
-    if (names.length === 0) continue;
-    found.push({
-      names,
-      start: source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1,
-      end: source.getLineAndCharacterOfPosition(statement.getEnd()).line + 1,
-      text: statement.getText(source),
-    });
-  }
-  return found;
-}
-
 /**
  * Edits outside every function change top-level declarations, which no call edge links to the
  * functions that read them. This finds the changed declarations by parsing the file, follows
@@ -71,6 +27,7 @@ export function topLevelChanges(
   root: string,
   doc: Pick<CgraphDocument, 'modules' | 'nodes'>,
   changes: readonly ChangedSpan[],
+  languages: readonly LanguageAdapter[] = LANGUAGES,
 ): TopLevelChange[] {
   const results: TopLevelChange[] = [];
   const texts = new Map<string, string[]>();
@@ -102,7 +59,8 @@ export function topLevelChanges(
   for (const file of new Set(changes.map((change) => change.file))) {
     const module = doc.modules.find((candidate) => candidate.id === file);
     if (!module) continue;
-    const declarations = declarationsOf(file, linesOf(file).join('\n'));
+    const declarations =
+      adapterOf(file, languages)?.declarations(file, linesOf(file).join('\n')) ?? [];
     const ranges = changes.flatMap((change) => (change.file === file ? [change.lines] : []));
     const functions = doc.nodes.filter(
       (node) =>
@@ -118,11 +76,8 @@ export function topLevelChanges(
     const touched = declarations.filter((declaration) =>
       ranges.some((range) => {
         const [from, to] = range ?? [1, Number.POSITIVE_INFINITY];
-        for (
-          let line = Math.max(from, declaration.start);
-          line <= Math.min(to, declaration.end);
-          line++
-        ) {
+        const [start, end] = declaration.lines;
+        for (let line = Math.max(from, start); line <= Math.min(to, end); line++) {
           if (outside(line)) return true;
         }
         return false;

@@ -83,6 +83,8 @@ discover ─► extract (adapter) ─► link ─► enrich ─► derive ─►
 export interface LanguageAdapter {
   readonly id: string;                       // "js"
   readonly extensions: readonly string[];    // [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]
+  readonly layout: ProjectLayout;            // its manifest, the folders and files to skip, its entry module
+  declarations(file: string, text: string): Declaration[];  // constants, classes… at the top of a file, for impact
   analyze(input: ProjectInput): AnalysisResult;
 }
 
@@ -98,7 +100,9 @@ export function assembleGraph(results: AnalysisResult | AnalysisResult[]): Graph
 
 An adapter analyzes the whole project in one call. For the JS adapter that means one TypeScript program and one checker, so resolving a call across files costs nothing extra. `assembleGraph` merges the results of several adapters, sorts everything into file order, gives each edge its content-hash id, and rejects dangling endpoints or duplicates with a `GraphError` that lists every problem. Per-file caching belongs on top of `analyze` once real projects show it's needed.
 
-Adding Python later means one new package implementing `LanguageAdapter`. Nothing in `core`, `cli` or `viewer` changes.
+Adding a language means one new package implementing `LanguageAdapter` and a line in `LANGUAGES` (`packages/cli/src/languages.ts`), the only place outside an adapter that names one; `tooling/workspace-check` enforces that. Files are given to the adapter of their extension and the results share one graph. `packages/cli/tests/languages.test.ts` runs the CLI's parts with a made-up second language.
+
+Three things are left for the first real second language: a plugin is chosen by package name, and the same name can exist on npm and PyPI, so `pkg:` ids need a registry; `package.json` is still read by name for the project's name and its bins; and the viewer highlights only JavaScript and TypeScript, showing other code as plain text.
 
 ---
 

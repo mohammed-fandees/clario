@@ -139,6 +139,13 @@ export function findEdgeKindChecks(text: string): number[] {
   return text.split('\n').flatMap((line, i) => (EDGE_KIND_CHECK.test(line) ? [i + 1] : []));
 }
 
+/** The one file of the CLI that may name a language. */
+export const LANGUAGE_LIST = 'packages/cli/src/languages.ts';
+
+/** Imports of a language adapter, or of a tool for reading one language. */
+export const findLanguageImports = (text: string): string[] =>
+  [...text.matchAll(/from '(@clario\/lang-[^']+|typescript)'/g)].map((match) => match[1] as string);
+
 /** Imports that tie one plugin to another; what they share belongs in `facts/`. */
 export function findPluginImports(text: string): string[] {
   return [...text.matchAll(/from '(\.{1,2}\/[^']+)'/g)]

@@ -1,7 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { coverage, impact } from '@clario/core';
-import { jsAdapter } from '@clario/lang-js';
 import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
@@ -13,6 +12,7 @@ import { changesSince } from './git.ts';
 import { renderHelp } from './help.ts';
 import { renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
+import { adapterOf } from './languages.ts';
 import { findNode, related, shortName, where } from './query.ts';
 import {
   analyzeFolder,
@@ -189,9 +189,7 @@ export function createMain(io: Io): CommandDef {
       }
       const root = folderOf(io, args.dir);
       const { spans, files, deleted: removed } = changesSince(root, args.base);
-      const deleted = removed.filter((file) =>
-        jsAdapter.extensions.some((ext) => file.endsWith(ext)),
-      );
+      const deleted = removed.filter((file) => adapterOf(file) !== undefined);
       if (deleted.length > 0) {
         io.err(
           `Couldn't map ${plural(deleted.length, 'deleted file')}: ${deleted.join(', ')}. Code that used ${deleted.length === 1 ? 'it' : 'them'} shows up only where it changed too.

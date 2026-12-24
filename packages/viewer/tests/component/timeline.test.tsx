@@ -132,8 +132,11 @@ describe('playing', () => {
     await control('Play').click();
     await expect.element(count()).toHaveTextContent('step 1 / 5');
     await control('Pause').click();
+    await expect.element(control('Play')).toBeVisible();
+    // A slow machine can be a step further by the time the click lands.
+    const paused = count().element().textContent;
     await new Promise((r) => setTimeout(r, 1300));
-    await expect.element(count()).toHaveTextContent('step 1 / 5');
+    expect(count().element().textContent).toBe(paused);
   });
 
   it('starts over from the entry when played again at the end', async () => {

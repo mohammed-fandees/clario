@@ -1,12 +1,14 @@
 export type {
   AnalysisResult,
   CallSite,
+  Declaration,
   EdgeDraft,
   HandedFunction,
   LanguageAdapter,
   ModuleLinks,
   Position,
   ProjectInput,
+  ProjectLayout,
   ValueRef,
 } from './adapter.ts';
 export { type Coverage, coverage } from './derive/coverage.ts';

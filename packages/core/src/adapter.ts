@@ -85,9 +85,39 @@ export interface AnalysisResult {
   programs?: string[];
 }
 
-/** One language. Adding a language means one new package implementing this. */
+/** Something declared at the top of a file that is no function: a constant, a class, an enum. */
+export interface Declaration {
+  names: string[];
+  /** Inclusive 1-based lines. */
+  lines: [start: number, end: number];
+  text: string;
+}
+
+/** What a language's projects look like on disk. */
+export interface ProjectLayout {
+  /** The file that makes a folder a package: `package.json`. */
+  readonly manifest: string;
+  /** Installed code and tool output, skipped wherever they are. */
+  readonly skippedFolders: readonly string[];
+  /** Folders skipped only beside a manifest, since deeper they are usually source, and what they hold. */
+  readonly besideManifest: Readonly<Record<string, string>>;
+  /** Gitignore-style patterns for files that aren't part of how the product runs. */
+  readonly excludes: readonly string[];
+  /** The module other packages get when they import this one, relative to its folder. */
+  readonly entryModule: RegExp;
+  /** The package's name, from the text of its manifest. */
+  packageName(manifest: string): string | undefined;
+}
+
+/**
+ * One language: all of what Clario knows about it. Adding one means a package that implements
+ * this, and a line in the CLI's `LANGUAGES`.
+ */
 export interface LanguageAdapter {
   readonly id: string;
   readonly extensions: readonly string[];
+  readonly layout: ProjectLayout;
+  /** What a file declares at its top level besides functions. */
+  declarations(file: string, text: string): Declaration[];
   analyze(input: ProjectInput): AnalysisResult;
 }

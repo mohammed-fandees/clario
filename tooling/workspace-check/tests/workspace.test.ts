@@ -5,7 +5,9 @@ import {
   findBoundaryViolations,
   findConventionViolations,
   findEdgeKindChecks,
+  findLanguageImports,
   findPluginImports,
+  LANGUAGE_LIST,
   loadSources,
   loadWorkspacePackages,
   type WorkspacePackage,
@@ -157,6 +159,17 @@ describe('findEdgeKindChecks', () => {
   });
 });
 
+describe('findLanguageImports', () => {
+  it('finds adapters and the TypeScript compiler, not other packages', () => {
+    const text = [
+      "import { jsAdapter } from '@clario/lang-js';",
+      "import ts from 'typescript';",
+      "import type { LanguageAdapter } from '@clario/core';",
+    ].join('\n');
+    expect(findLanguageImports(text)).toEqual(['@clario/lang-js', 'typescript']);
+  });
+});
+
 describe('findPluginImports', () => {
   it('allows packages and shared facts, and nothing of another plugin or the runner', () => {
     const text = [
@@ -184,6 +197,14 @@ describe('this repository', () => {
       findEdgeKindChecks(text).map((line) => `${file}:${line}`),
     );
     expect(found).toEqual([]);
+  });
+
+  it('names a language in one place outside its adapter', () => {
+    const readers = ['core', 'detectors', 'cli', 'viewer'].flatMap((name) => [
+      ...loadSources(name),
+    ]);
+    const naming = readers.filter(([, text]) => findLanguageImports(text).length > 0);
+    expect(naming.map(([file]) => file)).toEqual([LANGUAGE_LIST]);
   });
 
   it('keeps every plugin on its own', () => {
