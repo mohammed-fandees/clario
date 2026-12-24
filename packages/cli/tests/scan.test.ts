@@ -41,6 +41,21 @@ describe('clario scan', () => {
     );
   });
 
+  it('finds Express routes when the types of Express are installed', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"typed","dependencies":{"express":"^5.0.0"}}',
+      'node_modules/@types/express/package.json':
+        '{"name":"@types/express","version":"5.0.0","types":"index.d.ts"}',
+      'node_modules/@types/express/index.d.ts': 'export default function express(): any;',
+      'src/app.ts':
+        "import express from 'express';\nconst app = express();\napp.get('/users', (req, res) => res.end());\n",
+    });
+    expect((await clario(['scan'], { cwd: dir })).code).toBe(0);
+    const { actions, nodes } = JSON.parse(read(dir));
+    expect(actions.map((action: { name: string }) => action.name)).toEqual(['GET /users']);
+    expect(nodes.map((node: { id: string }) => node.id)).toContain('pkg:express#default');
+  });
+
   it('scans the folder it is given and writes the file there', async () => {
     const dir = copyFixture('express-auth');
     const result = await clario(['scan', dir], { cwd: join(dir, 'src') });

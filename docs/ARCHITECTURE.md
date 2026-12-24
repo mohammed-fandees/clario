@@ -173,7 +173,7 @@ One TypeScript program per project, with the project's own `tsconfig.json` or `j
 Each import specifier resolves in this order:
 
 1. Node built-in (`fs`, `node:fs/promises`) → `pkg:node:<name>`.
-2. TypeScript resolution → a project file, or `pkg:<package name>` when it lands in `node_modules`. A project file that isn't in the scanned list (ignored, generated) becomes `unresolved:<specifier>`, so the document never points at a module it doesn't contain.
+2. TypeScript resolution → a project file, or `pkg:<package name>` when it lands in `node_modules`. When only the types of a package resolve, it goes by the package they describe: `@types/express` is `pkg:express`. A project file that isn't in the scanned list (ignored, generated) becomes `unresolved:<specifier>`, so the document never points at a module it doesn't contain.
 3. Bundler aliases passed in by the caller (`{ "~": "src" }`, matched exactly or as a `~/` prefix, longest first). They come from `clario.config.ts` for aliases tsconfig doesn't know (Vite/webpack `resolve.alias`).
 4. A specifier that is a valid npm name → `pkg:<name>` (the package isn't installed, but the intent is clear).
 5. Anything else → `unresolved:<specifier>`. Never a crash.

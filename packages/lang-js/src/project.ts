@@ -81,7 +81,8 @@ export function createProject({
     const { resolvedModule } = ts.resolveModuleName(specifier, containingFile, options, host);
     if (!resolvedModule) return null;
     if (resolvedModule.isExternalLibraryImport) {
-      return `pkg:${resolvedModule.packageId?.name ?? packageName(specifier) ?? specifier}`;
+      const installed = resolvedModule.packageId?.name;
+      return `pkg:${installed ? typedPackage(installed) : (packageName(specifier) ?? specifier)}`;
     }
     const path = toProjectPath(resolvedModule.resolvedFileName);
     return known.has(path) ? path : `unresolved:${specifier}`;
@@ -154,6 +155,13 @@ function compilerOptions(root: string): ts.CompilerOptions {
     noLib: true,
     types: [],
   };
+}
+
+/** `@types/express` describes `express`, and `@types/babel__core` describes `@babel/core`. */
+function typedPackage(name: string): string {
+  const described = /^@types\/(.+)$/.exec(name)?.[1];
+  if (!described) return name;
+  return described.includes('__') ? `@${described.replace('__', '/')}` : described;
 }
 
 function packageName(specifier: string): string | null {
