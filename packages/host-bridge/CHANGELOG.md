@@ -1,5 +1,11 @@
 # @clario/host-bridge
 
+## 0.4.0
+
+### Minor Changes
+
+- b270ec1: Slow work shows a progress bar. In the terminal, `clario scan` and `clario impact` say how far they are; nothing is drawn in CI, in a pipe or with `--json`. In the viewer, so do reading the map, laying out a path, loading code and taking in a new scan.
+
 ## 0.3.3
 
 ### Patch Changes
