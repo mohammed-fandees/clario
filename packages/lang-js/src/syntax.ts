@@ -9,6 +9,9 @@ const MAX_ARG_LENGTH = 40;
 
 const PROMISE_GROUPS = new Set(['all', 'allSettled', 'any', 'race']);
 
+/** `const unsubscribe = listen(fn)`: a name for what ends something, not for `fn`. */
+export const ENDERS = /^(?:un[a-z]|off$|stop|dispose|cancel|cleanup|teardown)/;
+
 /** `import(name)` or `require(name)` with a specifier only known at runtime. */
 export function isComputedLoad(call: ts.CallExpression): boolean {
   const isLoader =
