@@ -109,6 +109,36 @@ describe('values at a call', () => {
   });
 });
 
+describe('a function that only imports a file', () => {
+  const files = (load: string) => ({
+    'page.js': 'export function Page() {}\nexport default function Main() {}\n',
+    'a.js': `use(${load});`,
+  });
+  const loaded = (load: string) => {
+    const [value] = used(files(load));
+    return value?.kind === 'function' ? value.loads : value;
+  };
+  const page = { kind: 'function', node: 'page.js#Page' };
+
+  it('says which export it gives', () => {
+    expect(loaded("() => import('./page.js')")).toMatchObject({ node: 'page.js#Main' });
+    expect(loaded("() => import('./page.js').then((m) => m.Page)")).toEqual(page);
+    expect(loaded("() => import('./page.js').then((m) => ({ default: m.Page }))")).toEqual(page);
+  });
+
+  it('says nothing when it does more, or when the file has no such export', () => {
+    for (const load of [
+      "() => import('./page.js').then((m) => m.Gone)",
+      "() => import('./gone.js')",
+      "() => { track(); return import('./page.js'); }",
+      "() => import('./page.js').then((m) => wrap(m.Page))",
+      '() => 1',
+    ]) {
+      expect(loaded(load)).toBeUndefined();
+    }
+  });
+});
+
 describe('require used in place', () => {
   it('is what the file exports: a value, or a function that can be called', () => {
     const { calls, edges } = analyze({

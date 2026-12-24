@@ -3,7 +3,15 @@ import ts from 'typescript';
 import { calleeLabel, unwrap } from './extract.ts';
 import { loopRows } from './loops.ts';
 import type { Names } from './names.ts';
-import { calleeName, position, requiredModule, setValue, shorten, tagName } from './syntax.ts';
+import {
+  calleeName,
+  importedBy,
+  position,
+  requiredModule,
+  setValue,
+  shorten,
+  tagName,
+} from './syntax.ts';
 
 /** How many variable initializers deep a value is followed; enough for `const app = express()`. */
 const MAX_BINDING_DEPTH = 6;
@@ -41,6 +49,7 @@ export class Values {
     if (target) {
       site.target = target.kind === 'project' ? target.id : `${target.module}#${target.path}`;
     }
+    if (!target && ts.isIdentifier(callee)) site.callable = this.valueOf(callee, owner, 0);
     const result = target?.kind === 'project' && !isNew ? this.returnedBy(target.id) : null;
     if (result) site.result = result;
     if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
@@ -121,7 +130,10 @@ export class Values {
       return { kind: 'call', site };
     }
     const fn = this.names.functionTarget(value);
-    if (fn) return { kind: 'function', node: fn };
+    if (fn) {
+      const loads = this.loadedBy(value, depth);
+      return loads ? { kind: 'function', node: fn, loads } : { kind: 'function', node: fn };
+    }
     const name = calleeName(value);
     const symbol = name && this.names.checker.getSymbolAtLocation(name);
     const named = symbol && this.valueOfSymbol(symbol, depth);
@@ -131,6 +143,21 @@ export class Values {
       return { kind: 'package', target: `${external.module}#${external.path}` };
     }
     return { kind: 'unknown', text: shorten(value.getText()) };
+  }
+
+  /**
+   * The export `() => import('./page')` gives: the default one, or the one picked by
+   * `.then((m) => m.Page)` or `.then((m) => ({ default: m.Page }))`.
+   */
+  private loadedBy(value: ts.Expression, depth: number): ValueRef | null {
+    if (depth >= MAX_BINDING_DEPTH || !ts.isArrowFunction(value)) return null;
+    const found = importedBy(value);
+    const file = found && this.names.checker.getSymbolAtLocation(found.specifier);
+    const symbol =
+      file && this.names.checker.getExportsOfModule(file).find((item) => item.name === found.name);
+    if (!symbol) return null;
+    const node = this.names.functionOfSymbol(symbol, false);
+    return node ? { kind: 'function', node } : this.valueOfSymbol(symbol, depth + 1);
   }
 
   private objectOf(value: ts.ObjectLiteralExpression, owner: string, depth: number): ValueRef {

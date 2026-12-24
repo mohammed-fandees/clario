@@ -80,6 +80,7 @@ export class Markup {
         }
       }
     }
+    if (args.length > 0) site.written = args;
     if (component) {
       this.addEdge({
         from: owner(),

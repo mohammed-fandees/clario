@@ -151,3 +151,49 @@ export function position(sourceFile: ts.SourceFile, node: ts.Node): Position {
   const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
   return [line + 1, character];
 }
+
+/** The file an arrow function does nothing but import, and the name of the export it gives. */
+export function importedBy(
+  fn: ts.ArrowFunction,
+): { specifier: ts.StringLiteralLike; name: string } | null {
+  let load = ts.isBlock(fn.body) ? null : unwrap(fn.body);
+  let name = 'default';
+  if (
+    load &&
+    ts.isCallExpression(load) &&
+    ts.isPropertyAccessExpression(load.expression) &&
+    load.expression.name.text === 'then'
+  ) {
+    const picked = load.arguments[0] && pickedExport(load.arguments[0]);
+    if (!picked) return null;
+    name = picked;
+    load = unwrap(load.expression.expression);
+  }
+  if (!load || !ts.isCallExpression(load)) return null;
+  const [specifier] = load.arguments;
+  return load.expression.kind === ts.SyntaxKind.ImportKeyword &&
+    specifier &&
+    ts.isStringLiteralLike(specifier)
+    ? { specifier, name }
+    : null;
+}
+
+/** `Page` in `(m) => m.Page` and `(m) => ({ default: m.Page })`. */
+function pickedExport(pick: ts.Expression): string | null {
+  if (!ts.isArrowFunction(pick) || ts.isBlock(pick.body)) return null;
+  const [module] = pick.parameters;
+  if (!module || !ts.isIdentifier(module.name)) return null;
+  let value = unwrap(pick.body);
+  if (ts.isObjectLiteralExpression(value)) {
+    const [property] = value.properties;
+    if (value.properties.length !== 1 || !property || !ts.isPropertyAssignment(property)) {
+      return null;
+    }
+    value = unwrap(property.initializer);
+  }
+  return ts.isPropertyAccessExpression(value) &&
+    ts.isIdentifier(value.expression) &&
+    value.expression.text === module.name.text
+    ? value.name.text
+    : null;
+}
