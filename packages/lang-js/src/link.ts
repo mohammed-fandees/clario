@@ -13,6 +13,7 @@ import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { isStackOverflow, TOO_DEEP } from './guard.ts';
 import { SCRIPT_KINDS } from './languages.ts';
 import { layout } from './layout.ts';
+import { isElement, Markup } from './markup.ts';
 import { Names, type Target } from './names.ts';
 import { isProgram } from './programs.ts';
 import { createProject } from './project.ts';
@@ -100,6 +101,7 @@ class Linker {
   private readonly calls: CallSite[] = [];
   private readonly lostCalls = new Set<string>();
   private readonly values: Values;
+  private readonly markup: Markup;
 
   constructor(
     private readonly names: Names,
@@ -107,6 +109,12 @@ class Linker {
   ) {
     this.nodesById = new Map(nodes.map((node) => [node.id, node]));
     this.values = new Values(names);
+    this.markup = new Markup(
+      names,
+      this.values,
+      (expression, sourceFile) => this.functionsIn(expression, sourceFile),
+      (edge) => this.addEdge(edge),
+    );
   }
 
   linkFile(sourceFile: ts.SourceFile, id: string): void {
@@ -116,6 +124,8 @@ class Linker {
       const current = declared ? () => declared : owner;
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
         this.linkCall(node, sourceFile, id, current);
+      } else if (isElement(node)) {
+        this.calls.push(this.markup.link(node, sourceFile, current));
       }
       ts.forEachChild(node, (child) => visit(child, current));
     };
@@ -123,6 +133,7 @@ class Linker {
   }
 
   finish(): { nodes: CgraphNode[]; edges: EdgeDraft[]; calls: CallSite[] } {
+    this.markup.finish();
     const calls = [...this.calls].sort(
       (a, b) =>
         compare(a.module, b.module) || compare(a.at[0], b.at[0]) || compare(a.at[1], b.at[1]),
@@ -195,12 +206,17 @@ class Linker {
       if (args.length > 0) edge.args = args.map((arg, i) => argument(arg, i, params, sourceFile));
       this.addEdge(edge);
     }
-    if (reached.length === 0 && ts.isCallExpression(call) && this.names.isLostCall(callee)) {
+    if (reached.length === 0 && ts.isCallExpression(call)) {
+      const isLost = this.names.isLostCall(callee);
       // Told once per function: a translation helper called on every line is one unknown, not fifty.
       const via = calleeLabel(callee);
-      const key = `${owner()}|${via}`;
-      if (!this.lostCalls.has(key)) this.addDynamic(owner(), moduleId, at, via);
-      this.lostCalls.add(key);
+      const from = owner();
+      const report = (): void => {
+        const key = `${from}|${via}`;
+        if (!this.lostCalls.has(key)) this.addDynamic(from, moduleId, at, via);
+        this.lostCalls.add(key);
+      };
+      if (!this.markup.callsProp(callee, isLost ? report : undefined) && isLost) report();
     }
 
     const handed: HandedFunction[] = [];

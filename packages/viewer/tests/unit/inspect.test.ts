@@ -194,3 +194,20 @@ describe('describeCall', () => {
     });
   });
 });
+
+describe('a component on a path', () => {
+  const doc = expressAuthGraph();
+  const edge = doc.edges.find((item) => item.to === 'src/repo/users.js#findByEmail');
+  if (!edge) throw new Error('fixture changed');
+  Object.assign(edge, { kind: 'renders', args: [{ expr: 'save', param: 'onSave' }] });
+
+  it('shows its props by name', () => {
+    expect(describeCall(edge)).toEqual({ args: 'onSave=save' });
+    const index = buildGraphIndex(doc);
+    const action = index.actionsById.get('act:POST /auth/login');
+    if (!action) throw new Error('fixture changed');
+    expect(describeNode(index, action, edge.to)?.received.rows).toEqual([
+      { label: 'onSave', value: 'save' },
+    ]);
+  });
+});

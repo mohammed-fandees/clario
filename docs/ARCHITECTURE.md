@@ -165,6 +165,11 @@ The work is split by question: `names.ts` says what a name stands for (a project
 | `obj[key]()`, `import(name)`, `require(name)` | `dynamic` to the module's `<dynamic>` node, with the callee in `via` when it has one | unknown |
 | A call to something the project declares, whose code isn't found (`props.onSave()`) | the same, once per caller and callee | unknown |
 
+| `<Dialog title="x" />` where `Dialog` is a component of the project, function or class | `renders` from the component that wrote it, with the props as arguments. Elements (`<div>`) and components of packages give none | certain |
+| `<Dialog onSave={save} />`, `<button onClick={save}>`, both sides of `ready ? save : undefined` | `invokes` from the component that wrote it to `save` | likely; guess inside an object, or when the component isn't seen using the prop |
+
+A function given as a prop belongs to the component that wrote the element, not to the one that calls `onSave()`. A shared dialog would otherwise lead every screen that uses it to the handlers of all the others. In the dialog itself the call is not counted as unknown, as long as some element gives the prop.
+
 Every edge carries its call site in `at` and, for calls, the argument text (40 chars at most) mapped to the callee's parameter names (rest parameters included). Top-level code calls from a `<module>` node (`module-init`), added only for modules whose top level calls something. Globals, built-in methods and values of unknown type produce no edge, and neither does a call to a plain parameter: the callers that pass a function account for it. A call inside `list.forEach(([a, b]) => …)` or `list.forEach(({ a, b }) => …)`, where `list` is an array literal or a variable initialized to one (at most 200 rows), also yields one call fact per row with the parameters replaced by the row's values, so `routes.forEach(([method, path, handler]) => app[method](path, handler))` registers every route in the list. Any other list gives no extra facts.
 
 ### 4.3 Module resolution
@@ -216,8 +221,11 @@ Plugins never see syntax. Each adapter also returns `calls`: every call site as 
   - `package`: a package export used as is.
   - `call`: for chains.
   - `list`: an array literal, with its items.
+  - `object`: an object literal, by property.
   - `parameter`: what the function around the call is given, by function and position.
   - `function`, `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
+- `element`: set for markup, which is a call with one `object` of props.
+- `callable`: for markup, the value behind the tag when the name leads to no function (`const Page = memo(View)`).
 - `result`: for a call to a project function, the value it returns, when that can be told.
 
 A name is followed to what it was set to: a variable, an object or class property (also one the constructor sets), an export, or `require('./file')` used in place.

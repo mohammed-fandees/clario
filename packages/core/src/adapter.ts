@@ -39,6 +39,8 @@ export type ValueRef =
   /** A constant string. Parts only known at runtime stay as written: `${config.prefix}/users`. */
   | { kind: 'string'; value: string }
   | { kind: 'list'; items: ValueRef[] }
+  /** An object literal, or the props of an element. What is spread into it is left out. */
+  | { kind: 'object'; props: Readonly<Record<string, ValueRef>> }
   /** What the function `node` is given as its argument number `index`. */
   | { kind: 'parameter'; node: string; index: number }
   | { kind: 'unknown'; text: string };
@@ -59,6 +61,10 @@ export interface CallSite {
   args: ValueRef[];
   /** What the project function it calls returns, when that can be told. */
   result?: ValueRef;
+  /** Markup, `<Dialog onSave={save} />`: its only argument is an object with the props. */
+  element?: true;
+  /** For an element, the value behind its tag when the name leads to no function: `const Page = memo(View)`. */
+  callable?: ValueRef;
   /** The type of the receiver, named by where it is declared, when that can be told. */
   receiverType?: string;
   /**
@@ -73,6 +79,8 @@ export interface HandedFunction {
   node: string;
   /** Which argument it is, or is inside. */
   argument: number;
+  /** The prop it is given as, for an element. */
+  prop?: string;
   at: Position;
 }
 

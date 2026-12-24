@@ -11,6 +11,7 @@ import {
   MODULE_INIT,
   position,
   requiredModule,
+  tagName,
 } from './syntax.ts';
 
 type Confidence = EdgeDraft['confidence'];
@@ -199,6 +200,63 @@ export class Names {
       if (variable && this.makerOf(variable)) return false;
     }
     return true;
+  }
+
+  /** The function a tag renders: the component itself, or the `render` of a class. */
+  componentOf(tag: ts.JsxTagNameExpression): string | null {
+    const name = tagName(tag);
+    const symbol = name && this.checker.getSymbolAtLocation(name);
+    if (!symbol) return null;
+    const resolved =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    const made = resolved.declarations?.find(ts.isClassLike);
+    if (!made) return this.functionOfSymbol(resolved, false);
+    const render = made.members.find(
+      (member) => member.name && ts.isIdentifier(member.name) && member.name.text === 'render',
+    );
+    return render ? this.functionOfDeclaration(render, false) : null;
+  }
+
+  /**
+   * The prop an expression reads, when it is one of a component's: `props.onSave`, or `onSave`
+   * taken apart in the parameters or from `props` in the body.
+   */
+  propOf(expression: ts.Expression): { component: string; prop: string } | null {
+    if (ts.isPropertyAccessExpression(expression)) {
+      const component = this.componentGiven(unwrap(expression.expression));
+      return component ? { component, prop: expression.name.text } : null;
+    }
+    if (!ts.isIdentifier(expression)) return null;
+    const declaration = this.checker.getSymbolAtLocation(expression)?.valueDeclaration;
+    if (!declaration || !ts.isBindingElement(declaration)) return null;
+    const pattern = declaration.parent;
+    const key = declaration.propertyName ?? declaration.name;
+    if (
+      declaration.dotDotDotToken ||
+      !ts.isObjectBindingPattern(pattern) ||
+      !ts.isIdentifier(key)
+    ) {
+      return null;
+    }
+    const holder = pattern.parent;
+    const component = ts.isParameter(holder)
+      ? this.functionGiven(holder)
+      : ts.isVariableDeclaration(holder) && holder.initializer
+        ? this.componentGiven(unwrap(holder.initializer))
+        : null;
+    return component ? { component, prop: key.text } : null;
+  }
+
+  /** The function `props` is the first parameter of. */
+  private componentGiven(expression: ts.Expression): string | null {
+    if (!ts.isIdentifier(expression)) return null;
+    const declaration = this.checker.getSymbolAtLocation(expression)?.valueDeclaration;
+    return declaration && ts.isParameter(declaration) ? this.functionGiven(declaration) : null;
+  }
+
+  private functionGiven(parameter: ts.ParameterDeclaration): string | null {
+    const fn = parameter.parent;
+    return fn.parameters[0] === parameter ? (this.declarations.get(fn) ?? null) : null;
   }
 
   /** The declared type of an expression, named by where it is declared so files agree. */

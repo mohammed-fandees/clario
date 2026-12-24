@@ -45,8 +45,10 @@ const PACKAGE_PREFIX = /^(pkg|unresolved):/;
 
 /** What a step hands over, or why there is nothing to show. */
 export function describeCall(edge: CgraphEdge): { args?: string; note?: string } {
-  const { direct, note } = edgeBehavior(edge.kind);
-  const args = direct ? (edge.args ?? []).map((arg) => arg.expr).join(', ') : '';
+  const { args: order, note } = edgeBehavior(edge.kind);
+  const args = (order ? (edge.args ?? []) : [])
+    .map((arg) => (order === 'by-name' ? `${arg.param}=${arg.expr}` : arg.expr))
+    .join(', ');
   return args ? { args } : { note: note(edge.via) };
 }
 
@@ -131,9 +133,14 @@ export function describeNode(
   const supplied = new Map(
     (inEdge?.args ?? []).flatMap((arg) => (arg.param ? [[arg.param, arg.expr] as const] : [])),
   );
-  const rows: ReceivedRow[] = node.params?.length
-    ? node.params.map((param) => ({ label: param, value: supplied.get(param) ?? null }))
-    : (inEdge?.args ?? []).map((arg, i) => ({ label: `arg ${i + 1}`, value: arg.expr }));
+  const byName = inEdge !== undefined && edgeBehavior(inEdge.kind).args === 'by-name';
+  const rows: ReceivedRow[] =
+    node.params?.length && !byName
+      ? node.params.map((param) => ({ label: param, value: supplied.get(param) ?? null }))
+      : (inEdge?.args ?? []).map((arg, i) => ({
+          label: arg.param ?? `arg ${i + 1}`,
+          value: arg.expr,
+        }));
 
   return {
     node,
@@ -153,7 +160,7 @@ export function describeNode(
       rows,
       missing: getsRequest
         ? entrySource(action)
-        : inEdge && !edgeBehavior(inEdge.kind).direct
+        : inEdge && !edgeBehavior(inEdge.kind).args
           ? 'set by the code that runs it'
           : 'not passed',
     },

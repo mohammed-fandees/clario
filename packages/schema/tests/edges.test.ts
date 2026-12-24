@@ -6,14 +6,24 @@ const kinds = (matches: (kind: string) => boolean) => EDGE_KINDS.filter(matches)
 describe('edgeBehavior', () => {
   it('says along which edges execution moves', () => {
     const follow = (value: string) => kinds((kind) => edgeBehavior(kind).follow === value);
-    expect(follow('always')).toEqual(['call', 'new', 'invokes', 'then', 'event', 'dynamic']);
+    expect(follow('always')).toEqual([
+      'call',
+      'new',
+      'invokes',
+      'then',
+      'event',
+      'renders',
+      'dynamic',
+    ]);
     expect(follow('on-path')).toEqual(['next']);
     expect(follow('never')).toEqual(['passes']);
   });
 
-  it('says which are written calls, which set things up, which chain and which are lost', () => {
-    expect(kinds((kind) => edgeBehavior(kind).direct === true)).toEqual(['call', 'new']);
-    expect(kinds((kind) => edgeBehavior(kind).registers === true)).toEqual(['invokes']);
+  it('says which are plain calls, which show arguments, which set things up, which chain and which are lost', () => {
+    expect(kinds((kind) => edgeBehavior(kind).plain === true)).toEqual(['call', 'new']);
+    expect(kinds((kind) => edgeBehavior(kind).args === 'by-parameter')).toEqual(['call', 'new']);
+    expect(kinds((kind) => edgeBehavior(kind).args === 'by-name')).toEqual(['renders']);
+    expect(kinds((kind) => edgeBehavior(kind).registers === true)).toEqual(['invokes', 'renders']);
     expect(kinds((kind) => edgeBehavior(kind).chains === true)).toEqual(['next']);
     expect(kinds((kind) => edgeBehavior(kind).lost === true)).toEqual(['dynamic']);
   });

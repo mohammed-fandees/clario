@@ -1,4 +1,4 @@
-# `.cgraph` format — v1.3.0
+# `.cgraph` format — v1.4.0
 
 The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
 
@@ -44,7 +44,7 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `node.kind` | `function`, `method`, `callback`, `constructor`, `module-init`, `external`, `dynamic` |
 | `node.modifiers` | `static`, `get`, `set`, `private` |
 | `node.tags` | `utility`, `entry`, `test`, `generated`, `deprecated`, or a namespaced custom tag `x-<namespace>:<tag>` |
-| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (runs a function it was given; from the caller itself when the code that runs it is outside the project), `then`, `event`, `next` (a middleware hands the request over to what runs after it; since 1.3), `dynamic` |
+| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (runs a function it was given; from the caller itself when the code that runs it is outside the project), `then`, `event`, `next` (a middleware hands the request over to what runs after it; since 1.3), `renders` (a component renders another; `args` are its props, each with its name in `param`; since 1.4), `dynamic` |
 | `edge.confidence` | `certain`, `likely`, `guess`, `unknown` |
 | `trigger.kind` | `http`, `cli`, `event`, `ui`, `cron`, `bin`, `export`, `test` |
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
@@ -108,7 +108,7 @@ Type-only imports and exports are left out: they don't exist at runtime. `module
 
 | `follow` | Kinds | Meaning |
 |---|---|---|
-| `always` | `call`, `new`, `invokes`, `then`, `event`, `dynamic` | execution moves along it wherever it is |
+| `always` | `call`, `new`, `invokes`, `then`, `event`, `renders`, `dynamic` | execution moves along it wherever it is |
 | `on-path` | `next`, and any kind this version doesn't know | follow it only where an action's `steps` list it |
 | `never` | `passes` | a function is handed over, nothing runs |
 

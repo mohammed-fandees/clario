@@ -142,7 +142,7 @@ describe('parseCgraph — structure', () => {
       {
         kind: 'schema',
         path: '/edges/0/kind',
-        message: 'must be one of: call, new, passes, invokes, then, event, next, dynamic',
+        message: 'must be one of: call, new, passes, invokes, then, event, next, renders, dynamic',
       },
     ]);
   });
@@ -275,7 +275,7 @@ describe('parseCgraph — versions', () => {
 describe('types', () => {
   it('exposes precise unions for enumerations', () => {
     expectTypeOf<CgraphEdge['kind']>().toEqualTypeOf<
-      'call' | 'new' | 'passes' | 'invokes' | 'then' | 'event' | 'next' | 'dynamic'
+      'call' | 'new' | 'passes' | 'invokes' | 'then' | 'event' | 'next' | 'renders' | 'dynamic'
     >();
     expectTypeOf<CgraphEdge['confidence']>().toEqualTypeOf<
       'certain' | 'likely' | 'guess' | 'unknown'

@@ -53,7 +53,7 @@ function neighbours(
   }
   return [...found.values()].map((item) => {
     const other = nodes.get(item.id);
-    const kind = edgeBehavior(item.kind).direct
+    const kind = edgeBehavior(item.kind).plain
       ? ''
       : ` [${[item.kind, item.via].filter(Boolean).join(' ')}]`;
     const place =

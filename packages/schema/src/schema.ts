@@ -1,7 +1,7 @@
 import Type, { type Static, type TSchema } from 'typebox';
 
 export const CGRAPH_FORMAT = 'cgraph';
-export const CGRAPH_FORMAT_VERSION = '1.3.0';
+export const CGRAPH_FORMAT_VERSION = '1.4.0';
 export const CGRAPH_SCHEMA_URL = 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json';
 
 export const NODE_KINDS = [
@@ -25,6 +25,7 @@ export const EDGE_KINDS = [
   'then',
   'event',
   'next',
+  'renders',
   'dynamic',
 ] as const;
 export const CONFIDENCE_LEVELS = ['certain', 'likely', 'guess', 'unknown'] as const;

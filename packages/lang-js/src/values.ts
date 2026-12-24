@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { calleeLabel, unwrap } from './extract.ts';
 import { loopRows } from './loops.ts';
 import type { Names } from './names.ts';
-import { calleeName, position, requiredModule, setValue, shorten } from './syntax.ts';
+import { calleeName, position, requiredModule, setValue, shorten, tagName } from './syntax.ts';
 
 /** How many variable initializers deep a value is followed; enough for `const app = express()`. */
 const MAX_BINDING_DEPTH = 6;
@@ -103,6 +103,9 @@ export class Values {
       );
       return { kind: 'list', items };
     }
+    if (ts.isObjectLiteralExpression(value)) return this.objectOf(value, owner, depth);
+    const element = markupIn(value);
+    if (element) return { kind: 'call', site: this.describeElement(element, owner) };
     const required = requiredModule(value);
     if (required) {
       const symbol = this.names.requiredSymbol(required);
@@ -128,6 +131,29 @@ export class Values {
       return { kind: 'package', target: `${external.module}#${external.path}` };
     }
     return { kind: 'unknown', text: shorten(value.getText()) };
+  }
+
+  private objectOf(value: ts.ObjectLiteralExpression, owner: string, depth: number): ValueRef {
+    const props: Record<string, ValueRef> = {};
+    if (depth >= MAX_BINDING_DEPTH) return { kind: 'object', props };
+    for (const property of value.properties) {
+      const name = property.name && propertyName(property.name);
+      if (name === undefined) continue;
+      if (ts.isPropertyAssignment(property)) {
+        props[name] = this.valueOf(property.initializer, owner, depth + 1);
+      } else if (ts.isShorthandPropertyAssignment(property)) {
+        const symbol = this.names.checker.getShorthandAssignmentValueSymbol(property);
+        const fn = symbol && this.names.functionOfSymbol(symbol, false);
+        const named = symbol && this.valueOfSymbol(symbol, depth + 1);
+        props[name] = fn
+          ? { kind: 'function', node: fn }
+          : (named ?? { kind: 'unknown', text: name });
+      } else {
+        const node = this.names.declarations.get(property);
+        if (node) props[name] = { kind: 'function', node };
+      }
+    }
+    return { kind: 'object', props };
   }
 
   /** A string built from constants, with the parts nobody can tell left as written. */
@@ -202,6 +228,39 @@ export class Values {
     return ref;
   }
 
+  /** An element as a fact: a call to its component with one object of props. */
+  describeElement(element: ts.JsxOpeningLikeElement, owner: string): CallSite {
+    const cached = this.sites.get(element);
+    if (cached) return cached;
+    const site: CallSite = {
+      module: this.names.moduleOf(element),
+      owner,
+      callee: `<${element.tagName.getText()}>`,
+      element: true,
+      args: [],
+      at: position(element.getSourceFile(), element),
+    };
+    this.sites.set(element, site);
+    this.describing.add(site);
+    const props: Record<string, ValueRef> = {};
+    for (const attribute of element.attributes.properties) {
+      if (!ts.isJsxAttribute(attribute)) continue;
+      const { initializer } = attribute;
+      const value =
+        initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
+      if (value) props[attribute.name.getText()] = this.valueOf(value, owner, 0);
+    }
+    site.args = [{ kind: 'object', props }];
+    const tag = tagName(element.tagName);
+    const component = this.names.componentOf(element.tagName);
+    const external = tag && !component ? this.names.externalTarget(tag) : null;
+    if (component) site.target = component;
+    else if (external?.kind === 'external') site.target = `${external.module}#${external.path}`;
+    else if (tag) site.callable = this.valueOf(tag, owner, 0);
+    this.describing.delete(site);
+    return site;
+  }
+
   /** The value of a function's last `return` that says anything. */
   private returnedBy(id: string): ValueRef | null {
     const known = this.returned.get(id);
@@ -224,4 +283,14 @@ export class Values {
     this.returned.set(id, result);
     return result;
   }
+}
+
+/** The element an expression is, when it is markup. */
+function markupIn(value: ts.Expression): ts.JsxOpeningLikeElement | null {
+  if (ts.isJsxElement(value)) return value.openingElement;
+  return ts.isJsxSelfClosingElement(value) ? value : null;
+}
+
+function propertyName(name: ts.PropertyName): string | undefined {
+  return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
 }
