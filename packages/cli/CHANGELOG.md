@@ -1,5 +1,17 @@
 # clario
 
+## 0.14.0
+
+### Minor Changes
+
+- ce83eca: Fewer repeated actions. Handlers of one component that do the same thing on the same event are one action, and still found by `clario impact` whichever of them changes. Actions of different apps that share a name say where they are from: `/login (admin)`, `/login (web)`. `clario context /login` lists them to pick from. The list says how many there are (`×11`), and the inspector and `clario context` name them.
+- ce83eca: The viewer walks views: a view is one card you go into, the breadcrumb leads back, and a switch shows the page split into its views or combined. Views are listed under the open page. Long paths open at a size that can be read, and the list scrolls to the action a link opens. Views that most pages share, such as dialogs, are listed apart from a page's own.
+- f5bb74f: Long paths are split into views, one per big component or hook, each told once. `clario context` prints a page with its views named, one view by its id (`view:WalkInSheet`), or everything in place with `--whole`. `clario impact` says where in a page a change is: `/dashboard in QueueTodayPanel > WalkInSheet`. Set `views` in `clario.config.json` to change the sizes, or to `false` for whole paths. The format is 1.5.
+
+### Patch Changes
+
+- ce83eca: Aliases are also found when the root `tsconfig.json` only refers to the config that has them, as Vite projects do.
+
 ## 0.13.0
 
 ### Minor Changes
