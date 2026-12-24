@@ -1,5 +1,11 @@
 # clario
 
+## 0.15.1
+
+### Patch Changes
+
+- 1ed417e: Ctrl+C stops `clario scan` and `clario impact` at once. They used to carry on to the end and write the map anyway.
+
 ## 0.15.0
 
 ### Minor Changes
