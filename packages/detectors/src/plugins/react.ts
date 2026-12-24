@@ -107,21 +107,38 @@ export const react: Plugin = {
       });
     }
 
-    const labelOf = labels(graph);
+    const doingOf = doings(graph);
     const seen = new Set<string>();
+    const groups = new Map<
+      string,
+      { name: string; event: string; does: string; nodes: string[] }
+    >();
     for (const site of calls) {
       if (!site.element) continue;
       for (const { prop, node } of handlersOf(site)) {
-        const does = seen.has(node) ? undefined : labelOf(node);
-        if (does === undefined) continue;
+        const doing = seen.has(node) ? undefined : doingOf(node);
+        if (!doing) continue;
         seen.add(node);
         const event = eventName(prop);
-        entries.push({
-          node,
-          name: `${ownerName(site.owner)} · ${event}: ${does}`,
-          trigger: { kind: 'ui', detector: 'react', event },
-        });
+        const component = site.owner.slice(0, site.owner.indexOf('#') + 1) + ownerName(site.owner);
+        const key = JSON.stringify([component, event, doing.what]);
+        const group = groups.get(key);
+        if (group) group.nodes.push(node);
+        else {
+          const name = `${ownerName(site.owner)} · ${event}: ${doing.label}`;
+          groups.set(key, { name, event, does: doing.what, nodes: [node] });
+        }
       }
+    }
+    for (const { name, event, does, nodes } of groups.values()) {
+      const node = nodes.includes(does) ? does : (nodes[0] as string);
+      const also = nodes.filter((id) => id !== node);
+      entries.push({
+        node,
+        name,
+        trigger: { kind: 'ui', detector: 'react', event },
+        ...(also.length > 0 ? { also } : {}),
+      });
     }
     return entries;
   },
@@ -162,31 +179,43 @@ const eventName = (prop: string): string =>
 const ownerName = (owner: string): string =>
   owner.slice(owner.indexOf('#') + 1).split(/[.(]/, 1)[0] ?? owner;
 
+interface Doing {
+  /** In a word: the handler's own name, or the first thing it calls. */
+  label: string;
+  /**
+   * The same for handlers that do the same: the function, for one that is given as it is or only
+   * wrapped in `() => save(id)`, else everything the handler calls.
+   */
+  what: string;
+}
+
 /**
- * What a handler does, in a word: its own name, or the first thing it calls. Undefined when it
- * calls nothing of the project or of a library, as `() => setOpen(true)`: that is a detail of the
- * component, not something a user does.
+ * What a handler does. Undefined when it calls nothing of the project or of a library, as
+ * `() => setOpen(true)`: that is a detail of the component, not something a user does.
  */
-function labels(graph: Graph): (node: string) => string | undefined {
+function doings(graph: Graph): (node: string) => Doing | undefined {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
-  const calls = new Map<string, string>();
+  const calls = new Map<string, Set<string>>();
   for (const edge of graph.edges) {
     const target = nodes.get(edge.to);
-    if (edgeBehavior(edge.kind).follow !== 'always' || !target || target.kind === 'dynamic')
-      continue;
+    if (edgeBehavior(edge.kind).follow !== 'always' || !target) continue;
     if (/^pkg:react(?:-dom)?$/.test(target.module)) continue;
     // Code inside a handler, such as the callback of a transition, is part of what it does.
     if (edge.to.startsWith(`${edge.from}.`)) continue;
     for (let id = edge.from; ; id = id.slice(0, id.lastIndexOf('.'))) {
-      if (nodes.has(id) && !calls.has(id)) calls.set(id, target.name);
+      if (nodes.has(id)) calls.set(id, (calls.get(id) ?? new Set()).add(edge.to));
       if (id.lastIndexOf('.') <= id.indexOf('#')) break;
     }
   }
   return (id) => {
-    const does = calls.get(id);
-    if (does === undefined) return undefined;
+    const targets = [...(calls.get(id) ?? [])];
+    const known = targets.filter((target) => nodes.get(target)?.kind !== 'dynamic');
+    const [first] = known;
+    if (first === undefined) return undefined;
     const own = lastName(nodes.get(id)?.name ?? '');
-    return /^[A-Za-z_]\w*$/.test(own) ? own : lastName(does).replace(/\$\d+$/, '');
+    if (/^[A-Za-z_]\w*$/.test(own)) return { label: own, what: id };
+    const label = lastName(nodes.get(first)?.name ?? '').replace(/\$\d+$/, '');
+    return { label, what: targets.length === 1 ? first : JSON.stringify(targets.sort()) };
   };
 }
 

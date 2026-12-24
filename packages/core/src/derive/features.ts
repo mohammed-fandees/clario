@@ -34,7 +34,7 @@ const SOURCE_RANK: Readonly<Record<Source, number>> = {
  * Folders that say what kind of file it is, not what it is for. Monorepo containers
  * (`packages`, `apps`, `libs`) are here too, so the package name becomes the feature.
  */
-const GENERIC_DIRS: ReadonlySet<string> = new Set([
+export const GENERIC_DIRS: ReadonlySet<string> = new Set([
   'packages',
   'apps',
   'libs',

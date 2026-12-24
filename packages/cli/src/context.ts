@@ -160,7 +160,12 @@ export function renderContext(
   const matches = byId
     ? [byId]
     : doc.actions.filter((a) =>
-        [a.id.toLowerCase().replace(/^act:/, ''), a.name.toLowerCase()].includes(wanted),
+        [
+          a.id.toLowerCase().replace(/^act:/, ''),
+          a.name.toLowerCase(),
+          // `/login` finds `/login (admin)` and `/login (web)`, to pick from.
+          a.name.toLowerCase().replace(/ \([^()]+\)$/, ''),
+        ].includes(wanted),
       );
   if (matches.length > 1) {
     const nodes = new Map(doc.nodes.map((node) => [node.id, node]));

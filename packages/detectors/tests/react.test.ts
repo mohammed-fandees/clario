@@ -186,3 +186,62 @@ describe('react: entries', () => {
     expect(names(element(PAGE, { onClick: str('x') }))).toEqual([]);
   });
 });
+
+describe('react: handlers that do the same thing', () => {
+  const FORM = 'src/form.jsx#Form';
+  const id = (name: string) => `${FORM}.${name}`;
+  const graph = graphOf(
+    [
+      ...['fn$0', 'fn$1', 'fn$2', 'fn$3', 'patch', 'log'].map((name) => ({
+        ...node(id(name), 'function'),
+        name: `Form.${name}`,
+      })),
+      node(FORM, 'function'),
+      node('src/other.jsx#Form', 'function'),
+    ],
+    [
+      { from: id('fn$0'), to: id('patch'), kind: 'call', at: [1, 0] },
+      { from: id('fn$1'), to: id('patch'), kind: 'call', at: [2, 0] },
+      { from: id('fn$2'), to: id('patch'), kind: 'call', at: [3, 0] },
+      { from: id('fn$2'), to: id('log'), kind: 'call', at: [3, 9] },
+      { from: id('fn$3'), to: id('patch'), kind: 'call', at: [4, 0] },
+      { from: id('patch'), to: id('log'), kind: 'call', at: [5, 0] },
+    ],
+  );
+  const on = (prop: string, handler: string, owner = FORM) =>
+    element(owner, {}, { handed: [{ node: id(handler), argument: 0, prop, at: [5, 9] }] });
+  const found = (...calls: CallSite[]) =>
+    react
+      .detect?.({ graph, calls, found: [] })
+      .map(({ name, node: at, also = [] }) =>
+        [name, at, ...also].map((x) => x.replace(`${FORM}.`, '')).join(' | '),
+      );
+
+  it('are one action that knows them all', () => {
+    expect(found(on('onChange', 'fn$0'), on('onChange', 'fn$1'))).toEqual([
+      'Form · change: patch | fn$0 | fn$1',
+    ]);
+  });
+
+  it('start at the function itself when one element is given it directly', () => {
+    expect(found(on('onChange', 'fn$0'), on('onChange', 'patch'))).toEqual([
+      'Form · change: patch | patch | fn$0',
+    ]);
+  });
+
+  it('stay apart when they do more, on another event, or in another component', () => {
+    expect(
+      found(
+        on('onChange', 'fn$0'),
+        on('onChange', 'fn$2'),
+        on('onBlur', 'fn$1'),
+        on('onChange', 'fn$3', 'src/other.jsx#Form'),
+      ),
+    ).toEqual([
+      'Form · change: patch | fn$0',
+      'Form · change: patch | fn$2',
+      'Form · blur: patch | fn$1',
+      'Form · change: patch | fn$3',
+    ]);
+  });
+});

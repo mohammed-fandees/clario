@@ -94,16 +94,16 @@ Ask for one with: clario context <feature or action>
     await clario(['scan'], { cwd: dir });
 
     const overview = await clario(['context'], { cwd: dir });
-    expect(overview.stdout).toContain('- run (src/jobs/run.js:1)\n');
-    expect(overview.stdout).toContain('- run (src/tasks/run.js:1)\n');
+    expect(overview.stdout).toContain('- run (jobs)\n');
+    expect(overview.stdout).toContain('- run (tasks)\n');
 
     const ambiguous = await clario(['context', 'run'], { cwd: dir });
     expect(ambiguous.code).toBe(1);
     expect(ambiguous.stderr).toBe(
-      '"run" matches 2 actions. Pick one by id:\n  act:run  src/jobs/run.js:1\n  act:run~2  src/tasks/run.js:1\n',
+      '"run" matches 2 actions. Pick one by id:\n  act:run (jobs)  src/jobs/run.js:1\n  act:run (tasks)  src/tasks/run.js:1\n',
     );
 
-    const picked = await clario(['context', 'act:run~2'], { cwd: dir });
+    const picked = await clario(['context', 'run (tasks)'], { cwd: dir });
     expect(picked.code).toBe(0);
     expect(picked.stdout).toContain('Starts at run (src/tasks/run.js:1)');
   });

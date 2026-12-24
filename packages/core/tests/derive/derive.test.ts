@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { derive } from '../../src/index.ts';
+import { derive, impact } from '../../src/index.ts';
 import { edgeId, external, fn, graphOf } from './helpers.ts';
 
 const route = (node: string, name: string, path: string) => ({
@@ -126,5 +126,83 @@ describe('derive', () => {
     expect(() => derive({ graph, entries: [route('nope.js#x', 'x', '/x')] })).toThrow(
       'entry "nope.js#x" is not a node of the graph',
     );
+  });
+});
+
+describe('actions that share a name', () => {
+  const at = (path: string, name = '/login') => ({
+    node: `${path}#page`,
+    name,
+    trigger: { kind: 'ui' as const, detector: 'x' },
+  });
+  const named = (...entries: ReturnType<typeof at>[]) =>
+    derive({
+      graph: graphOf(
+        entries.map((entry) => fn(entry.node)),
+        [],
+      ),
+      entries,
+    }).actions.map(({ id, name }) => `${id} | ${name}`);
+
+  it('say which folder each is from, by the first one that tells them apart', () => {
+    expect(
+      named(
+        at('apps/admin/src/login.tsx'),
+        at('apps/web/src/login.tsx'),
+        at('apps/web/src/home.tsx', '/'),
+      ),
+    ).toEqual([
+      'act:/ | /',
+      'act:/login (admin) | /login (admin)',
+      'act:/login (web) | /login (web)',
+    ]);
+  });
+
+  it('pass over folders whose names say nothing', () => {
+    expect(named(at('apps/web/src/lost.tsx'), at('packages/ui/src/lost.tsx'))).toEqual([
+      'act:/login (ui) | /login (ui)',
+      'act:/login (web) | /login (web)',
+    ]);
+  });
+
+  it('say the file when they are in one folder', () => {
+    expect(named(at('src/a.ts'), at('src/b.ts'))).toEqual([
+      'act:/login (a) | /login (a)',
+      'act:/login (b) | /login (b)',
+    ]);
+  });
+
+  it('are numbered when nothing tells them apart, on top of what tells some', () => {
+    const same = { ...at('src/a.ts'), node: 'src/a.ts#other' };
+    expect(named(at('src/a.ts'), same)).toEqual(['act:/login | /login', 'act:/login~2 | /login']);
+    const third = { ...at('apps/web/b.ts'), node: 'apps/web/b.ts#other' };
+    expect(named(at('apps/admin/a.ts'), at('apps/web/b.ts'), third)).toEqual([
+      'act:/login (admin) | /login (admin)',
+      'act:/login (web) | /login (web)',
+      'act:/login (web)~2 | /login (web)',
+    ]);
+  });
+});
+
+describe('an action with more than one way in', () => {
+  const [first, second] = ['src/form.js#a', 'src/form.js#b'];
+  const both = {
+    graph: graphOf(
+      [fn(first), fn(second), fn(SVC), fn(L1)],
+      [
+        { from: first, to: SVC, at: [1, 0] },
+        { from: second, to: SVC, at: [2, 0] },
+        { from: second, to: L1, at: [3, 0] },
+      ],
+    ),
+    entries: [{ ...route(first, 'change', '/x'), also: [second] }],
+  };
+
+  it('walks the first and holds the others, so a change to any of them finds it', () => {
+    const derived = derive(both);
+    expect(derived.actions[0]?.nodes).toEqual([first, second, L1, SVC]);
+    expect(derived.actions[0]?.steps).toHaveLength(1);
+    expect(derived.nodes.find((item) => item.id === second)?.tags).toEqual(['entry']);
+    expect(impact(derived, [{ file: 'src/form.js' }]).actions).toEqual(['act:change']);
   });
 });
