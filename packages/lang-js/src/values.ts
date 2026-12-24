@@ -3,7 +3,16 @@ import ts from 'typescript';
 import { calleeLabel, unwrap } from './extract.ts';
 import { loopRows } from './loops.ts';
 import type { Names } from './names.ts';
-import { calleeName, position, requiredModule, setValue, shorten, tagName } from './syntax.ts';
+import {
+  alternatives,
+  calleeName,
+  importedBy,
+  position,
+  requiredModule,
+  setValue,
+  shorten,
+  tagName,
+} from './syntax.ts';
 
 /** How many variable initializers deep a value is followed; enough for `const app = express()`. */
 const MAX_BINDING_DEPTH = 6;
@@ -41,6 +50,7 @@ export class Values {
     if (target) {
       site.target = target.kind === 'project' ? target.id : `${target.module}#${target.path}`;
     }
+    if (!target && ts.isIdentifier(callee)) site.callable = this.valueOf(callee, owner, 0);
     const result = target?.kind === 'project' && !isNew ? this.returnedBy(target.id) : null;
     if (result) site.result = result;
     if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
@@ -121,7 +131,10 @@ export class Values {
       return { kind: 'call', site };
     }
     const fn = this.names.functionTarget(value);
-    if (fn) return { kind: 'function', node: fn };
+    if (fn) {
+      const loads = this.loadedBy(value, depth);
+      return loads ? { kind: 'function', node: fn, loads } : { kind: 'function', node: fn };
+    }
     const name = calleeName(value);
     const symbol = name && this.names.checker.getSymbolAtLocation(name);
     const named = symbol && this.valueOfSymbol(symbol, depth);
@@ -131,6 +144,39 @@ export class Values {
       return { kind: 'package', target: `${external.module}#${external.path}` };
     }
     return { kind: 'unknown', text: shorten(value.getText()) };
+  }
+
+  /** What stands between a tag and its end, without the text. */
+  private childrenOf(element: ts.JsxOpeningLikeElement, owner: string): ValueRef[] {
+    const whole = element.parent;
+    // The parent of a tag that closes itself is the element around it.
+    if (!ts.isJsxOpeningElement(element) || !ts.isJsxElement(whole)) return [];
+    const read = (children: readonly ts.JsxChild[]): ValueRef[] =>
+      children.flatMap((child): ValueRef[] => {
+        if (ts.isJsxText(child)) return [];
+        if (ts.isJsxFragment(child)) return read(child.children);
+        if (!ts.isJsxExpression(child)) return [this.valueOf(child, owner, 0)];
+        // `{isOn && <Route />}` holds a route, whatever it takes to show it.
+        return child.expression
+          ? alternatives(child.expression).map((part) => this.valueOf(part, owner, 0))
+          : [];
+      });
+    return read(whole.children);
+  }
+
+  /**
+   * The export `() => import('./page')` gives: the default one, or the one picked by
+   * `.then((m) => m.Page)` or `.then((m) => ({ default: m.Page }))`.
+   */
+  private loadedBy(value: ts.Expression, depth: number): ValueRef | null {
+    if (depth >= MAX_BINDING_DEPTH || !ts.isArrowFunction(value)) return null;
+    const found = importedBy(value);
+    const file = found && this.names.checker.getSymbolAtLocation(found.specifier);
+    const symbol =
+      file && this.names.checker.getExportsOfModule(file).find((item) => item.name === found.name);
+    if (!symbol) return null;
+    const node = this.names.functionOfSymbol(symbol, false);
+    return node ? { kind: 'function', node } : this.valueOfSymbol(symbol, depth + 1);
   }
 
   private objectOf(value: ts.ObjectLiteralExpression, owner: string, depth: number): ValueRef {
@@ -250,6 +296,8 @@ export class Values {
         initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
       if (value) props[attribute.name.getText()] = this.valueOf(value, owner, 0);
     }
+    const children = this.childrenOf(element, owner);
+    if (children.length > 0) props.children = { kind: 'list', items: children };
     site.args = [{ kind: 'object', props }];
     const tag = tagName(element.tagName);
     const component = this.names.componentOf(element.tagName);

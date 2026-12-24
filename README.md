@@ -182,8 +182,9 @@ always looks like a guess.
   handlers wrapped in `asyncHandler`, chained `route()` and routes registered in a loop. The
   middleware a request passes through is on its path, so a change to `requireUser` lists the routes
   behind it.
-- **Components, linked.** Which component renders which, with its props, and the handlers each one
-  hands over, in JSX and TSX.
+- **React, screen by screen.** Which component renders which, through `memo`, `forwardRef` and
+  `lazy`, and each click or submit that does something as an action of its own. With React Router, every page is
+  one too, behind its layouts and guards.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.

@@ -13,10 +13,21 @@ import { events } from './plugins/events.ts';
 import { express } from './plugins/express.ts';
 import { fallback } from './plugins/fallback.ts';
 import { nodeBin } from './plugins/node-bin.ts';
+import { react } from './plugins/react.ts';
+import { reactRouter } from './plugins/react-router.ts';
 import { script } from './plugins/script.ts';
 
 /** Specific plugins first; `fallback` last, so it only adds what they missed. */
-export const PLUGINS: readonly Plugin[] = [events, nodeBin, express, commander, script, fallback];
+export const PLUGINS: readonly Plugin[] = [
+  events,
+  nodeBin,
+  express,
+  commander,
+  react,
+  reactRouter,
+  script,
+  fallback,
+];
 
 export interface PluginInput {
   graph: Graph;

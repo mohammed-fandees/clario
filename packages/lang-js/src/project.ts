@@ -1,5 +1,5 @@
 import { isBuiltin } from 'node:module';
-import { isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ProjectInput } from '@clario/core';
 import ts from 'typescript';
 import { unsafeReason } from './guard.ts';
@@ -88,6 +88,29 @@ export function createProject({
     return known.has(path) ? path : `unresolved:${specifier}`;
   };
 
+  // Looking a package up reads the disk, and a big project asks about the same few thousands of times.
+  const resolved = new Map<string, string>();
+  const remember = (specifier: string, containingFile: string, find: () => string): string => {
+    const key = `${dirname(containingFile)}\0${specifier}`;
+    const module = resolved.get(key) ?? find();
+    resolved.set(key, module);
+    return module;
+  };
+
+  const lookUp = (specifier: string, containingFile: string): string => {
+    const viaProject = resolveWith(specifier, containingFile);
+    if (viaProject) return viaProject;
+
+    for (const [alias, target] of aliasEntries) {
+      if (specifier !== alias && !specifier.startsWith(`${alias}/`)) continue;
+      const rewritten = join(root, target, specifier.slice(alias.length));
+      return resolveWith(rewritten, containingFile) ?? `unresolved:${specifier}`;
+    }
+
+    const name = packageName(specifier);
+    return name ? `pkg:${name}` : `unresolved:${specifier}`;
+  };
+
   return {
     ids: [...known].sort(),
     checker: program.getTypeChecker(),
@@ -98,18 +121,7 @@ export function createProject({
     },
     resolveSpecifier(specifier, containingFile) {
       if (isBuiltin(specifier)) return `pkg:node:${specifier.replace(/^node:/, '')}`;
-
-      const viaProject = resolveWith(specifier, containingFile);
-      if (viaProject) return viaProject;
-
-      for (const [alias, target] of aliasEntries) {
-        if (specifier !== alias && !specifier.startsWith(`${alias}/`)) continue;
-        const rewritten = join(root, target, specifier.slice(alias.length));
-        return resolveWith(rewritten, containingFile) ?? `unresolved:${specifier}`;
-      }
-
-      const name = packageName(specifier);
-      return name ? `pkg:${name}` : `unresolved:${specifier}`;
+      return remember(specifier, containingFile, () => lookUp(specifier, containingFile));
     },
   };
 }

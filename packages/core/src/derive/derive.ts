@@ -54,7 +54,12 @@ export function derive({
   const full = entries.map(({ node, before = [] }) => ({
     entry: node,
     before,
-    nodes: sliceFrom(linkedIndex, node, { maxDepth, entries: registered, before }).nodes,
+    nodes: sliceFrom(linkedIndex, node, {
+      maxDepth,
+      entries: registered,
+      starts: entryNodes,
+      before,
+    }).nodes,
   }));
   const utilities = findUtilities(linked, full, options.noise);
 
@@ -67,6 +72,7 @@ export function derive({
       maxDepth,
       hidden: utilities,
       entries: registered,
+      starts: entryNodes,
       before: befores[i] as string[],
     }),
   }));

@@ -35,7 +35,8 @@ export type ValueRef =
   | { kind: 'package'; target: string }
   /** The result of another call, for chains such as `program.command('add').action(fn)`. */
   | { kind: 'call'; site: CallSite }
-  | { kind: 'function'; node: string }
+  /** `loads` is set when all it does is import a file: the export it gives, `() => import('./page')`. */
+  | { kind: 'function'; node: string; loads?: ValueRef }
   /** A constant string. Parts only known at runtime stay as written: `${config.prefix}/users`. */
   | { kind: 'string'; value: string }
   | { kind: 'list'; items: ValueRef[] }
@@ -63,8 +64,10 @@ export interface CallSite {
   result?: ValueRef;
   /** Markup, `<Dialog onSave={save} />`: its only argument is an object with the props. */
   element?: true;
-  /** For an element, the value behind its tag when the name leads to no function: `const Page = memo(View)`. */
+  /** What is called or rendered, when its name leads to no function: `const Page = memo(View)`. */
   callable?: ValueRef;
+  /** The props of an element as written, for an edge a plugin draws. */
+  written?: NonNullable<EdgeDraft['args']>;
   /** The type of the receiver, named by where it is declared, when that can be told. */
   receiverType?: string;
   /**
