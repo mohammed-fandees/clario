@@ -42,6 +42,17 @@ describe('actionScope', () => {
     expect(login.edges.map((edge) => edge.kind)).not.toContain('passes');
   });
 
+  it('leaves out handlers the action registers that have an action of their own', () => {
+    const doc = expressAuthGraph();
+    const from = 'src/services/auth.js#AuthService.login';
+    const to = "src/routes/auth.js#router.post('/auth/logout')$0";
+    doc.edges.push({ id: 'e:ffff', from, to, kind: 'invokes', at: [1, 0], confidence: 'likely' });
+    const wired = buildGraphIndex(doc);
+    const action = wired.actionsById.get('act:POST /auth/login');
+    if (!action) throw new Error('fixture changed');
+    expect(actionScope(wired, action).nodes.map((entry) => entry.node.id)).not.toContain(to);
+  });
+
   it('keeps each edge once and only between nodes in scope', () => {
     const inScope = new Set(ids);
     const edgeIds = login.edges.map((edge) => edge.id);

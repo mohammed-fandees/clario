@@ -41,10 +41,14 @@ function headOf(group: readonly CgraphEdge[], onPath: ReadonlySet<string>): Cgra
   );
 }
 
+/** A handler with an action of its own is drawn there, not beside the code that registers it. */
+const registersEntry = (index: GraphIndex, edge: CgraphEdge): boolean =>
+  edge.kind === 'invokes' && (index.nodesById.get(edge.to)?.tags?.includes('entry') ?? false);
+
 /**
  * What the canvas draws for an action: its path, plus whatever the path nodes
  * call that the steps left out (one hop), so noise and unresolved calls show up dimmed.
- * Calls into the same function and edges that only pass a function along are not drawn.
+ * Calls into the same function, handlers registered for other actions and edges that only pass a function along are not drawn.
  * Repeated calls share one arrow, with the calls kept in `calls`: by default the ones that
  * follow each other on the path, with `all` every call between the same two functions.
  */
@@ -58,6 +62,7 @@ export function actionScope(
   const found = index.document.edges.filter(
     (edge) =>
       edge.kind !== 'passes' &&
+      !registersEntry(index, edge) &&
       edge.from !== edge.to &&
       onPath.has(edge.from) &&
       index.nodesById.has(edge.to),

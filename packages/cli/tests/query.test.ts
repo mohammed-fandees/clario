@@ -78,8 +78,9 @@ describe('clario query', () => {
     const dir = await scanned();
     const result = await clario(['query', 'callers', 'router.post', '--json'], { cwd: dir });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain('"router.post" matches 2 functions');
+    expect(result.stderr).toContain('"router.post" matches 3 functions');
     expect(result.stderr).toContain("src/routes/auth.js#router.post('/auth/login')$0");
+    expect(result.stderr).toContain('pkg:express#Router.post');
   });
 
   it('suggests close matches when nothing fits', async () => {

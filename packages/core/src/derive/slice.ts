@@ -20,6 +20,8 @@ export interface SliceOptions {
   maxDepth: number;
   /** Nodes the slice must not enter (utilities). The entry is never hidden. */
   hidden?: ReadonlySet<string>;
+  /** Nodes that start an action. Handing one over to be run later is not a step of this path. */
+  entries?: ReadonlySet<string>;
 }
 
 export interface Slice {
@@ -32,6 +34,10 @@ const byCallSite = (a: CgraphEdge, b: CgraphEdge): number =>
   (a.at?.[0] ?? 0) - (b.at?.[0] ?? 0) ||
   (a.at?.[1] ?? 0) - (b.at?.[1] ?? 0) ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** `app.post('/login', handler)`: the handler runs in its own action, not in the one that sets it up. */
+export const registersEntry = (edge: CgraphEdge, isEntry: (id: string) => boolean): boolean =>
+  edge.kind === 'invokes' && isEntry(edge.to);
 
 /** Followed edges by source node, in call-site order. */
 export function outgoing(graph: Graph): Map<string, CgraphEdge[]> {
@@ -73,10 +79,11 @@ export function indexForSlicing(graph: Graph): SliceIndex {
 export function sliceFrom(source: Graph | SliceIndex, entry: string, options: SliceOptions): Slice {
   const { out, kinds, edgesById } = 'edgesById' in source ? source : indexForSlicing(source);
   const hidden = options.hidden ?? new Set<string>();
+  const isEntry = (id: string) => options.entries?.has(id) ?? false;
   const isLeaf = (id: string) => LEAF_KINDS.has(kinds.get(id)?.kind as CgraphNode['kind']);
   const edgesOf = (id: string) =>
     (isLeaf(id) ? [] : (out.get(id) ?? [])).filter(
-      (edge) => !hidden.has(edge.to) || edge.to === entry,
+      (edge) => (!hidden.has(edge.to) || edge.to === entry) && !registersEntry(edge, isEntry),
     );
 
   const depthOf = new Map([[entry, 0]]);

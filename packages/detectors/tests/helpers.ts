@@ -38,14 +38,14 @@ export const importer = (id: string, ...from: string[]): Graph['modules'][number
 
 export const graphOf = (
   nodes: CgraphNode[],
-  edges: Pick<EdgeDraft, 'from' | 'to' | 'kind'>[] = [],
+  edges: (Pick<EdgeDraft, 'from' | 'to' | 'kind'> & Partial<EdgeDraft>)[] = [],
   modules: Graph['modules'] = [],
 ): Graph => ({
   modules,
   nodes,
   edges: edges.map((edge, i) => ({
     id: `e:${String(i).padStart(4, '0')}`,
-    ...edge,
     confidence: 'certain',
+    ...edge,
   })),
 });

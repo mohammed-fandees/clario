@@ -1,6 +1,7 @@
 import type { CgraphDocument } from '@clario/schema';
 import { describeConfig } from './config-changes.ts';
 import { describeTopLevel, type TopLevelChange } from './top-level.ts';
+import { describeUnmapped } from './unmapped.ts';
 
 /** The hidden first line the GitHub Action looks for, to edit its own comment instead of adding another. */
 export const IMPACT_MARKER = '<!-- clario-impact -->';
@@ -18,6 +19,7 @@ export interface ImpactComment {
   changed: number;
   actions: readonly string[];
   deleted: readonly string[];
+  unmapped?: readonly string[];
   topLevel?: readonly TopLevelChange[];
   config?: readonly string[];
 }
@@ -81,7 +83,8 @@ export function renderImpactComment(input: ImpactComment): string {
         `and ${plural(omitted.length, 'more action')} in ${plural(features.size, 'feature')}.`,
       );
     }
-    if (hit.length === 0) blocks.push('No actions run the changed code.');
+    if (hit.length === 0) blocks.push('No known action runs the changed code.');
+    blocks.push(...describeUnmapped(input.unmapped ?? [], document, hit.length > 0, code));
     if (topLines.length > 0) blocks.push(topLines.join('\n'));
   }
 

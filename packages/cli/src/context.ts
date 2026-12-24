@@ -33,7 +33,7 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
     const flags = [
       ...(edge.kind === 'call' || edge.kind === 'new'
         ? []
-        : [edge.kind === 'event' ? `event ${edge.via ?? ''}`.trim() : edge.kind]),
+        : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
       ...(edge.await ? ['await'] : []),
       ...(target?.kind === 'external' ? ['external'] : []),
     ];

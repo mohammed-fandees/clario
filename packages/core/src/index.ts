@@ -8,6 +8,7 @@ export type {
   ProjectInput,
   ValueRef,
 } from './adapter.ts';
+export { type Coverage, coverage } from './derive/coverage.ts';
 export { type Derived, type DeriveOptions, derive } from './derive/derive.ts';
 export { type ActionInfo, type FeatureRule, groupFeatures } from './derive/features.ts';
 export { type ChangedSpan, type ImpactResult, impact } from './derive/impact.ts';

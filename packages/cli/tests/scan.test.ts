@@ -29,6 +29,18 @@ describe('clario scan', () => {
     expect(parsed.document.stats.actions).toBe(2);
   });
 
+  it('says how much of the code its paths reach, and how many calls it lost', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"cover"}',
+      'src/app.js':
+        'export function run(table, key) {\n  table[key]();\n  return help();\n}\nfunction help() {}\nfunction lost() {}\n',
+    });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.stdout).toBe(
+      "Wrote project.cgraph: 4 functions, 1 action, 1 feature.\nPaths reach 2 of 3 of your own functions (66%). 1 call couldn't be followed.\n",
+    );
+  });
+
   it('scans the folder it is given and writes the file there', async () => {
     const dir = copyFixture('express-auth');
     const result = await clario(['scan', dir], { cwd: join(dir, 'src') });

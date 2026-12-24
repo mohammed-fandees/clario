@@ -162,6 +162,19 @@ describe('sliceFrom: what a slice follows', () => {
 });
 
 describe('sliceFrom: cut-offs', () => {
+  it('stops where the path only registers a function that has an action of its own', () => {
+    const graph = graphOf(
+      [fn(E), fn(A), fn(B), fn(C)],
+      [
+        { from: E, to: A, at: [1, 0], kind: 'invokes' },
+        { from: E, to: B, at: [2, 0] },
+        { from: E, to: C, at: [3, 0], kind: 'invokes' },
+      ],
+    );
+    const slice = sliceFrom(graph, E, { maxDepth: 5, entries: new Set([E, A, B]) });
+    expect(slice.nodes).toEqual([B, C, E]);
+  });
+
   it('stops at externals: they are leaves of the slice', () => {
     const ext = 'pkg:bcrypt#compare';
     const graph = graphOf(

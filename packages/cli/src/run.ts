@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { impact } from '@clario/core';
+import { coverage, impact } from '@clario/core';
 import { jsAdapter } from '@clario/lang-js';
 import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, runCommand } from 'citty';
@@ -24,10 +24,20 @@ import {
 } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { describeTopLevel, topLevelChanges } from './top-level.ts';
+import { describeUnmapped } from './unmapped.ts';
 import { UPDATE_COMMAND } from './update.ts';
 import { viewCommand } from './view/command.ts';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Says how much of the project the paths explain; silent when there are no functions to cover. */
+function describeCoverage(doc: CgraphDocument): string {
+  const { functions, reached, unknownCalls } = coverage(doc);
+  if (functions === 0) return '';
+  const share = Math.floor((reached / functions) * 100);
+  const lost = unknownCalls > 0 ? ` ${plural(unknownCalls, 'call')} couldn't be followed.` : '';
+  return `Paths reach ${reached} of ${functions} of your own functions (${share}%).${lost}\n`;
+}
 
 function folderOf(io: Io, dir: string | undefined): string {
   const root = resolve(io.cwd, dir ?? '.');
@@ -69,7 +79,7 @@ export function createMain(io: Io): CommandDef {
       const { document, unchanged } = scanFolder(root, out, io);
       const { actions, features, nodes } = document.stats;
       io.out(
-        `${unchanged ? `${shown} is unchanged` : `Wrote ${shown}`}: ${plural(nodes, 'function')}, ${plural(actions, 'action')}, ${plural(features, 'feature')}.\n`,
+        `${unchanged ? `${shown} is unchanged` : `Wrote ${shown}`}: ${plural(nodes, 'function')}, ${plural(actions, 'action')}, ${plural(features, 'feature')}.\n${describeCoverage(document)}`,
       );
     },
   });
@@ -215,6 +225,7 @@ export function createMain(io: Io): CommandDef {
             files: files.length,
             changed: result.changed.length,
             actions: result.actions,
+            unmapped: result.unmapped,
             deleted,
             topLevel,
             config,
@@ -235,9 +246,11 @@ export function createMain(io: Io): CommandDef {
         ids.map((id) => list.find((item) => item.id === id)?.name ?? id).join(', ');
       io.out(
         `${plural(files.length, 'file')} changed, touching ${plural(result.changed.length, 'function')}.\n` +
-          `Actions: ${names(result.actions, document.actions) || 'none'}\n` +
-          `Features: ${names(result.features, document.features) || 'none'}\n` +
-          notes.map((line) => `${line}\n`).join(''),
+          `Actions: ${names(result.actions, document.actions) || 'none found'}\n` +
+          `Features: ${names(result.features, document.features) || 'none found'}\n` +
+          [...describeUnmapped(result.unmapped, document, result.actions.length > 0), ...notes]
+            .map((line) => `${line}\n`)
+            .join(''),
       );
     },
   });
