@@ -1,5 +1,17 @@
 # @clario/lang-js
 
+## 0.11.0
+
+### Minor Changes
+
+- b6c9ea0: React Query mutations run where they are started. A click that calls `save.mutate()` leads to the request and on to `onSuccess`, and a page no longer looks as if it saved something by being opened. Functions in the options of a call go by the variable it is kept in: `remove.mutationFn`. Calls at the same place on a path are in the order they run.
+
+### Patch Changes
+
+- Updated dependencies [b6c9ea0]
+  - @clario/core@0.11.0
+  - @clario/schema@0.7.0
+
 ## 0.10.0
 
 ### Minor Changes
