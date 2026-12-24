@@ -164,6 +164,15 @@ describe('resolveModules: installed packages and edge forms', () => {
   write('node_modules/left-pad/index.js', 'module.exports = (s) => s;');
   write('node_modules/@scope/kit/package.json', '{ "name": "@scope/kit", "main": "index.js" }');
   write('node_modules/@scope/kit/deep/index.js', 'export const deep = 1;');
+  const typesOnly = (name: string) => {
+    write(
+      `node_modules/@types/${name}/package.json`,
+      `{ "name": "@types/${name}", "version": "1.0.0", "types": "index.d.ts" }`,
+    );
+    write(`node_modules/@types/${name}/index.d.ts`, 'declare const it: any; export default it;');
+  };
+  typesOnly('plain');
+  typesOnly('scoped__name');
   write('src/lib/index.js', 'export const lib = 1;');
   write('src/types.ts', 'export interface Shape { sides: number }\nexport const unit = "cm";');
   write(
@@ -171,12 +180,14 @@ describe('resolveModules: installed packages and edge forms', () => {
     [
       "import pad from 'left-pad';",
       "import { deep } from '@scope/kit/deep';",
+      "import plain from 'plain';",
+      "import scoped from '@scoped/name';",
       "import { lib } from '@lib';",
       "import { nope } from '~/nope';",
       "import { type Shape, unit } from './types.ts';",
       "import { type Shape as OnlyType } from './types.ts';",
       "const { unit: u, ...rest } = require('./types.ts');",
-      'export const all = [pad, deep, lib, nope, unit, u, rest];',
+      'export const all = [pad, deep, plain, scoped, lib, nope, unit, u, rest];',
     ].join('\n'),
   );
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -191,6 +202,12 @@ describe('resolveModules: installed packages and edge forms', () => {
     const imports = moduleOf(modules, 'src/main.ts').imports;
     expect(imports).toContainEqual({ from: 'pkg:left-pad', names: ['default'], kind: 'esm' });
     expect(imports).toContainEqual({ from: 'pkg:@scope/kit', names: ['deep'], kind: 'esm' });
+  });
+
+  it('names a package by itself when only its types resolve', () => {
+    const from = moduleOf(modules, 'src/main.ts').imports.map((item) => item.from);
+    expect(from).toContain('pkg:plain');
+    expect(from).toContain('pkg:@scoped/name');
   });
 
   it('matches an alias exactly or as a path prefix, and keeps the specifier when its target is missing', () => {
