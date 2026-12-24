@@ -42,11 +42,19 @@ export const react: Plugin = {
       ref: ValueRef | undefined,
       kind: 'call' | 'invokes',
       confidence: EdgeDraft['confidence'],
+      via?: string,
     ): void => {
       const kept = keptBy(ref);
       if (!kept) return;
       used.add(kept.site);
-      edges.push({ from: site.owner, to: kept.node, kind, at: site.at, confidence });
+      edges.push({
+        from: site.owner,
+        to: kept.node,
+        kind,
+        at: site.at,
+        ...(via ? { via } : {}),
+        confidence,
+      });
     };
 
     for (const site of calls) {
@@ -77,7 +85,9 @@ export const react: Plugin = {
           confidence: 'certain',
         });
       }
-      for (const ref of Object.values(propsOf(site))) run(site, ref, 'invokes', 'likely');
+      for (const [prop, ref] of Object.entries(propsOf(site))) {
+        run(site, ref, 'invokes', 'likely', prop);
+      }
     }
     // `useCallback(fn)` runs nothing by itself. The general guess stays for one nobody is seen
     // using, and for one made in a hook, which may return it to code that can't be told.

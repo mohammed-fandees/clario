@@ -35,6 +35,13 @@ describe('components', () => {
     expect(dialog?.at).toEqual([13, 6]);
   });
 
+  it('says which prop a function is given as, since that is what runs it', () => {
+    const given = edges.filter(
+      (edge) => edge.kind === 'invokes' && short(edge.to).endsWith('save'),
+    );
+    expect(new Set(given.map((edge) => edge.via))).toEqual(new Set(['onSave', 'onNever']));
+  });
+
   it('draws no edge to an element or to a component of a package', () => {
     const targets = edges.filter((edge) => edge.kind === 'renders').map((edge) => edge.to);
     expect(targets.filter((id) => id.startsWith('pkg:'))).toEqual([]);

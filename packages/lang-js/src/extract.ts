@@ -71,7 +71,7 @@ const SCHEDULERS = new Set([
 /** `./db`, `@/db`, `~/db`, `#db`: the project's own files, by path or by the usual aliases. */
 const OWN_FILE = /^(?:[.~#]|@\/)/;
 
-function packageNames(sourceFile: ts.SourceFile): Set<string> {
+export function packageNames(sourceFile: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   for (const statement of sourceFile.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
@@ -83,6 +83,32 @@ function packageNames(sourceFile: ts.SourceFile): Set<string> {
     if (bindings && ts.isNamespaceImport(bindings)) names.add(bindings.name.text);
   }
   return names;
+}
+
+/**
+ * The function a call wraps: its first argument and the only function in it, through calls in
+ * calls. Only for a plain call or one on a package: `items.map(fn)` gives back items, no function.
+ */
+export function wrappedFunction(
+  value: ts.Expression,
+  packages: ReadonlySet<string>,
+): { fn: ts.ArrowFunction | ts.FunctionExpression; through: ts.CallExpression[] } | undefined {
+  const through: ts.CallExpression[] = [];
+  for (let current = unwrap(value); ts.isCallExpression(current); ) {
+    const callee = unwrap(current.expression);
+    const isWrapper = ts.isIdentifier(callee)
+      ? !SCHEDULERS.has(callee.text)
+      : ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        packages.has(callee.expression.text);
+    const [first, ...rest] = current.arguments;
+    if (!isWrapper || !first || rest.some((arg) => isFunctionExpression(unwrap(arg)))) return;
+    through.push(current);
+    const inner = unwrap(first);
+    if (isFunctionExpression(inner)) return { fn: inner, through };
+    current = inner;
+  }
+  return undefined;
 }
 
 class Collector {
@@ -224,7 +250,7 @@ class Collector {
 
   /** `const requireUser = createMiddleware(async (c, next) => …)` names the function `requireUser`. */
   private visitWrapped(expression: ts.Expression, ctx: Context, name: string): void {
-    const wrapped = name === 'default' ? undefined : this.wrappedFunction(expression);
+    const wrapped = name === 'default' ? undefined : wrappedFunction(expression, this.packages);
     const options = name === 'default' ? undefined : this.optionsOf(expression);
     if (options) {
       this.visitObject(options, { scope: [...ctx.scope, name], exportRoot: null });
@@ -249,31 +275,6 @@ class Collector {
     const [only] = call.arguments;
     const options = only && call.arguments.length === 1 ? unwrap(only) : undefined;
     return options && ts.isObjectLiteralExpression(options) ? options : undefined;
-  }
-
-  /**
-   * The function a call wraps: its first argument and the only function in it, through calls in
-   * calls. Only for a plain call or one on a package: `items.map(fn)` gives back items, no function.
-   */
-  private wrappedFunction(
-    value: ts.Expression,
-  ): { fn: ts.ArrowFunction | ts.FunctionExpression; through: ts.CallExpression[] } | undefined {
-    const through: ts.CallExpression[] = [];
-    for (let current = unwrap(value); ts.isCallExpression(current); ) {
-      const callee = unwrap(current.expression);
-      const isWrapper = ts.isIdentifier(callee)
-        ? !SCHEDULERS.has(callee.text)
-        : ts.isPropertyAccessExpression(callee) &&
-          ts.isIdentifier(callee.expression) &&
-          this.packages.has(callee.expression.text);
-      const [first, ...rest] = current.arguments;
-      if (!isWrapper || !first || rest.some((arg) => isFunctionExpression(unwrap(arg)))) return;
-      through.push(current);
-      const inner = unwrap(first);
-      if (isFunctionExpression(inner)) return { fn: inner, through };
-      current = inner;
-    }
-    return undefined;
   }
 
   private visitClass(node: ts.ClassLikeDeclaration, ctx: Context): void {
@@ -434,7 +435,7 @@ class Collector {
       !isFunctionExpression(value) &&
       !ts.isObjectLiteralExpression(value) &&
       !ts.isClassExpression(value) &&
-      !this.wrappedFunction(value)
+      !wrappedFunction(value, this.packages)
     ) {
       return false;
     }

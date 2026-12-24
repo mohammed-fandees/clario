@@ -1,6 +1,6 @@
 import type { EdgeDraft } from '@clario/core';
 import ts from 'typescript';
-import { unwrap } from './extract.ts';
+import { packageNames, unwrap, wrappedFunction } from './extract.ts';
 import { Implementations } from './implementations.ts';
 import { languageOf } from './languages.ts';
 import type { Project } from './project.ts';
@@ -17,8 +17,12 @@ import {
 type Confidence = EdgeDraft['confidence'];
 
 export type Target =
-  | { kind: 'project'; id: string; confidence: Confidence }
+  /** `kept` when the name stands for what a package made of the function: `cache(load)`. */
+  | { kind: 'project'; id: string; confidence: Confidence; kept?: true }
   | { kind: 'external'; module: string; path: string; confidence: Confidence };
+
+/** These make something once from the function they get: calling that does not run the function. */
+const MAKERS = /^(?:create|define|make|build)/i;
 
 /** What the names in a project stand for: a function of its own, or something from a package. */
 export class Names {
@@ -28,6 +32,7 @@ export class Names {
   /** Module ids by file name, for the scanned files only. */
   readonly moduleOfFile = new Map<string, string>();
   private readonly typeNames = new Map<ts.Symbol, string>();
+  private readonly packages = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
   private readonly implementations: Implementations;
 
   constructor(
@@ -58,7 +63,36 @@ export class Names {
     const symbol = this.checker.getSymbolAtLocation(nameNode);
     const id = symbol ? this.functionOfSymbol(symbol, isNew) : null;
     if (id) return { kind: 'project', id, confidence: this.confidenceOf(callee, moduleId) };
+    const kept = symbol && !isNew ? this.keptFunction(symbol) : null;
+    if (kept && !MAKERS.test(kept.wrapper)) {
+      return { kind: 'project', id: kept.id, confidence: 'likely', kept: true };
+    }
     return this.externalTarget(callee);
+  }
+
+  /**
+   * The function behind a name that was given to a wrapper from a package: `load` for
+   * `const getUser = cache(load)` written in place. A wrapper of the project is followed through
+   * its own code instead, and a function that only imports a file is what `lazy` waits for.
+   */
+  private keptFunction(symbol: ts.Symbol): { id: string; wrapper: string } | null {
+    const resolved =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    const declaration = resolved.valueDeclaration;
+    if (!declaration || !ts.isVariableDeclaration(declaration) || !declaration.initializer) {
+      return null;
+    }
+    const value = unwrap(declaration.initializer);
+    if (!ts.isCallExpression(value)) return null;
+    const wrapper = unwrap(value.expression);
+    const name = calleeName(wrapper);
+    if (!name || this.externalTarget(wrapper)?.kind !== 'external') return null;
+    const file = declaration.getSourceFile();
+    const packages = this.packages.get(file) ?? packageNames(file);
+    this.packages.set(file, packages);
+    const fn = wrappedFunction(value, packages)?.fn;
+    const id = fn && !loadsOnly(fn) ? this.declarations.get(fn) : undefined;
+    return id === undefined ? null : { id, wrapper: name.getText(file) };
   }
 
   /**
@@ -212,7 +246,9 @@ export class Names {
     const resolved =
       symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
     const made = resolved.declarations?.find(ts.isClassLike);
-    if (!made) return this.functionOfSymbol(resolved, false);
+    if (!made) {
+      return this.functionOfSymbol(resolved, false) ?? this.keptFunction(resolved)?.id ?? null;
+    }
     const render = made.members.find(
       (member) => member.name && ts.isIdentifier(member.name) && member.name.text === 'render',
     );
@@ -364,4 +400,13 @@ export class Names {
     }
     return languageOf(moduleId) === 'typescript' ? 'certain' : 'likely';
   }
+}
+
+/** `() => import('./page')`, and with `.then(…)` after it. */
+function loadsOnly(fn: ts.ArrowFunction | ts.FunctionExpression): boolean {
+  let value: ts.Node = fn.body;
+  while (ts.isCallExpression(value) || ts.isPropertyAccessExpression(value)) {
+    value = value.expression;
+  }
+  return value.kind === ts.SyntaxKind.ImportKeyword;
 }

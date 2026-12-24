@@ -50,7 +50,8 @@ export class Values {
     if (target) {
       site.target = target.kind === 'project' ? target.id : `${target.module}#${target.path}`;
     }
-    if (!target && ts.isIdentifier(callee)) site.callable = this.valueOf(callee, owner, 0);
+    const isDirect = target && !(target.kind === 'project' && target.kept);
+    if (!isDirect && ts.isIdentifier(callee)) site.callable = this.valueOf(callee, owner, 0);
     const result = target?.kind === 'project' && !isNew ? this.returnedBy(target.id) : null;
     if (result) site.result = result;
     if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {

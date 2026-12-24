@@ -180,6 +180,9 @@ describe('describeCall', () => {
 
   it('does not claim a callback got no arguments: nobody can see what it is given', () => {
     expect(describeCall({ ...edge, kind: 'invokes' })).toEqual({ note: 'run as a callback' });
+    expect(describeCall({ ...edge, kind: 'invokes', via: 'onClick' })).toEqual({
+      note: 'run by onClick',
+    });
     expect(describeCall({ ...edge, kind: 'then' })).toEqual({
       note: 'run when the promise settles',
     });

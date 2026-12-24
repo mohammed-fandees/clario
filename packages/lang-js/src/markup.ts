@@ -116,6 +116,7 @@ export class Markup {
         to: node,
         kind: 'invokes',
         at,
+        via: prop,
         confidence: isRun ? 'likely' : 'guess',
       });
       const list = handed.get(site) ?? [];
