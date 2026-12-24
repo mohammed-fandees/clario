@@ -1,5 +1,14 @@
 # @clario/lang-js
 
+## 0.5.1
+
+### Patch Changes
+
+- 7aea020: A package whose types are installed separately goes by its own name: `@types/express` is `express`. Before, a TypeScript project with `@types/express` installed got no Express routes at all.
+- Updated dependencies [d084872]
+  - @clario/core@0.5.1
+  - @clario/schema@0.4.1
+
 ## 0.5.0
 
 ### Minor Changes
