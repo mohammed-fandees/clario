@@ -1,4 +1,5 @@
 import type { CgraphIssue } from './issues.ts';
+import type { Path } from './path.ts';
 import type { CgraphDocument } from './schema.ts';
 import { sha1Hex } from './sha1.ts';
 
@@ -35,6 +36,7 @@ export function findReferenceIssues(doc: CgraphDocument): CgraphIssue[] {
   const modules = indexById(doc.modules, 'modules');
   const actions = indexById(doc.actions, 'actions');
   const features = indexById(doc.features, 'features');
+  indexById(doc.views ?? [], 'views');
 
   const checkNode = (path: string, id: string) => {
     if (!nodes.has(id)) add(path, `points to unknown node "${id}"`);
@@ -77,28 +79,35 @@ export function findReferenceIssues(doc: CgraphDocument): CgraphIssue[] {
     }
   }
 
-  for (const [a, action] of doc.actions.entries()) {
-    const base = `/actions/${a}`;
-    const members = new Set(action.nodes);
+  /** An action's or a view's nodes and steps. */
+  const checkPath = (base: string, path: Path, kind: 'action' | 'view'): void => {
+    const members = new Set(path.nodes);
 
-    if (!nodes.has(action.entry)) add(`${base}/entry`, `points to unknown node "${action.entry}"`);
-    else if (!members.has(action.entry)) {
-      add(`${base}/entry`, `"${action.entry}" must be listed in the action's nodes`);
+    if (!nodes.has(path.entry)) add(`${base}/entry`, `points to unknown node "${path.entry}"`);
+    else if (!members.has(path.entry)) {
+      add(`${base}/entry`, `"${path.entry}" must be listed in the ${kind}'s nodes`);
     }
 
-    for (const [i, id] of action.nodes.entries()) checkNode(`${base}/nodes/${i}`, id);
+    for (const [i, id] of path.nodes.entries()) checkNode(`${base}/nodes/${i}`, id);
 
-    for (const [s, step] of action.steps.entries()) {
-      const path = `${base}/steps/${s}/edge`;
+    for (const [s, step] of path.steps.entries()) {
+      const at = `${base}/steps/${s}/edge`;
       const edge = edges.get(step.edge);
       if (!edge) {
-        add(path, `points to unknown edge "${step.edge}"`);
+        add(at, `points to unknown edge "${step.edge}"`);
         continue;
       }
       // Unknown endpoints are already reported on the edge itself.
       const outside = [edge.from, edge.to].find((id) => nodes.has(id) && !members.has(id));
-      if (outside) add(path, `connects "${outside}", which is not in the action's nodes`);
+      if (outside) add(at, `connects "${outside}", which is not in the ${kind}'s nodes`);
     }
+  };
+
+  for (const [v, view] of (doc.views ?? []).entries()) checkPath(`/views/${v}`, view, 'view');
+
+  for (const [a, action] of doc.actions.entries()) {
+    const base = `/actions/${a}`;
+    checkPath(base, action, 'action');
 
     const feature = features.get(action.feature);
     if (!feature) {

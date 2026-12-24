@@ -185,6 +185,9 @@ always looks like a guess.
 - **React, screen by screen.** Which component renders which, through `memo`, `forwardRef` and
   `lazy`, and each click or submit that does something as an action of its own. With React Router, every page is
   one too, behind its layouts and guards.
+- **Long pages, split.** A page of a thousand steps becomes a short path that leads into views, one per
+  big component or hook. `clario context /dashboard` prints the page, `clario context view:WalkInSheet`
+  one part of it, and `--whole` all of it in place.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.
@@ -192,8 +195,8 @@ always looks like a guess.
   cleanly and is safe to commit.
 - **Ask from the terminal.** `clario query callers` and `callees` answer who calls a function and
   what it calls, with `--json` for scripts.
-- **Plain JSON config.** `clario.config.json` sets includes, aliases, feature rules, icons and noise
-  thresholds. Clario never executes config code.
+- **Plain JSON config.** `clario.config.json` sets includes, aliases, feature rules, icons, noise
+  thresholds and how long paths are split. Clario never executes config code.
 - **An open format.** `.cgraph` has a JSON Schema (in `@clario/schema`, built from the repo) and `clario validate` checks any file
   against it. Any tool can read it.
 

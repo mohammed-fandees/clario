@@ -16,8 +16,10 @@ const NOT_FUNCTIONS: ReadonlySet<CgraphNode['kind']> = new Set([
 ]);
 
 /** How much of a project its paths explain, so a map with gaps doesn't pass for a whole one. */
-export function coverage(doc: Pick<CgraphDocument, 'nodes' | 'edges' | 'actions'>): Coverage {
-  const onPath = new Set(doc.actions.flatMap((action) => action.nodes));
+export function coverage(
+  doc: Pick<CgraphDocument, 'nodes' | 'edges' | 'actions' | 'views'>,
+): Coverage {
+  const onPath = new Set([...doc.actions, ...(doc.views ?? [])].flatMap((path) => path.nodes));
   const functions = doc.nodes.filter(
     (node) => !NOT_FUNCTIONS.has(node.kind) && !node.tags?.includes('utility'),
   );

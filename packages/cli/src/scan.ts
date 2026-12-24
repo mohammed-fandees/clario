@@ -50,11 +50,11 @@ export function analyzeFolder(
     ...(onSkip ? { onSkip } : {}),
     ...(onWarning ? { onWarning } : {}),
   });
-  const { graph, entries } = runPlugins({
+  const { graph, entries, boundaries } = runPlugins({
     ...analyzed,
     ...(packageJson ? { packageJson } : {}),
   });
-  const derived = derive({ graph, entries, options: settings.derive });
+  const derived = derive({ graph, entries, boundaries, options: settings.derive });
 
   const languages = [...new Set(graph.modules.map((module) => module.language))].sort();
   const document: CgraphDocument = {
@@ -76,6 +76,7 @@ export function analyzeFolder(
     },
     features: derived.features,
     actions: derived.actions,
+    ...(derived.views.length > 0 ? { views: derived.views } : {}),
     modules: graph.modules.map((module) => ({
       ...module,
       hash: `sha1:${createHash('sha1')

@@ -1,7 +1,7 @@
 import Type, { type Static, type TSchema } from 'typebox';
 
 export const CGRAPH_FORMAT = 'cgraph';
-export const CGRAPH_FORMAT_VERSION = '1.4.0';
+export const CGRAPH_FORMAT_VERSION = '1.5.0';
 export const CGRAPH_SCHEMA_URL = 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json';
 
 export const NODE_KINDS = [
@@ -172,6 +172,17 @@ const ActionSchema = Type.Object(
   closed,
 );
 
+const ViewSchema = Type.Object(
+  {
+    id: Type.String({ pattern: '^view:.+' }),
+    name: NonEmpty,
+    entry: NodeId,
+    nodes: Type.Array(NodeId),
+    steps: Type.Array(StepSchema),
+  },
+  closed,
+);
+
 const ImportSchema = Type.Object(
   { from: NonEmpty, names: Type.Array(NonEmpty), kind: Type.Enum(IMPORT_KINDS) },
   closed,
@@ -237,6 +248,7 @@ export const CgraphDocumentSchema = Type.Object(
     stats: StatsSchema,
     features: Type.Array(FeatureSchema),
     actions: Type.Array(ActionSchema),
+    views: Type.Optional(Type.Array(ViewSchema)),
     modules: Type.Array(ModuleSchema),
     nodes: Type.Array(NodeSchema),
     edges: Type.Array(EdgeSchema),
@@ -253,6 +265,7 @@ export type CgraphDocument = Static<typeof CgraphDocumentSchema>;
 export type CgraphNode = Static<typeof NodeSchema>;
 export type CgraphEdge = Static<typeof EdgeSchema>;
 export type CgraphAction = Static<typeof ActionSchema>;
+export type CgraphView = Static<typeof ViewSchema>;
 export type CgraphFeature = Static<typeof FeatureSchema>;
 export type CgraphModule = Static<typeof ModuleSchema>;
 export type CgraphPackage = Static<typeof PackageSchema>;

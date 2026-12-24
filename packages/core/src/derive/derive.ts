@@ -1,10 +1,17 @@
-import type { CgraphAction, CgraphEdge, CgraphFeature, CgraphNode } from '@clario/schema';
+import type {
+  CgraphAction,
+  CgraphEdge,
+  CgraphFeature,
+  CgraphNode,
+  CgraphView,
+} from '@clario/schema';
 import type { EdgeDraft } from '../adapter.ts';
 import { changeEdges, type Graph } from '../graph.ts';
 import type { DetectedEntry } from '../plugin.ts';
 import { type FeatureRule, groupFeatures } from './features.ts';
 import { findUtilities, type NoiseOptions } from './noise.ts';
-import { indexForSlicing, sliceFrom } from './slice.ts';
+import { indexForSlicing, type SliceOptions, sliceFrom } from './slice.ts';
+import { DEFAULT_VIEWS, pickViews, type ViewOptions, viewName, viewsOn } from './views.ts';
 
 const DEFAULT_MAX_DEPTH = 12;
 
@@ -12,6 +19,8 @@ export interface DeriveOptions {
   /** How many calls deep an action's slice goes. */
   maxDepth?: number;
   noise?: NoiseOptions;
+  /** How long paths are split into views; `false` tells every path whole. */
+  views?: ViewOptions | false;
   /** Config overrides for feature grouping; they win over anything inferred. */
   features?: readonly FeatureRule[];
 }
@@ -23,6 +32,8 @@ export interface Derived {
   edges: CgraphEdge[];
   actions: CgraphAction[];
   features: CgraphFeature[];
+  /** Parts of long paths, each told once however many paths lead into it. */
+  views: CgraphView[];
 }
 
 /**
@@ -33,10 +44,13 @@ export interface Derived {
 export function derive({
   graph: linked,
   entries,
+  boundaries = [],
   options = {},
 }: {
   graph: Graph;
   entries: readonly DetectedEntry[];
+  /** Nodes where a long path can be split: a component, a hook. */
+  boundaries?: readonly string[];
   options?: DeriveOptions;
 }): Derived {
   const known = new Set(linked.nodes.map((node) => node.id));
@@ -66,16 +80,49 @@ export function derive({
   const befores = full.map(({ before }) => before.filter((id) => !utilities.has(id)));
   const graph = changeEdges(linked, handovers(entries, befores));
   const index = indexForSlicing(graph);
-  const drafts = entries.map((entry, i) => ({
-    entry,
-    slice: sliceFrom(index, entry.node, {
-      maxDepth,
-      hidden: utilities,
-      entries: registered,
-      starts: entryNodes,
-      before: befores[i] as string[],
-    }),
-  }));
+  const common: SliceOptions = {
+    maxDepth,
+    hidden: utilities,
+    entries: registered,
+    starts: entryNodes,
+  };
+  const sizes = { ...DEFAULT_VIEWS, ...(options.views || {}) };
+  const sliceAt = (node: string, stops: ReadonlySet<string>) =>
+    sliceFrom(index, node, { ...common, stops });
+  const candidates =
+    options.views === false
+      ? []
+      : boundaries.filter((id) => known.has(id) && !registered.has(id) && !utilities.has(id));
+  const picked = pickViews(candidates, sliceAt, sizes.minSteps);
+  const drafts = entries.map((entry, i) => {
+    const before = befores[i] as string[];
+    const whole = sliceFrom(index, entry.node, { ...common, before });
+    const slice =
+      whole.steps.length > sizes.splitOver
+        ? sliceFrom(index, entry.node, { ...common, before, stops: picked })
+        : whole;
+    return { entry, slice, isSplit: slice !== whole };
+  });
+  const parts = [
+    ...viewsOn(
+      drafts.filter((draft) => draft.isSplit).map((draft) => draft.slice),
+      picked,
+      sliceAt,
+    ),
+  ].sort(([a], [b]) => (a < b ? -1 : 1));
+  const viewNames = parts.map(([node]) => viewName(index.kinds.get(node) as CgraphNode));
+  const viewIds = uniqueIds(viewNames.map((name) => `view:${name}`));
+  const views = parts
+    .map(
+      ([entry, { nodes, steps }], i): CgraphView => ({
+        id: viewIds[i] as string,
+        name: viewNames[i] as string,
+        entry,
+        nodes,
+        steps,
+      }),
+    )
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   const ids = uniqueIds(drafts.map(({ entry }) => `act:${entry.name}`));
   const infos = drafts.map(({ entry }, i) => ({
     id: ids[i] as string,
@@ -110,7 +157,7 @@ export function derive({
     const tags = [...new Set([...(node.tags ?? []), ...added])].sort();
     return { ...node, tags } as CgraphNode;
   });
-  return { nodes, edges: graph.edges, actions, features };
+  return { nodes, edges: graph.edges, actions, features, views };
 }
 
 /** One `next` edge per pair of functions that follow each other in front of some entry. */

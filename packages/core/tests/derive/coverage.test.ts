@@ -33,6 +33,11 @@ describe('coverage', () => {
     expect(coverage({ ...graph, actions })).toMatchObject({ functions: 3, reached: 2 });
   });
 
+  it('counts what is only inside a view', () => {
+    const views = [{ id: 'view:l', name: 'l', entry: LOST, nodes: [LOST], steps: [] }];
+    expect(coverage({ ...graph, actions, views })).toMatchObject({ functions: 3, reached: 3 });
+  });
+
   it('counts the calls nothing is known about', () => {
     expect(coverage({ ...graph, actions }).unknownCalls).toBe(2);
   });

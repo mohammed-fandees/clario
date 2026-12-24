@@ -40,6 +40,8 @@ export interface PluginResult {
   /** The graph with what the plugins know about who runs what. */
   graph: Graph;
   entries: DetectedEntry[];
+  /** Where a long path can be split. */
+  boundaries: string[];
 }
 
 /** Lets every plugin whose library the project uses add its edges, then its entries. */
@@ -80,7 +82,8 @@ export function runPlugins(
   const entries = [...found.values()].sort(
     (a, b) => compare(a.node, b.node) || compare(a.name, b.name),
   );
-  return { graph, entries };
+  const boundaries = active.flatMap((plugin) => plugin.boundaries?.({ graph, calls }) ?? []);
+  return { graph, entries, boundaries: [...new Set(boundaries)].sort() };
 }
 
 /** The adapter's guesses about functions these calls hand over. */

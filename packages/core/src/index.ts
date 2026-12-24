@@ -23,6 +23,7 @@ export {
   type SliceOptions,
   sliceFrom,
 } from './derive/slice.ts';
+export { type ViewOptions, viewTrail } from './derive/views.ts';
 export { assembleGraph, changeEdges, type Graph, GraphError } from './graph.ts';
 export type {
   Claim,

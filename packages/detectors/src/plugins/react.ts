@@ -86,6 +86,15 @@ export const react: Plugin = {
       .map((site) => ({ site, argument: 0 }));
     return { edges, claims };
   },
+  boundaries({ graph }) {
+    const components = graph.edges.flatMap((edge) =>
+      edgeBehavior(edge.kind).args === 'by-name' ? [edge.to] : [],
+    );
+    const hooks = graph.nodes.flatMap((node) =>
+      node.kind === 'function' && HOOK.test(node.name) ? [node.id] : [],
+    );
+    return [...components, ...hooks];
+  },
   detect({ graph, calls }) {
     const nodeIds = new Set(graph.nodes.map((node) => node.id));
     const entries: DetectedEntry[] = [];
