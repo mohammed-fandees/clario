@@ -33,6 +33,7 @@ export function NodeCard({ scoped, box, column, state, step, entryOf, onSelect }
       data-tone={state.tone}
       data-now={state.now}
       data-selected={state.selected}
+      title={`${label.name}\n${label.owner}`}
       onClick={() => onSelect(node.id)}
       style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
       className={`node absolute flex cursor-pointer flex-col justify-center gap-0.5 rounded-lg border px-3 text-left text-text ${TONE[state.tone]} ${state.now ? 'border-(color:--current)! shadow-[0_0_0_1px_var(--current)]' : ''} ${state.selected ? 'outline-2 outline-offset-2 outline-text' : ''}`}

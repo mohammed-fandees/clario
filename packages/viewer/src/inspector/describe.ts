@@ -20,7 +20,8 @@ export interface NodeDetails {
   title: string;
   place: string;
   chips: string[];
-  received: { heading: string; rows: ReceivedRow[] };
+  /** `missing` says where a parameter with no value on the path comes from. */
+  received: { heading: string; rows: ReceivedRow[]; missing: string };
   /** Calls this node makes on the path, in order. */
   calls: RelatedNode[];
   callers: RelatedNode[];
@@ -32,11 +33,34 @@ export interface NodeDetails {
 
 const PACKAGE_PREFIX = /^(pkg|unresolved):/;
 
-/** Everything the inspector shows about one node, as seen from one action's path. */
+const ENTRY_SOURCE: Partial<Record<CgraphAction['trigger']['kind'], string>> = {
+  http: 'from the request',
+  cli: 'from the command line',
+  bin: 'from the command line',
+  event: 'from the event',
+  ui: 'from the event',
+};
+
+/** Where an action's entry gets its parameters from. */
+export const entrySource = (action: CgraphAction): string =>
+  ENTRY_SOURCE[action.trigger.kind] ?? 'from its caller';
+
+/** What a node is called on a path: the entry goes by its action's name. */
+export function nameOnPath(index: GraphIndex, action: CgraphAction, id: string): string {
+  if (id === action.entry) return action.name;
+  const node = index.nodesById.get(id);
+  return node ? qualifiedName(node) : id;
+}
+
+/**
+ * Everything the inspector shows about one node, as seen from one action's path.
+ * `current` is the call the path is on: a function called twice shows what this call passed.
+ */
 export function describeNode(
   index: GraphIndex,
   action: CgraphAction,
   nodeId: string,
+  current?: CgraphEdge,
 ): NodeDetails | undefined {
   const node = index.nodesById.get(nodeId);
   if (!node) return undefined;
@@ -45,16 +69,11 @@ export function describeNode(
     const found = index.edgesById.get(edge);
     return found ? [found] : [];
   });
-  const inEdge = pathEdges.find((edge) => edge.to === nodeId);
+  const inEdge = current?.to === nodeId ? current : pathEdges.find((edge) => edge.to === nodeId);
   const isEntry = action.entry === nodeId;
-  const name = (id: string) => {
-    if (id === action.entry) return action.name;
-    const other = index.nodesById.get(id);
-    return other ? qualifiedName(other) : id;
-  };
   const related = (edge: CgraphEdge, id: string): RelatedNode => ({
     nodeId: id,
-    name: name(id),
+    name: nameOnPath(index, action, id),
     line: edge.at?.[0],
     await: edge.await ?? false,
   });
@@ -74,7 +93,7 @@ export function describeNode(
 
   return {
     node,
-    title: isEntry ? action.name : qualifiedName(node),
+    title: nameOnPath(index, action, nodeId),
     place: external
       ? `${node.module.replace(PACKAGE_PREFIX, '')} package`
       : `${node.module}${node.span ? `:${node.span[0]}` : ''}`,
@@ -85,7 +104,11 @@ export function describeNode(
       ...(node.tags ?? []),
       ...(inEdge ? [inEdge.confidence] : []),
     ],
-    received: { heading: inEdge ? 'Received on this path' : 'Parameters', rows },
+    received: {
+      heading: inEdge ? 'Received on this path' : 'Parameters',
+      rows,
+      missing: isEntry ? entrySource(action) : 'not passed',
+    },
     calls,
     callers,
     callLines: new Set(calls.flatMap((call) => (call.line === undefined ? [] : [call.line]))),

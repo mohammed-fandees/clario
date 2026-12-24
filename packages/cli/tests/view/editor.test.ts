@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editorCommand, openInEditor } from '../../src/view/editor.ts';
+import { editorCommand, openInEditor, windowsProgram } from '../../src/view/editor.ts';
 
 const FILE = '/work/app/src/a b.js';
 
@@ -51,6 +51,37 @@ describe('editorCommand', () => {
     const odd = '/work/a; rm -rf x $(id) `id` "q".js';
     const { args } = editorCommand({ CLARIO_EDITOR: 'code' }, odd, 2);
     expect(args).toEqual(['--goto', `${odd}:2`]);
+  });
+});
+
+describe('windowsProgram', () => {
+  const env = { PATH: 'C:\\bin;"C:\\Apps\\VS Code\\bin"', PATHEXT: '.EXE;.CMD' };
+  const has =
+    (...files: string[]) =>
+    (file: string) =>
+      files.includes(file);
+
+  it('finds the program behind a .cmd launcher, which Windows starts only through a shell', () => {
+    const exists = has('C:\\Apps\\VS Code\\bin\\code.cmd', 'C:\\Apps\\VS Code\\Code.exe');
+    expect(windowsProgram('code', env, exists)).toBe('C:\\Apps\\VS Code\\Code.exe');
+  });
+
+  it('looks further up for editors that nest their launcher deeper', () => {
+    const root = 'C:\\Apps\\cursor';
+    const exists = has(`${root}\\resources\\app\\bin\\cursor.cmd`, `${root}\\Cursor.exe`);
+    const path = { PATH: `${root}\\resources\\app\\bin` };
+    expect(windowsProgram('cursor', path, exists)).toBe(`${root}\\Cursor.exe`);
+  });
+
+  it('reads Path, the way Windows spells it', () => {
+    const exists = has('C:\\v\\bin\\code.cmd', 'C:\\v\\Code.exe');
+    expect(windowsProgram('code', { Path: 'C:\\v\\bin' }, exists)).toBe('C:\\v\\Code.exe');
+  });
+
+  it('leaves a command it does not know, or cannot find, as it is', () => {
+    expect(windowsProgram('notepad', env, () => false)).toBe('notepad');
+    expect(windowsProgram('code', env, () => false)).toBe('code');
+    expect(windowsProgram('D:\\x\\Code.exe', env, () => true)).toBe('D:\\x\\Code.exe');
   });
 });
 

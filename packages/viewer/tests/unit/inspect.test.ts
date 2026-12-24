@@ -1,7 +1,8 @@
+import type { CgraphAction } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
 import { buildGraphIndex } from '../../src/data/graph.ts';
 import { describeNode } from '../../src/inspector/describe.ts';
-import { expressAuthGraph } from '../fixtures/graphs.ts';
+import { expressAuthGraph, REPEATED_CALL, repeatedCallGraph } from '../fixtures/graphs.ts';
 
 const index = buildGraphIndex(expressAuthGraph());
 const login = index.actionsById.get('act:POST /auth/login');
@@ -95,5 +96,51 @@ describe('describeNode', () => {
     });
     expect(describeOf(BCRYPT).source).toBeUndefined();
     expect(describeOf(BCRYPT).packageName).toBe('bcrypt');
+  });
+});
+
+describe('describeNode at a step', () => {
+  const FIND = 'src/repo/users.js#findByEmail';
+  const doc = repeatedCallGraph({ separated: true });
+  const again = doc.edges.find((edge) => edge.id === REPEATED_CALL.edges[1]);
+  if (!again) throw new Error('fixture changed');
+  again.args = [{ expr: 'backupEmail', param: 'email' }];
+  const twice = buildGraphIndex(doc);
+  const login = twice.actionsById.get(REPEATED_CALL.action) as CgraphAction;
+
+  it('shows what this call passed, not what the first call to the function did', () => {
+    expect(describeNode(twice, login, FIND, again)?.received.rows).toEqual([
+      { label: 'email', value: 'backupEmail' },
+    ]);
+  });
+
+  it('falls back to the first call when the step is on another function', () => {
+    const other = twice.edgesById.get('e:b7ce');
+    expect(describeNode(twice, login, FIND, other)?.received.rows).toEqual([
+      { label: 'email', value: 'email' },
+    ]);
+  });
+});
+
+describe('where an entry gets its parameters from', () => {
+  const missing = (kind: CgraphAction['trigger']['kind']) => {
+    const doc = expressAuthGraph();
+    const action = doc.actions.find((a) => a.id === REPEATED_CALL.action) as CgraphAction;
+    action.trigger = { kind, detector: 'test' };
+    return describeNode(buildGraphIndex(doc), action, action.entry)?.received.missing;
+  };
+
+  it('only says request for an HTTP route', () => {
+    expect(missing('http')).toBe('from the request');
+    expect(missing('cli')).toBe('from the command line');
+    expect(missing('event')).toBe('from the event');
+    expect(missing('export')).toBe('from its caller');
+  });
+
+  it('says a parameter was not passed when a call on the path leaves it out', () => {
+    const doc = expressAuthGraph();
+    const action = doc.actions.find((a) => a.id === REPEATED_CALL.action) as CgraphAction;
+    const details = describeNode(buildGraphIndex(doc), action, 'src/repo/users.js#findByEmail');
+    expect(details?.received.missing).toBe('not passed');
   });
 });

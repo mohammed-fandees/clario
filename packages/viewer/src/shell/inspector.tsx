@@ -2,7 +2,13 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { pathProgress } from '../canvas/path-state.ts';
 import { useBridge } from '../host/bridge-context.tsx';
 import { CodeView } from '../inspector/code-view.tsx';
-import { describeNode, type NodeDetails, type RelatedNode } from '../inspector/describe.ts';
+import {
+  describeNode,
+  entrySource,
+  type NodeDetails,
+  nameOnPath,
+  type RelatedNode,
+} from '../inspector/describe.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 import type { InspectorTab } from '../state/store.ts';
 
@@ -69,7 +75,9 @@ export function Inspector() {
             ))}
           </div>
           {tab === 'step' ? (
-            <StepPanel details={describeNode(index, action, picked ?? progress.now)} />
+            <StepPanel
+              details={describeNode(index, action, picked ?? progress.now, progress.currentEdge)}
+            />
           ) : (
             <PathPanel />
           )}
@@ -112,7 +120,7 @@ function StepPanel({ details }: { details: NodeDetails | undefined }) {
               <div key={row.label} className="contents">
                 <dt className="text-(--current)">{row.label}</dt>
                 <dd className="m-0 wrap-break-word">
-                  {row.value ?? <span className="text-muted">from the request</span>}
+                  {row.value ?? <span className="text-muted">{received.missing}</span>}
                 </dd>
               </div>
             ))}
@@ -228,16 +236,20 @@ function PathPanel() {
   const step = useViewer((state) => state.step);
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const currentRow = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new step is the cue to scroll.
+  useEffect(() => {
+    currentRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [step, actionId]);
   if (!index || !action) return null;
   const progress = pathProgress(index, action, step);
 
   const rows = [
-    { name: action.name, args: 'from the request', none: true, times: 1 },
+    { name: action.name, args: entrySource(action), none: true, times: 1 },
     ...progress.stepEdges.map((edge, i) => {
-      const details = describeNode(index, action, edge.to);
       const args = (edge.args ?? []).map((arg) => arg.expr).join(', ');
       return {
-        name: details?.title ?? edge.to,
+        name: nameOnPath(index, action, edge.to),
         args: `${edge.await ? 'await ' : ''}${args}`.trim() || 'no arguments',
         none: args === '',
         times: progress.repeats[i] ?? 1,
@@ -255,10 +267,11 @@ function PathPanel() {
             <li key={i}>
               <button
                 type="button"
+                ref={state === 'current' ? currentRow : undefined}
                 data-state={state === 'current' ? 'done' : state}
                 {...(state === 'current' ? { 'aria-current': 'step' as const } : {})}
                 onClick={() => store.getState().goToStep(i)}
-                className={`grid w-full cursor-pointer grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 rounded-lg p-2 text-left transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current) ${
+                className={`grid w-full scroll-mt-14 cursor-pointer grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 rounded-lg p-2 text-left transition-colors duration-(--dur-fast) hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--current) ${
                   state === 'current' ? 'bg-filament-soft' : ''
                 }`}
               >

@@ -240,6 +240,23 @@ describe('path tab', () => {
     await expect.element(row(3)).toHaveAttribute('data-state', 'ahead');
   });
 
+  it('keeps the current row in sight as the path moves', async () => {
+    await open(0);
+    await tab(/^Path/).click();
+    const visible = () => {
+      const row = document.querySelector('[aria-label="Path"] [aria-current="step"]');
+      const pane = document.querySelector('[aria-label="Inspector"]');
+      if (!row || !pane) return false;
+      return row.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1;
+    };
+    const pane = () => document.querySelector('[aria-label="Inspector"]') as HTMLElement;
+    // The test page doesn't bound the height the way the real page does.
+    pane().style.height = '200px';
+    for (let i = 0; i < 5; i++) await userEvent.keyboard('j');
+    await expect.element(page.getByText('step 5 / 5')).toBeInTheDocument();
+    await expect.poll(visible).toBe(true);
+  });
+
   it('jumps the path to a row when it is clicked', async () => {
     await open(1);
     await tab(/^Path/).click();
