@@ -309,6 +309,16 @@ describe('fallback', () => {
     ]);
   });
 
+  it('keeps an exported function that top-level code only lists in an options object', () => {
+    const listed = graphOf(
+      [node('src/a.js#<module>', 'module-init'), node('src/a.js#run', 'function', true)],
+      [{ from: 'src/a.js#<module>', to: 'src/a.js#run', kind: 'invokes', confidence: 'guess' }],
+    );
+    expect(fallback.detect({ graph: listed, calls: [], found: [] }).map((e) => e.name)).toEqual([
+      'run',
+    ]);
+  });
+
   it('always applies', () => {
     expect(fallback.appliesTo(undefined)).toBe(true);
   });

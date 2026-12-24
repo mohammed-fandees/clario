@@ -1,5 +1,5 @@
 import type { CgraphDocument, CgraphNode } from '@clario/schema';
-import { outgoing } from './slice.ts';
+import { outgoing, registersEntry } from './slice.ts';
 
 export interface ChangedSpan {
   file: string;
@@ -14,6 +14,8 @@ export interface ImpactResult {
   affected: string[];
   actions: string[];
   features: string[];
+  /** Changed nodes no action is known to reach: unused, or called in a way the scan missed. */
+  unmapped: string[];
 }
 
 type Span = NonNullable<CgraphNode['span']>;
@@ -65,8 +67,13 @@ export function impact(
   }
 
   const callers = new Map<string, string[]>();
-  for (const [from, edges] of outgoing({ modules: [], nodes: doc.nodes, edges: doc.edges })) {
+  const entries = new Set(
+    doc.nodes.flatMap((node) => (node.tags?.includes('entry') ? [node.id] : [])),
+  );
+  const callees = outgoing({ modules: [], nodes: doc.nodes, edges: doc.edges });
+  for (const [from, edges] of callees) {
     for (const edge of edges) {
+      if (registersEntry(edge, (id) => entries.has(id))) continue;
       const list = callers.get(edge.to);
       if (list) list.push(from);
       else callers.set(edge.to, [from]);
@@ -82,11 +89,21 @@ export function impact(
     }
   }
 
+  const mapped = new Set(doc.actions.flatMap((action) => action.nodes));
+  for (const queue = [...mapped]; queue.length > 0; ) {
+    for (const edge of callees.get(queue.pop() as string) ?? []) {
+      if (mapped.has(edge.to) || registersEntry(edge, (id) => entries.has(id))) continue;
+      mapped.add(edge.to);
+      queue.push(edge.to);
+    }
+  }
+
   const actions = doc.actions.filter((action) => action.nodes.some((id) => affected.has(id)));
   return {
     changed: [...changed].sort(),
     affected: [...affected].sort(),
     actions: actions.map((action) => action.id).sort(),
     features: [...new Set(actions.map((action) => action.feature))].sort(),
+    unmapped: [...changed].filter((id) => !mapped.has(id)).sort(),
   };
 }

@@ -279,6 +279,127 @@ describe('analyzeProject: dynamic calls', () => {
   });
 });
 
+describe('analyzeProject: functions handed to code outside the project', () => {
+  const { edge, edgesFrom, source } = analyze('link-handed-over');
+  const show = 'src/main.js#show';
+  const invoked = (from: string) =>
+    edgesFrom(`src/main.js#${from}`)
+      .filter((e) => e.kind === 'invokes')
+      .map((e) => [e.to, e.confidence]);
+
+  it('takes the caller as running a callback it gives to a call it cannot see into', () => {
+    expect(invoked('list')).toEqual([['src/main.js#list.items.map()$0', 'likely']]);
+    expect(invoked('named')).toEqual([[show, 'likely']]);
+    expect(source(edge('src/main.js#named', show, 'invokes'))).toMatch(/^show\)/);
+  });
+
+  it('does the same for timers and promise executors', () => {
+    expect(invoked('later')).toEqual([
+      ['src/main.js#later.setTimeout()$0', 'likely'],
+      ['src/main.js#later.new Promise()$0', 'likely'],
+    ]);
+  });
+
+  it('carries the await of the call, also through Promise.all, so the order stays right', () => {
+    const tx = 'src/main.js#transaction';
+    expect(edge(tx, `${tx}.db.transaction()$0`, 'invokes').await).toBe(true);
+    const all = 'src/main.js#parallel';
+    expect(edge(all, `${all}.items.map()$0`, 'invokes').await).toBe(true);
+    expect(edge('src/main.js#named', show, 'invokes').await).toBeUndefined();
+  });
+
+  it('guesses that functions inside an options object or a list are run', () => {
+    expect(invoked('options')).toEqual([
+      ['src/main.js#options.useQuery().queryFn', 'guess'],
+      [show, 'guess'],
+      ['src/main.js#options.useQuery().onError', 'guess'],
+    ]);
+  });
+
+  it('only guesses when a project function takes the callback and is not seen calling it', () => {
+    expect(invoked('stored')).toEqual([[show, 'guess']]);
+  });
+
+  it('leaves the step to the project function that calls it', () => {
+    expect(invoked('relayed')).toEqual([]);
+    expect(edge('src/own.js#relay', show, 'invokes').confidence).toBe('likely');
+  });
+
+  it('guesses that a listener runs when nothing in the project emits its event', () => {
+    expect(invoked('listening')).toEqual([[show, 'guess']]);
+  });
+
+  it('does not run a listener that is being removed', () => {
+    expect(invoked('cleanup')).toEqual([]);
+  });
+});
+
+describe('analyzeProject: objects made by packages', () => {
+  const { edge, edgesFrom } = analyze('link-instances');
+
+  it('names a call on an instance after the class it was made from', () => {
+    const call = edge('src/main.js#users', 'pkg:@prisma/client#PrismaClient.user.findMany');
+    expect(call.confidence).toBe('likely');
+  });
+
+  it('names a call on the result of a default export by its own path', () => {
+    expect(edge('src/main.js#start', 'pkg:express#listen').confidence).toBe('likely');
+  });
+
+  it('follows an instance created in another file', () => {
+    expect(edge('src/main.js#shared', 'pkg:some-client#connect.send').args).toEqual([
+      { expr: "'hello'" },
+    ]);
+  });
+
+  it('adds nothing for a value taken out of a package result, or for a plain object', () => {
+    expect(edgesFrom('src/main.js#state').map((e) => e.to)).toEqual(['pkg:react#useState']);
+    expect(edgesFrom('src/main.js#plain')).toEqual([]);
+  });
+});
+
+describe('analyzeProject: calls through a type', () => {
+  const { edgesFrom } = analyze('link-implementations');
+  const from = (name: string) =>
+    edgesFrom(`src/main.ts#${name}`).map((e) => [e.kind, e.to, e.confidence]);
+  const file = 'src/implementations.ts';
+
+  it('goes to the class that implements an interface', () => {
+    expect(from('save')).toEqual([['call', `${file}#MemoryRepo.save`, 'likely']]);
+  });
+
+  it('guesses between several implementations, subclasses included', () => {
+    expect(from('notify')).toEqual([
+      ['call', `${file}#Mail.send`, 'guess'],
+      ['call', `${file}#LoudMail.send`, 'guess'],
+    ]);
+  });
+
+  it('records a declared method nobody implements as a call it could not follow', () => {
+    expect(from('remove')).toEqual([['dynamic', 'src/main.ts#<dynamic>', 'unknown']]);
+  });
+
+  it('records such a call once per function, however often it repeats', () => {
+    expect(from('translate')).toEqual([
+      ['dynamic', 'src/main.ts#<dynamic>', 'unknown'],
+      ['dynamic', 'src/main.ts#<dynamic>', 'unknown'],
+    ]);
+    expect(edgesFrom('src/main.ts#translate').map((e) => e.via)).toEqual(['text.t', 'text.n']);
+  });
+
+  it('follows functions returned in an object, destructured or not', () => {
+    const made = 'src/factory.ts#makeCounter';
+    expect(from('count').filter(([, to]) => to !== made)).toEqual([
+      ['call', 'src/factory.ts#makeCounter.next', 'certain'],
+      ['call', 'src/factory.ts#makeCounter.reset', 'likely'],
+    ]);
+  });
+
+  it('leaves a call to a plain parameter to the callers that pass it', () => {
+    expect(from('callback')).toEqual([]);
+  });
+});
+
 describe('jsAdapter', () => {
   it('implements the core adapter contract', () => {
     expect(jsAdapter.id).toBe('js');

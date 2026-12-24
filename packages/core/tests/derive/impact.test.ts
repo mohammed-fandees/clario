@@ -152,7 +152,37 @@ describe('impact', () => {
       affected: [],
       actions: [],
       features: [],
+      unmapped: [],
     });
+  });
+
+  it('names changed functions no action is known to run', () => {
+    const lost = fn('src/lost.js#lost', { span: [1, 0, 3, 1] });
+    const caller = fn('src/lost.js#caller', { span: [5, 0, 7, 1] });
+    const edges = graphOf([], [{ from: caller.id, to: lost.id, at: [6, 0] }]).edges;
+    const wider = {
+      ...doc,
+      nodes: [...doc.nodes, lost, caller],
+      edges: [...doc.edges, ...edges],
+    };
+    const result = impact(wider, [
+      { file: 'src/lost.js', lines: [2, 2] },
+      { file: 'src/lib/logger.js', lines: [2, 2] },
+    ]);
+    expect(result.changed).toEqual([LOG, lost.id]);
+    expect(result.unmapped).toEqual([lost.id]);
+  });
+
+  it('does not blame the code that registers a handler for a change in the handler', () => {
+    const main = 'src/main.js#<module>';
+    const nodes = [fn(main, { kind: 'module-init' }), fn(H1, { tags: ['entry'] })];
+    const { edges } = graphOf(nodes, [{ from: main, to: H1, at: [2, 0], kind: 'invokes' }]);
+    const actions = [
+      action('act:server', 'feat:main', main, [main]),
+      action('act:login', 'feat:auth', H1, [H1]),
+    ];
+    const result = impact({ nodes, edges, actions }, [{ file: 'src/routes.js', lines: [2, 2] }]);
+    expect(result.actions).toEqual(['act:login']);
   });
 });
 

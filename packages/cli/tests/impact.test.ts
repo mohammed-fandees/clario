@@ -47,6 +47,7 @@ Features: Auth
       ].sort(),
       actions: ['act:POST /auth/login'],
       features: ['feat:auth'],
+      unmapped: [],
     });
   });
 
@@ -69,6 +70,52 @@ Features: Auth
     const parsed = JSON.parse(result.stdout);
     expect(parsed.files).toEqual(['src/services/auth.js']);
     expect(parsed.actions).toEqual(['act:POST /auth/logout']);
+  });
+
+  it('follows a change inside a callback to the action that hands it over', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"cb"}',
+      'src/ids.js': 'export function idOf(user) {\n  return user.id;\n}\n',
+      'src/list.js':
+        "import { idOf } from './ids.js';\nexport function list(users) {\n  return users.map((user) => idOf(user));\n}\n",
+    });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'init');
+    edit(dir, 'src/ids.js', 'user.id', 'user.uid');
+    const result = await clario(['impact', '--base', 'HEAD'], { cwd: dir });
+    expect(result.stdout).toBe(`1 file changed, touching 1 function.
+Actions: list
+Features: List
+`);
+  });
+
+  it('says which changed functions no known path runs, instead of a bare none', async () => {
+    const dir = repo();
+    writeFileSync(
+      join(dir, 'src/lib/unused.js'),
+      'function one() { return 1; }\nfunction two() { return 2; }\n',
+    );
+    const result = await clario(['impact', '--base', 'HEAD'], { cwd: dir });
+    expect(result.stdout).toBe(`1 file changed, touching 2 functions.
+Actions: none found
+Features: none found
+No known path runs one (src/lib/unused.js), two (src/lib/unused.js). Clario can miss a call, so check who uses them.
+`);
+  });
+
+  it('names top-level code only when the change reaches no action', async () => {
+    const dir = repo();
+    edit(
+      dir,
+      'src/routes/auth.js',
+      'const auth = new AuthService();',
+      'const auth = new AuthService(1);',
+    );
+    const alone = await clario(['impact', '--base', 'HEAD', '--json'], { cwd: dir });
+    expect(JSON.parse(alone.stdout).unmapped).toEqual(['src/routes/auth.js#<module>']);
+    const text = await clario(['impact', '--base', 'HEAD'], { cwd: dir });
+    expect(text.stdout).not.toContain('No known path runs');
   });
 
   it('counts a deleted line as touching the function around it', async () => {
@@ -174,7 +221,9 @@ No functions changed, so no actions are affected.
 
 1 file changed, touching 1 function.
 
-No actions run the changed code.
+No known action runs the changed code.
+
+No known path runs \`unused\` (\`src/lib/unused.js\`). Clario can miss a call, so check who uses it.
 `);
     });
 

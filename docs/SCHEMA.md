@@ -12,7 +12,7 @@ One JSON document, two reading levels:
 ## Rules
 
 - **Deterministic.** Arrays sorted by `id`; edges sorted by `(from, at)`. Same input, byte-identical output. Diffs in git stay readable.
-- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs. Special nodes: `path#<module>` (top-level code), `path#<dynamic>` (computed calls in that module), `pkg:<name>#<export path>` (external, e.g. `pkg:bcrypt#compare`).
+- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs. Special nodes: `path#<module>` (top-level code), `path#<dynamic>` (calls in that module nobody could follow; the edge's `via` holds the callee when it has a name), `pkg:<name>#<export path>` (external, e.g. `pkg:bcrypt#compare`).
 - **References by ID, never by array index.** Any slice of the file still makes sense on its own (important for agents and for partial loading).
 - **No layout, no source code.** Positions belong to the viewer. Code is read on demand through `span`.
 - **Spans** are `[startLine, startCol, endLine, endCol]`; call sites (`edge.at`) are `[line, col]`. Lines 1-based, columns 0-based. Every node needs a span except `external` and `dynamic` ones.
@@ -44,7 +44,7 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `node.kind` | `function`, `method`, `callback`, `constructor`, `module-init`, `external`, `dynamic` |
 | `node.modifiers` | `static`, `get`, `set`, `private` |
 | `node.tags` | `utility`, `entry`, `test`, `generated`, `deprecated`, or a namespaced custom tag `x-<namespace>:<tag>` |
-| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (callee runs its param), `then`, `event`, `dynamic` |
+| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (runs a function it was given; from the caller itself when the code that runs it is outside the project), `then`, `event`, `dynamic` |
 | `edge.confidence` | `certain`, `likely`, `guess`, `unknown` |
 | `trigger.kind` | `http`, `cli`, `event`, `ui`, `cron`, `bin`, `export`, `test` |
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |

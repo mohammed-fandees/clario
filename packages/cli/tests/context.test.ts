@@ -7,6 +7,18 @@ const scanned = async () => {
   return dir;
 };
 
+describe('clario context on a call it could not follow', () => {
+  it('names the call, since the target has no name', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"lost"}',
+      'src/run.js': 'export function run(table, key) {\n  table[key]();\n}\n',
+    });
+    await clario(['scan'], { cwd: dir });
+    const result = await clario(['context', 'run'], { cwd: dir });
+    expect(result.stdout).toContain('- run -> <dynamic> [dynamic table[]] src/run.js');
+  });
+});
+
 describe('clario context', () => {
   it('prints a compact digest of a feature: its actions, entry points and steps', async () => {
     const dir = await scanned();

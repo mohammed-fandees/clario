@@ -54,6 +54,22 @@ describe('derive', () => {
     ]);
   });
 
+  it('keeps a handler out of the action that registers it', () => {
+    const main = 'src/main.js#<module>';
+    const server = graphOf(
+      [fn(main, { kind: 'module-init' }), fn(L1), fn(SVC)],
+      [
+        { from: main, to: L1, at: [2, 0], kind: 'invokes' },
+        { from: L1, to: SVC, at: [3, 0] },
+      ],
+    );
+    const start = { node: main, name: 'server', trigger: { kind: 'bin' as const, detector: 'b' } };
+    const nodes = Object.fromEntries(
+      derive({ graph: server, entries: [start, login] }).actions.map((a) => [a.name, a.nodes]),
+    );
+    expect(nodes).toEqual({ server: [main], 'POST /auth/login': [L1, SVC] });
+  });
+
   it('tags entries and utilities, keeping the tags a node already had', () => {
     const tags = Object.fromEntries(derive({ graph, entries }).nodes.map((n) => [n.id, n.tags]));
     expect(tags).toEqual({

@@ -79,7 +79,8 @@ npx clario scan
 ```
 
 ```
-Wrote project.cgraph: 17 functions, 2 actions, 1 feature.
+Wrote project.cgraph: 18 functions, 2 actions, 1 feature.
+Paths reach 6 of 8 of your own functions (75%). 1 call couldn't be followed.
 ```
 
 Then ask about one feature:
@@ -140,7 +141,8 @@ Run `npx clario scan` again after you change how code is wired together.
 `clario impact` maps a diff to the functions it changes, then to the actions and features that run
 them, uncommitted work included. A changed top-level `const` counts too: the functions that read it
 are treated as changed. A changed config file (`package.json`, `.env`, YAML, TOML, other JSON) isn't
-mapped, so it is listed on its own line. In CI, the GitHub Action keeps one comment per pull request and
+mapped, so it is listed on its own line. A changed function that no known path runs is named too, so
+"none found" never passes for "safe". In CI, the GitHub Action keeps one comment per pull request and
 edits it on every push:
 
 ```yaml

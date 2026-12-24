@@ -57,7 +57,7 @@ function neighbours(
     const kind =
       item.kind === 'call' || item.kind === 'new'
         ? ''
-        : ` [${item.kind === 'event' ? `event ${item.via ?? ''}`.trim() : item.kind}]`;
+        : ` [${[item.kind, item.via].filter(Boolean).join(' ')}]`;
     const place =
       direction === 'callers' && item.at ? `${other?.module}:${item.at[0]}` : where(other);
     const shown = other?.kind === 'external' || other?.kind === 'dynamic' ? '' : ` (${place})`;

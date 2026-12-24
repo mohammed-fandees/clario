@@ -10,6 +10,7 @@ import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
 import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { isStackOverflow, TOO_DEEP } from './guard.ts';
+import { Implementations } from './implementations.ts';
 import { languageOf, SCRIPT_KINDS } from './languages.ts';
 import { loopRows } from './loops.ts';
 import { isProgram } from './programs.ts';
@@ -28,10 +29,15 @@ const MAX_BINDING_DEPTH = 3;
 const PROMISE_HANDLERS = new Set(['then', 'catch', 'finally']);
 const EMIT_METHODS = new Set(['emit']);
 const LISTEN_METHODS = new Set(['on', 'once', 'addListener', 'prependListener']);
+/** These take a function to stop it from running. */
+const REMOVE_METHODS = new Set(['off', 'removeListener', 'removeEventListener']);
+const PROMISE_GROUPS = new Set(['all', 'allSettled', 'any', 'race']);
+/** How deep functions are looked for inside object and list arguments: `{ hooks: { run() {} } }`. */
+const MAX_OPTION_DEPTH = 3;
 
 type Target =
   | { kind: 'project'; id: string; confidence: Confidence }
-  | { kind: 'external'; module: string; path: string };
+  | { kind: 'external'; module: string; path: string; confidence: Confidence };
 
 interface Emit {
   owner: string;
@@ -44,6 +50,15 @@ interface Listener {
   event: string;
   handler: string;
   receiver: ts.Symbol | undefined;
+  owner: string;
+  at: Position;
+}
+
+/** A function found in an argument. `nested` ones sit inside an options object or a list. */
+interface Passed {
+  id: string;
+  at: Position;
+  nested: boolean;
 }
 
 /**
@@ -107,6 +122,8 @@ class Linker {
   private readonly calls: CallSite[] = [];
   private readonly sites = new Map<ts.Node, CallSite>();
   private readonly moduleOfFile = new Map<string, string>();
+  private readonly lostCalls = new Set<string>();
+  private readonly implementations: Implementations;
 
   constructor(
     private readonly project: Project,
@@ -117,6 +134,9 @@ class Linker {
     this.nodesById = new Map(nodes.map((node) => [node.id, node]));
     for (const [declaration, id] of declarations) this.declarationsById.set(id, declaration);
     for (const id of project.ids) this.moduleOfFile.set(project.sourceFile(id).fileName, id);
+    this.implementations = new Implementations(this.checker, () =>
+      project.ids.map((id) => project.sourceFile(id)),
+    );
   }
 
   linkFile(id: string): void {
@@ -134,6 +154,7 @@ class Linker {
   }
 
   finish(): { nodes: CgraphNode[]; edges: EdgeDraft[]; calls: CallSite[] } {
+    const heard = new Set<Listener>();
     for (const emit of this.emits) {
       for (const listener of this.listeners) {
         if (listener.event !== emit.event) continue;
@@ -147,7 +168,12 @@ class Linker {
           via: emit.event,
           confidence: bothKnown ? 'likely' : 'guess',
         });
+        heard.add(listener);
       }
+    }
+    // Something outside the project emits these: `process.on('exit', save)`.
+    for (const { owner, handler, at } of this.listeners.filter((item) => !heard.has(item))) {
+      this.addEdge({ from: owner, to: handler, kind: 'invokes', at, confidence: 'guess' });
     }
     const calls = [...this.calls].sort(
       (a, b) =>
@@ -175,7 +201,7 @@ class Linker {
       ts.isElementAccessExpression(callee) &&
       !ts.isStringLiteralLike(callee.argumentExpression)
     ) {
-      this.addDynamic(owner(), moduleId, at);
+      this.addDynamic(owner(), moduleId, at, calleeLabel(callee));
       return;
     }
 
@@ -201,45 +227,100 @@ class Linker {
     }
 
     const target = this.resolveCallee(callee, ts.isNewExpression(call), moduleId);
-    if (target) {
-      const to = target.kind === 'project' ? target.id : this.external(target);
-      const params = target.kind === 'project' ? this.nodesById.get(target.id)?.params : undefined;
+    const reached = target ? [target] : this.indirectTargets(callee, ts.isNewExpression(call));
+    for (const item of reached) {
+      const to = item.kind === 'project' ? item.id : this.external(item);
+      const params = item.kind === 'project' ? this.nodesById.get(item.id)?.params : undefined;
       const edge: EdgeDraft & { at: Position } = {
         from: owner(),
         to,
         kind: ts.isNewExpression(call) ? 'new' : 'call',
         at,
-        confidence: target.kind === 'project' ? target.confidence : 'certain',
+        confidence: item.confidence,
       };
       if (isAwaited(call)) edge.await = true;
       if (args.length > 0) edge.args = args.map((arg, i) => argument(arg, i, params, sourceFile));
       this.addEdge(edge);
     }
-
-    for (const [index, arg] of args.entries()) {
-      const passed = this.functionTarget(arg);
-      if (!passed) continue;
-      this.addEdge({
-        from: owner(),
-        to: passed,
-        kind: 'passes',
-        at: position(sourceFile, arg),
-        confidence: 'certain',
-      });
-      const invokedAt =
-        target?.kind === 'project' ? this.invocations(target.id).get(index) : undefined;
-      if (target?.kind === 'project' && invokedAt) {
-        this.addEdge({
-          from: target.id,
-          to: passed,
-          kind: 'invokes',
-          at: invokedAt,
-          confidence: 'likely',
-        });
-      }
+    if (reached.length === 0 && ts.isCallExpression(call) && this.isLostCall(callee)) {
+      // Told once per function: a translation helper called on every line is one unknown, not fifty.
+      const via = calleeLabel(callee);
+      const key = `${owner()}|${via}`;
+      if (!this.lostCalls.has(key)) this.addDynamic(owner(), moduleId, at, via);
+      this.lostCalls.add(key);
     }
 
-    this.recordEvent(call, callee, args, owner, at);
+    const listens = this.recordEvent(call, callee, args, owner, at);
+    const removes = ts.isPropertyAccessExpression(callee) && REMOVE_METHODS.has(callee.name.text);
+    for (const [index, arg] of args.entries()) {
+      for (const passed of this.functionsIn(arg, sourceFile)) {
+        if (!passed.nested) {
+          this.addEdge({
+            from: owner(),
+            to: passed.id,
+            kind: 'passes',
+            at: passed.at,
+            confidence: 'certain',
+          });
+        }
+        const runners = passed.nested
+          ? []
+          : reached.flatMap((item) => {
+              const invokedAt =
+                item.kind === 'project' ? this.invocations(item.id).get(index) : undefined;
+              return item.kind === 'project' && invokedAt ? [{ id: item.id, invokedAt }] : [];
+            });
+        for (const { id, invokedAt } of runners) {
+          this.addEdge({
+            from: id,
+            to: passed.id,
+            kind: 'invokes',
+            at: invokedAt,
+            confidence: 'likely',
+          });
+        }
+        if (runners.length > 0 || removes || (listens && index === 1)) continue;
+        // Nothing in the project is seen running it, so the step belongs to whoever handed it over.
+        const intoProject = reached.some((item) => item.kind === 'project');
+        const invokes: EdgeDraft & { at: Position } = {
+          from: owner(),
+          to: passed.id,
+          kind: 'invokes',
+          at: passed.at,
+          confidence: passed.nested || intoProject ? 'guess' : 'likely',
+        };
+        if (isAwaited(call) || isAwaitedInGroup(call)) invokes.await = true;
+        this.addEdge(invokes);
+      }
+    }
+  }
+
+  /** Functions an argument hands over: itself, or those inside an object or list literal. */
+  private functionsIn(arg: ts.Expression, sourceFile: ts.SourceFile): Passed[] {
+    const found: Passed[] = [];
+    const add = (id: string | null, node: ts.Node, depth: number): void => {
+      if (id) found.push({ id, at: position(sourceFile, node), nested: depth > 0 });
+    };
+    const visit = (expression: ts.Expression, depth: number): void => {
+      const value = unwrap(expression);
+      if (ts.isObjectLiteralExpression(value)) {
+        if (depth >= MAX_OPTION_DEPTH) return;
+        for (const property of value.properties) {
+          if (ts.isPropertyAssignment(property)) visit(property.initializer, depth + 1);
+          else if (ts.isMethodDeclaration(property)) {
+            add(this.declarations.get(property) ?? null, property, depth + 1);
+          } else if (ts.isShorthandPropertyAssignment(property)) {
+            const symbol = this.checker.getShorthandAssignmentValueSymbol(property);
+            add(symbol ? this.functionOfSymbol(symbol, false) : null, property, depth + 1);
+          }
+        }
+      } else if (ts.isArrayLiteralExpression(value)) {
+        if (depth >= MAX_OPTION_DEPTH) return;
+        for (const element of value.elements) visit(element, depth + 1);
+      } else add(this.functionTarget(value), expression, depth);
+    };
+    visit(arg, 0);
+    return found;
   }
 
   /**
@@ -364,24 +445,33 @@ class Linker {
     return this.moduleOfFile.get(node.getSourceFile().fileName) as string;
   }
 
+  /** Notes an emit or a listener for pairing at the end. True when it registers a listener. */
   private recordEvent(
     call: ts.CallExpression | ts.NewExpression,
     callee: ts.Expression,
     args: ts.NodeArray<ts.Expression>,
     owner: () => string,
     at: Position,
-  ): void {
+  ): boolean {
     const [first, second] = args;
-    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(callee)) return;
-    if (!first || !ts.isStringLiteralLike(first)) return;
+    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(callee)) return false;
+    if (!first || !ts.isStringLiteralLike(first)) return false;
     const method = callee.name.text;
     const receiver = this.checker.getTypeAtLocation(callee.expression).getSymbol();
     if (EMIT_METHODS.has(method)) {
       this.emits.push({ owner: owner(), event: first.text, at, receiver });
-    } else if (LISTEN_METHODS.has(method) && second) {
-      const handler = this.functionTarget(second);
-      if (handler) this.listeners.push({ event: first.text, handler, receiver });
+      return false;
     }
+    const handler = LISTEN_METHODS.has(method) && second ? this.functionTarget(second) : null;
+    if (!handler || !second) return false;
+    this.listeners.push({
+      event: first.text,
+      handler,
+      receiver,
+      owner: owner(),
+      at: position(call.getSourceFile(), second),
+    });
+    return true;
   }
 
   /** What a callee expression calls: a project function, a package export, or nothing known. */
@@ -392,6 +482,102 @@ class Linker {
     const id = symbol ? this.functionOfSymbol(symbol, isNew) : null;
     if (id) return { kind: 'project', id, confidence: this.confidenceOf(callee, moduleId) };
     return this.externalTarget(callee);
+  }
+
+  /**
+   * Where a call leads when its name alone doesn't say: the function its type was inferred from,
+   * the classes that implement a declared method, or the package that made the object.
+   */
+  private indirectTargets(callee: ts.Expression, isNew: boolean): Target[] {
+    if (isNew || !calleeName(callee)) return [];
+    const declared = this.checker
+      .getTypeAtLocation(callee)
+      .getCallSignatures()
+      .flatMap((signature) => signature.declaration ?? []);
+    for (const declaration of declared) {
+      const id = this.declarations.get(declaration);
+      if (id) return [{ kind: 'project', id, confidence: 'likely' }];
+    }
+    const name = calleeName(callee);
+    const members = name ? (this.checker.getSymbolAtLocation(name)?.declarations ?? []) : [];
+    const ids = new Set(
+      [...members, ...declared].flatMap((member) =>
+        this.implementations
+          .of(member as ts.Declaration)
+          .flatMap((item) => this.functionOfDeclaration(item, false) ?? []),
+      ),
+    );
+    if (ids.size > 0) {
+      const confidence = ids.size === 1 ? 'likely' : 'guess';
+      return [...ids].map((id) => ({ kind: 'project', id, confidence }));
+    }
+    const made = this.instanceTarget(callee);
+    return made ? [made] : [];
+  }
+
+  /**
+   * `prisma.user.findMany()` on `const prisma = new PrismaClient()` is
+   * `pkg:@prisma/client#PrismaClient.user.findMany`.
+   */
+  private instanceTarget(callee: ts.Expression): Target | null {
+    const chain: string[] = [];
+    let root = callee;
+    while (ts.isPropertyAccessExpression(root)) {
+      chain.unshift(root.name.text);
+      root = unwrap(root.expression);
+    }
+    if (!ts.isIdentifier(root) || chain.length === 0) return null;
+    const declaration = this.variableOf(root);
+    const maker =
+      declaration && ts.isIdentifier(declaration.name) ? this.makerOf(declaration) : null;
+    if (maker?.kind !== 'external') return null;
+    const path = maker.path === 'default' ? chain : [maker.path, ...chain];
+    return { ...maker, path: path.join('.'), confidence: 'likely' };
+  }
+
+  private variableOf(identifier: ts.Identifier): ts.VariableDeclaration | null {
+    const symbol = this.checker.getSymbolAtLocation(identifier);
+    const resolved =
+      symbol && symbol.flags & ts.SymbolFlags.Alias
+        ? this.checker.getAliasedSymbol(symbol)
+        : symbol;
+    let declaration: ts.Node | undefined = resolved?.valueDeclaration;
+    while (
+      declaration &&
+      (ts.isBindingElement(declaration) ||
+        ts.isObjectBindingPattern(declaration) ||
+        ts.isArrayBindingPattern(declaration))
+    ) {
+      declaration = declaration.parent;
+    }
+    return declaration && ts.isVariableDeclaration(declaration) ? declaration : null;
+  }
+
+  /** The package call that made a variable's value: `express()`, `new Client()`, `await connect()`. */
+  private makerOf(declaration: ts.VariableDeclaration): Target | null {
+    let value = declaration.initializer && unwrap(declaration.initializer);
+    if (value && ts.isAwaitExpression(value)) value = unwrap(value.expression);
+    if (!value || !(ts.isCallExpression(value) || ts.isNewExpression(value))) return null;
+    return this.externalTarget(unwrap(value.expression));
+  }
+
+  /**
+   * A call to something the project declares, whose code still wasn't found. Built-ins and values
+   * of unknown type are left out: there is nothing to say about them. So are plain parameters,
+   * which the callers that pass a function already account for.
+   */
+  private isLostCall(callee: ts.Expression): boolean {
+    const name = calleeName(callee);
+    const symbol = name ? this.checker.getSymbolAtLocation(name) : undefined;
+    if (!symbol || symbol.flags & (ts.SymbolFlags.Alias | ts.SymbolFlags.Class)) return false;
+    const declaration = symbol.declarations?.[0];
+    if (!declaration || ts.isParameter(declaration)) return false;
+    if (!this.moduleOfFile.has(declaration.getSourceFile().fileName)) return false;
+    if (ts.isIdentifier(callee)) {
+      const variable = this.variableOf(callee);
+      if (variable && this.makerOf(variable)) return false;
+    }
+    return true;
   }
 
   /**
@@ -496,7 +682,12 @@ class Linker {
     const module = this.project.resolveSpecifier(origin.specifier, root.getSourceFile().fileName);
     if (!module.startsWith('pkg:') && !module.startsWith('unresolved:')) return null;
     const path = origin.name === 'default' || origin.name === '*' ? chain : [origin.name, ...chain];
-    return { kind: 'external', module, path: path.length > 0 ? path.join('.') : 'default' };
+    return {
+      kind: 'external',
+      module,
+      path: path.length > 0 ? path.join('.') : 'default',
+      confidence: 'certain',
+    };
   }
 
   private external(target: Extract<Target, { kind: 'external' }>): string {
@@ -522,12 +713,19 @@ class Linker {
     return id;
   }
 
-  private addDynamic(owner: string, moduleId: string, at: Position): void {
+  private addDynamic(owner: string, moduleId: string, at: Position, via?: string): void {
     const id = `${moduleId}#${DYNAMIC}`;
     if (!this.extraNodes.has(id)) {
       this.extraNodes.set(id, { id, kind: 'dynamic', name: DYNAMIC, module: moduleId });
     }
-    this.addEdge({ from: owner, to: id, kind: 'dynamic', at, confidence: 'unknown' });
+    this.addEdge({
+      from: owner,
+      to: id,
+      kind: 'dynamic',
+      at,
+      ...(via ? { via } : {}),
+      confidence: 'unknown',
+    });
   }
 
   /** The same call site reached twice (a function passed in two places) is one edge. */
@@ -628,6 +826,19 @@ function requiredSpecifier(expression: ts.Expression): string | null {
   return expression.expression.text === 'require' && first && ts.isStringLiteralLike(first)
     ? first.text
     : null;
+}
+
+/** `await Promise.all(items.map(fn))`: the group waits for what the inner call started. */
+function isAwaitedInGroup(call: ts.Node): boolean {
+  const group = call.parent;
+  return (
+    ts.isCallExpression(group) &&
+    ts.isPropertyAccessExpression(group.expression) &&
+    ts.isIdentifier(group.expression.expression) &&
+    group.expression.expression.text === 'Promise' &&
+    PROMISE_GROUPS.has(group.expression.name.text) &&
+    isAwaited(group)
+  );
 }
 
 function isAwaited(call: ts.Node): boolean {

@@ -42,17 +42,18 @@ export function derive({
   }
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const index = indexForSlicing(graph);
+  const entryNodes = new Set(entries.map((entry) => entry.node));
 
   // Noise is judged on full slices: a helper can't hide itself by being cut off.
   const full = entries.map((entry) => ({
     entry: entry.node,
-    nodes: sliceFrom(index, entry.node, { maxDepth }).nodes,
+    nodes: sliceFrom(index, entry.node, { maxDepth, entries: entryNodes }).nodes,
   }));
   const utilities = findUtilities(graph, full, options.noise);
 
   const drafts = entries.map((entry) => ({
     entry,
-    slice: sliceFrom(index, entry.node, { maxDepth, hidden: utilities }),
+    slice: sliceFrom(index, entry.node, { maxDepth, hidden: utilities, entries: entryNodes }),
   }));
   const ids = uniqueIds(drafts.map(({ entry }) => `act:${entry.name}`));
   const infos = drafts.map(({ entry }, i) => ({
@@ -79,7 +80,6 @@ export function derive({
     })
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-  const entryNodes = new Set(entries.map((entry) => entry.node));
   const nodes = graph.nodes.map((node) => {
     const added = [
       ...(entryNodes.has(node.id) ? ['entry'] : []),

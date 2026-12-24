@@ -1,7 +1,12 @@
 import type { DetectedEntry, EntryDetector } from '@clario/core';
+import type { CgraphEdge } from '@clario/schema';
 
 /** `module.exports.parse` is the export named `parse`; the prefix is how CommonJS spells it. */
 const exportName = (path: string): string => path.replace(/^(?:module\.)?exports\./, '');
+
+/** `register({ run })` at the top of a file: guessing that `run` is run is not the same as a caller. */
+const isGuessAtTopLevel = (edge: CgraphEdge): boolean =>
+  edge.confidence === 'guess' && edge.from.endsWith('#<module>');
 
 /** Exported functions and methods nothing else in the project calls: the public API. */
 export const fallback: EntryDetector = {
@@ -9,7 +14,9 @@ export const fallback: EntryDetector = {
   appliesTo: () => true,
   detect({ graph, found }) {
     const reached = new Set(
-      graph.edges.filter((edge) => edge.from !== edge.to).map((edge) => edge.to),
+      graph.edges
+        .filter((edge) => edge.from !== edge.to && !isGuessAtTopLevel(edge))
+        .map((edge) => edge.to),
     );
     const known = new Set(found.map((entry) => entry.node));
     const entries: DetectedEntry[] = [];
