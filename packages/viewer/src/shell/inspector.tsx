@@ -10,6 +10,7 @@ import {
   describeCall,
   describeNode,
   entrySource,
+  looseAction,
   type NodeDetails,
   nameOnPath,
   type RelatedNode,
@@ -33,6 +34,8 @@ export function Inspector() {
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
   const progress = index && action ? pathProgress(index, action, step, open) : undefined;
+  const node = !action && picked ? index?.nodesById.get(picked) : undefined;
+  const loose = index && node && describeNode(index, looseAction(index, node), node.id);
   const tabRefs = useRef(new Map<InspectorTab, HTMLButtonElement>());
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -50,7 +53,11 @@ export function Inspector() {
       className="col-start-3 row-span-2 row-start-2 overflow-auto border-l border-line bg-surface max-[900px]:border-l-0"
     >
       {!index || !action || !progress ? (
-        <p className="m-0 px-4 py-4 text-[13px] text-muted">{EMPTY}</p>
+        loose ? (
+          <StepPanel details={loose} backTo={null} elsewhere={null} />
+        ) : (
+          <p className="m-0 px-4 py-4 text-[13px] text-muted">{EMPTY}</p>
+        )
       ) : (
         <>
           <div

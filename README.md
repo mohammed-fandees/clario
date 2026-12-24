@@ -119,7 +119,8 @@ Pick an action and its path lights up over the call graph, one call at a time, w
 each function receives. Step with <kbd>J</kbd> and <kbd>K</kbd> or the arrow keys, play it with
 <kbd>Space</kbd>, read each function's code beside the map, and press <kbd>O</kbd> to open it in
 your editor. A long path starts folded, a few levels deep: open a function with its `+` button, or a
-whole level at once. Drag the edges of the side panels to make them wider or narrower. The viewer
+whole level at once. Press <kbd>/</kbd> to search: it finds
+actions and any function by name, class or file, and opens the path that reaches it. Drag the edges of the side panels to make them wider or narrower. The viewer
 serves on `127.0.0.1` only, and only the files the map lists.
 
 <img src="docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code and the arguments it received in the side panel" />

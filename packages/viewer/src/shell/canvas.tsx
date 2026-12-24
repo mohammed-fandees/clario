@@ -1,3 +1,4 @@
+import type { CgraphNode } from '@clario/schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasControls } from '../canvas/controls.tsx';
 import { type DrawnEdge, EdgeLayer, type Flight } from '../canvas/edge-layer.tsx';
@@ -135,7 +136,9 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     >
       {!action && (
         <p className="absolute inset-0 m-0 grid place-items-center px-6 text-center text-[13px] text-muted">
-          Pick an action to light its path.
+          {selectedNode && index?.nodesById.has(selectedNode)
+            ? `No action is known to run ${qualifiedName(index.nodesById.get(selectedNode) as CgraphNode)}.`
+            : 'Pick an action to light its path.'}
         </p>
       )}
       {action && !ready && !failed && (

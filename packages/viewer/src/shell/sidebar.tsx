@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { featureIconName } from '../data/feature-icon.ts';
 import { buildFeatureTree, noiseSummary } from '../data/feature-tree.ts';
+import { searchFunctions } from '../data/function-search.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { useViewer } from '../state/context.tsx';
 import { FeatureIcon } from './feature-icon.tsx';
@@ -21,6 +22,9 @@ const Chevron = () => (
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
+
+/** The results in the order they are listed, actions first. */
+const results = () => [...document.querySelectorAll<HTMLElement>('[data-result]')];
 
 function SearchField() {
   const query = useViewer((state) => state.query);
@@ -56,12 +60,19 @@ function SearchField() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || (event.key === 'Enter' && query.trim())) {
+            const [first] = results();
+            event.preventDefault();
+            if (event.key === 'Enter') first?.click();
+            else first?.focus();
+            return;
+          }
           if (event.key !== 'Escape') return;
           if (query) setQuery('');
           else event.currentTarget.blur();
         }}
-        placeholder="Find an action"
-        aria-label="Find an action"
+        placeholder="Search by name"
+        aria-label="Find an action or function"
         autoComplete="off"
         className="h-9 flex-1 appearance-none border-0 bg-transparent text-base text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
@@ -80,9 +91,23 @@ export function Sidebar({ index }: { index: GraphIndex }) {
   const toggleFeature = useViewer((state) => state.toggleFeature);
   const selectAction = useViewer((state) => state.selectAction);
 
+  const openFunction = useViewer((state) => state.openFunction);
+  const focusSearch = useViewer((state) => state.requestSearchFocus);
+
   const rows = buildFeatureTree(index, query);
+  const functions = searchFunctions(index, query);
   const searching = query.trim() !== '';
   const noise = noiseSummary(index);
+
+  const onArrow = (event: KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const list = results();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    if (event.key === 'ArrowUp' && at === 0) focusSearch();
+    else list[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  };
 
   return (
     <aside
@@ -97,9 +122,10 @@ export function Sidebar({ index }: { index: GraphIndex }) {
       <nav
         className="flex-1 overflow-auto px-2 pt-1 pb-3 max-[900px]:max-h-44"
         aria-label="Features"
+        onKeyDown={onArrow}
       >
-        {rows.length === 0 && (
-          <p className="m-0 p-2 text-[13px] text-muted">No action matches "{query.trim()}".</p>
+        {rows.length === 0 && functions.total === 0 && (
+          <p className="m-0 p-2 text-[13px] text-muted">Nothing matches "{query.trim()}".</p>
         )}
         {rows.map(({ feature, actions }) => {
           const open = searching || !collapsed.has(feature.id);
@@ -129,6 +155,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
                     <li key={action.id} className="leaf">
                       <button
                         type="button"
+                        data-result
                         onClick={() => selectAction(action.id)}
                         title={action.name}
                         aria-current={action.id === selected ? 'true' : 'false'}
@@ -152,6 +179,39 @@ export function Sidebar({ index }: { index: GraphIndex }) {
             </div>
           );
         })}
+        {functions.items.length > 0 && (
+          <>
+            <h2 className="m-0 mt-2 border-t border-line px-2 pt-3 pb-1 text-[12px] font-medium text-muted">
+              Functions <span className="font-mono">{functions.total}</span>
+            </h2>
+            <ul aria-label="Functions" className="m-0 list-none p-0">
+              {functions.items.map(({ id, name, file, reach }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    data-result
+                    title={`${name}\n${file}`}
+                    onClick={() => openFunction(id)}
+                    className="flex w-full flex-col gap-0.5 rounded-[7px] px-2.5 py-[7px] text-left text-muted transition-colors duration-[var(--dur-fast)] hover:bg-raised hover:text-text"
+                  >
+                    <span className="flex w-full items-baseline gap-2">
+                      <span className="flex-1 truncate font-mono text-[13px] text-text">
+                        {name}
+                      </span>
+                      <span className="flex-none text-[11px]">{reach}</span>
+                    </span>
+                    <span className="w-full truncate text-[12px]">{file}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {functions.total > functions.items.length && (
+              <p className="m-0 px-2.5 py-1.5 text-[12px] text-muted">
+                and {functions.total - functions.items.length} more. Type more to narrow it down.
+              </p>
+            )}
+          </>
+        )}
       </nav>
       {noise.shown.length > 0 && (
         <p className="m-0 mx-2 border-t border-line px-2 py-2.5 text-[13px] text-muted max-[900px]:hidden">

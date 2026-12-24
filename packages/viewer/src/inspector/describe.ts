@@ -84,6 +84,20 @@ export function nameOnPath(index: GraphIndex, action: CgraphAction, id: string):
   return node ? qualifiedName(node) : id;
 }
 
+/** A stand-in path for a function no action runs: the function itself and the calls it makes. */
+export function looseAction(index: GraphIndex, node: CgraphNode): CgraphAction {
+  const calls = (index.callees.get(node.id) ?? []).filter((edge) => edge.kind !== 'passes');
+  return {
+    id: '',
+    name: qualifiedName(node),
+    feature: '',
+    trigger: { kind: 'export', detector: '' },
+    entry: node.id,
+    nodes: [node.id],
+    steps: calls.map((edge) => ({ edge: edge.id, depth: 1 })),
+  };
+}
+
 /**
  * Everything the inspector shows about one node, as seen from one action's path.
  * `current` is the call the path is on: a function called twice shows what this call passed.
