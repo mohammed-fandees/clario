@@ -5,6 +5,7 @@ import {
   type CgraphFeature,
   type CgraphNode,
   chainOf,
+  combined,
   edgeBehavior,
 } from '@clario/schema';
 import { escapeStrings, escapeText } from './escape.ts';
@@ -21,13 +22,32 @@ const SOURCE_LABEL: Record<CgraphFeature['source'], string> = {
   ai: 'grouped by an AI pass',
 };
 
+const MAX_LISTED = 10;
+
+const listed = (names: readonly string[]): string =>
+  names.length > MAX_LISTED
+    ? `${names.slice(0, MAX_LISTED).join(', ')} and ${names.length - MAX_LISTED} more`
+    : names.join(', ');
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
+/** An action's path or a view's, with the places a reader can go on from. */
+function pathDigest(
+  doc: CgraphDocument,
+  path: Pick<CgraphAction, 'entry' | 'nodes' | 'steps'>,
+  isWhole: boolean,
+): string[] {
   const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
   const edges = new Map(doc.edges.map((edge) => [edge.id, edge]));
   const place = (id: string) => `${shortName(id)} (${where(nodes.get(id))})`;
+  const views = doc.views ?? [];
+  const viewAt = new Map(views.map((view) => [view.entry, view]));
+  const action = isWhole ? { ...path, ...combined(path, views, edges) } : path;
   const [start = action.entry] = chainOf(action, edges);
+  const inside = new Set(action.nodes);
+  const inViews = isWhole
+    ? []
+    : views.filter((view) => view.entry !== action.entry && inside.has(view.entry));
   const lines = [
     `Starts at ${place(start)}${start === action.entry ? '' : `, answered by ${place(action.entry)}`}`,
   ];
@@ -39,6 +59,7 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
       ...(edgeBehavior(edge.kind).plain ? [] : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
       ...(edge.await ? ['await'] : []),
       ...(target?.kind === 'external' ? ['external'] : []),
+      ...(isWhole || !viewAt.has(edge.to) || edge.to === action.entry ? [] : ['view']),
     ];
     const args = (edge.args ?? [])
       .map((arg) => (arg.param && arg.param !== arg.expr ? `${arg.param}=${arg.expr}` : arg.expr))
@@ -52,7 +73,6 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
     lines.push(parts.join(' '));
   }
 
-  const inside = new Set(action.nodes);
   const hidden = [
     ...new Set(
       doc.edges
@@ -61,6 +81,13 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
         .filter((node): node is CgraphNode => !!node?.tags?.includes('utility')),
     ),
   ];
+  if (inViews.length > 0) {
+    const parts = inViews.map((view) => `- ${view.id} (${plural(view.steps.length, 'step')})`);
+    lines.push(
+      'Views, each with a path of its own. Ask for one by its id, or add --whole for all in place:',
+      ...parts,
+    );
+  }
   if (hidden.length > 0) {
     lines.push(
       `Left out as noise: ${hidden.map((n) => `${shortName(n.id)} (${where(n)})`).join(', ')}`,
@@ -103,6 +130,7 @@ export function renderContext(
   source: CgraphDocument,
   rawQuery: string | undefined,
   rawAliases: () => ReadonlyMap<string, string>,
+  isWhole = false,
 ): string {
   // The digest is read by terminals and AI agents, so every name from the code is escaped first.
   const doc = escapeStrings(source);
@@ -123,7 +151,8 @@ export function renderContext(
       `# ${feature.name}`,
       `Feature · ${plural(actions.length, 'action')} · ${SOURCE_LABEL[feature.source]}`,
     ];
-    for (const action of actions) lines.push('', `## ${action.name}`, ...actionDigest(doc, action));
+    for (const action of actions)
+      lines.push('', `## ${action.name}`, ...pathDigest(doc, action, isWhole));
     return `${lines.join('\n')}\n`;
   }
 
@@ -143,12 +172,26 @@ export function renderContext(
   const action = matches[0];
   if (action) {
     const owner = doc.features.find((f) => f.id === action.feature);
-    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...actionDigest(doc, action)].join('\n')}\n`;
+    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...pathDigest(doc, action, isWhole)].join('\n')}\n`;
+  }
+
+  const view = doc.views?.find((item) => item.id.toLowerCase() === wanted);
+  if (view) {
+    const shownBy = doc.actions.filter((item) => item.nodes.includes(view.entry));
+    const within = (doc.views ?? []).filter(
+      (item) => item !== view && item.nodes.includes(view.entry),
+    );
+    const on = [...shownBy, ...within].map((item) => item.name);
+    return `${[`# ${view.name}`, `View on ${listed(on)}`, ...pathDigest(doc, view, isWhole)].join('\n')}\n`;
   }
 
   const packages = aliases();
   const node = lookUpFunction(doc, query.trim(), packages);
-  if (node) return functionDigest(doc, node, packages);
+  if (node) {
+    const own = doc.views?.find((item) => item.entry === node.id);
+    const more = own ? `Its whole path: clario context ${own.id}\n` : '';
+    return `${functionDigest(doc, node, packages)}${more}`;
+  }
 
   const keys = doc.features.map((f) => f.id.replace(/^feat:/, ''));
   throw new Failure(

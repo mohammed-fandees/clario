@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { DeriveOptions, FeatureRule, NoiseOptions } from '@clario/core';
+import type { DeriveOptions, FeatureRule, NoiseOptions, ViewOptions } from '@clario/core';
 import { FEATURE_ICONS } from '@clario/schema';
 import { Failure } from './io.ts';
 
@@ -16,7 +16,7 @@ export interface ClarioConfig {
   derive: DeriveOptions;
 }
 
-const KNOWN = ['include', 'exclude', 'aliases', 'maxDepth', 'features', 'noise'] as const;
+const KNOWN = ['include', 'exclude', 'aliases', 'maxDepth', 'features', 'noise', 'views'] as const;
 const NOISE_NUMBERS = ['minActions', 'minShare', 'maxFanOut', 'maxLines'] as const;
 
 const bad = (key: string, what: string): never => {
@@ -44,6 +44,21 @@ function noiseOf(value: unknown): NoiseOptions {
     noise[key] = item as number;
   }
   return noise;
+}
+
+function viewsOf(value: unknown): ViewOptions | false {
+  if (value === false) return false;
+  if (!isRecord(value)) return bad('views', 'an object or false');
+  const views: ViewOptions = {};
+  for (const key of ['minSteps', 'splitOver'] as const) {
+    const item = value[key];
+    if (item === undefined) continue;
+    if (!Number.isInteger(item) || (item as number) < 1) {
+      bad(`views.${key}`, 'a positive whole number');
+    }
+    views[key] = item as number;
+  }
+  return views;
 }
 
 function featuresOf(value: unknown): FeatureRule[] {
@@ -107,5 +122,6 @@ export function loadConfig(root: string): ClarioConfig {
   }
   if (raw.features !== undefined) config.derive.features = featuresOf(raw.features);
   if (raw.noise !== undefined) config.derive.noise = noiseOf(raw.noise);
+  if (raw.views !== undefined) config.derive.views = viewsOf(raw.views);
   return config;
 }

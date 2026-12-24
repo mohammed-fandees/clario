@@ -1,4 +1,4 @@
-# `.cgraph` format — v1.4.0
+# `.cgraph` format — v1.5.0
 
 The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
 
@@ -66,6 +66,21 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 - Folders never hold an absolute path or a `.`/`..` segment, so a map can be committed or shared without the path of the machine that made it. `parseCgraph` rejects any other folder.
 - Readers use it to tie a call into `pkg:<name>#<export>` to the function in the project that the export names, without reading the project's files. The map then answers the same from any folder.
 - A writer at 1.2 or later always writes the field, `[]` when no `package.json` holds a scanned file. When it is absent, the map comes from an older writer: a reader may look for the `package.json` files itself, and should say so when it can't find them rather than return fewer callers.
+
+## Views
+
+A long path is split into views (since 1.5): parts with a name of their own, such as a component or a hook, each told once however many paths lead into it.
+
+```json
+"views": [
+  { "id": "view:WalkInSheet", "name": "WalkInSheet", "entry": "src/walk-in.tsx#WalkInSheet", "nodes": ["…"], "steps": ["…"] }
+]
+```
+
+- An action's path, or another view's, leads into a view with an ordinary step to its `entry`, and stops there: the view's `nodes` and `steps` say what happens inside.
+- `entry` is listed in the `nodes` of every path that leads into it. To find what runs a function, look in the views too, then for the paths that lead into them.
+- `combined(path, views, edges)` in `@clario/schema` puts the views back in place, all or some of them, and gives the path as it would be without any.
+- The field is left out when no path is long enough to be split.
 
 ## Middleware
 

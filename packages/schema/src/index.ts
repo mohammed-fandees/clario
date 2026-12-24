@@ -1,7 +1,7 @@
 export { type EdgeBehavior, edgeBehavior } from './edges.ts';
 export type { CgraphIssue, CgraphIssueKind } from './issues.ts';
 export { type CgraphCompatibility, type CgraphParseResult, parseCgraph } from './parse.ts';
-export { chainOf } from './path.ts';
+export { chainOf, combined, type Path } from './path.ts';
 export {
   CGRAPH_FORMAT,
   CGRAPH_FORMAT_VERSION,
@@ -14,6 +14,7 @@ export {
   type CgraphModule,
   type CgraphNode,
   type CgraphPackage,
+  type CgraphView,
   CONFIDENCE_LEVELS,
   cgraphJsonSchema,
   EDGE_KINDS,

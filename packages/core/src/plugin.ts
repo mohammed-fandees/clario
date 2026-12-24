@@ -62,4 +62,6 @@ export interface Plugin {
   /** Runs before any `detect`, so entries are found on the finished graph. */
   link?(input: LinkInput): Links;
   detect?(input: DetectInput): DetectedEntry[];
+  /** Functions a reader takes for a part of their own, such as a component: long paths split there. */
+  boundaries?(input: LinkInput): string[];
 }

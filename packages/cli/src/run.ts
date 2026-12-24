@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { coverage, impact } from '@clario/core';
+import { coverage, impact, viewTrail } from '@clario/core';
 import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
@@ -10,7 +10,7 @@ import { renderContext } from './context.ts';
 import { escapeText } from './escape.ts';
 import { changesSince } from './git.ts';
 import { renderHelp } from './help.ts';
-import { renderImpactComment } from './impact-markdown.ts';
+import { inViews, renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { adapterOf } from './languages.ts';
 import { findNode, related, shortName, where } from './query.ts';
@@ -155,14 +155,19 @@ export function createMain(io: Io): CommandDef {
     args: {
       name: {
         type: 'positional',
-        description: 'Feature, action or function (default: the whole project)',
+        description: 'Feature, action, view or function (default: the whole project)',
         required: false,
+      },
+      whole: {
+        type: 'boolean',
+        alias: 'w',
+        description: 'Print long paths whole, with their views in place',
       },
       file: fileArg,
     },
     run({ args }) {
       const doc = readDocument(io.cwd, args.file);
-      io.out(renderContext(doc, args.name, aliasesFor(io, doc, args.file)));
+      io.out(renderContext(doc, args.name, aliasesFor(io, doc, args.file), args.whole));
     },
   });
 
@@ -210,9 +215,15 @@ export function createMain(io: Io): CommandDef {
         spans,
         topLevel.flatMap((change) => change.readers),
       );
+      const within = Object.fromEntries(
+        result.actions.flatMap((id) => {
+          const trail = viewTrail(document, id, result.changed);
+          return trail.length > 0 ? [[id, trail]] : [];
+        }),
+      );
       if (args.json) {
         io.out(
-          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}) }, null, 2)}\n`,
+          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}) }, null, 2)}\n`,
         );
         return;
       }
@@ -223,6 +234,7 @@ export function createMain(io: Io): CommandDef {
             files: files.length,
             changed: result.changed.length,
             actions: result.actions,
+            within,
             unmapped: result.unmapped,
             deleted,
             topLevel,
@@ -240,11 +252,17 @@ export function createMain(io: Io): CommandDef {
         );
         return;
       }
-      const names = (ids: string[], list: { id: string; name: string }[]) =>
-        ids.map((id) => list.find((item) => item.id === id)?.name ?? id).join(', ');
+      const names = (
+        ids: string[],
+        list: { id: string; name: string }[],
+        more: (id: string) => string = () => '',
+      ) =>
+        ids.map((id) => `${list.find((item) => item.id === id)?.name ?? id}${more(id)}`).join(', ');
       io.out(
         `${plural(files.length, 'file')} changed, touching ${plural(result.changed.length, 'function')}.\n` +
-          `Actions: ${names(result.actions, document.actions) || 'none found'}\n` +
+          `Actions: ${
+            names(result.actions, document.actions, (id) => inViews(within[id])) || 'none found'
+          }\n` +
           `Features: ${names(result.features, document.features) || 'none found'}\n` +
           [...describeUnmapped(result.unmapped, document, result.actions.length > 0), ...notes]
             .map((line) => `${line}\n`)

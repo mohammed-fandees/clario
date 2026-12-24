@@ -9,6 +9,8 @@ export interface SliceOptions {
   hidden?: ReadonlySet<string>;
   /** Nodes that start an action. Handing one over to be run later is not a step of this path. */
   entries?: ReadonlySet<string>;
+  /** Nodes the path stops at: they are on it, and what they run is told elsewhere. */
+  stops?: ReadonlySet<string>;
   /** Nodes with an action of their own. In `before`, what they call is left to that action. */
   starts?: ReadonlySet<string>;
   /** Functions that run before the entry, in order, each handing over with a `next` edge. */
@@ -93,7 +95,9 @@ export function sliceFrom(source: Graph | SliceIndex, entry: string, options: Sl
   const hidden = options.hidden ?? new Set<string>();
   const chain = [...(options.before ?? []), entry];
   const isEntry = (id: string) => options.entries?.has(id) ?? false;
-  const isLeaf = (id: string) => LEAF_KINDS.has(kinds.get(id)?.kind as CgraphNode['kind']);
+  const isLeaf = (id: string) =>
+    LEAF_KINDS.has(kinds.get(id)?.kind as CgraphNode['kind']) ||
+    (id !== entry && (options.stops?.has(id) ?? false));
   const edgesOf = (id: string) =>
     (isLeaf(id) ? [] : (out.get(id) ?? [])).filter(
       (edge) => (!hidden.has(edge.to) || edge.to === entry) && !registersEntry(edge, isEntry),

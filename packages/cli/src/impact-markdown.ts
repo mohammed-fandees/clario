@@ -18,6 +18,8 @@ export interface ImpactComment {
   files: number;
   changed: number;
   actions: readonly string[];
+  /** For an action whose views hold the change, the views on the way to it. */
+  within?: Readonly<Record<string, readonly string[]>>;
   deleted: readonly string[];
   unmapped?: readonly string[];
   topLevel?: readonly TopLevelChange[];
@@ -34,6 +36,12 @@ const code = (text: string): string => {
   const flat = text.replace(/\s+/g, ' ').replaceAll('`', "'");
   return `\`${flat.length > MAX_NAME ? `${flat.slice(0, MAX_NAME)}…` : flat}\``;
 };
+
+/** ` in QueuePanel > WalkInSheet`, or nothing for a change on the action's own path. */
+export const inViews = (
+  trail: readonly string[] | undefined,
+  quote: (text: string) => string = (text) => text,
+): string => (trail && trail.length > 0 ? ` in ${quote(trail.join(' > '))}` : '');
 
 function deletedLine(deleted: readonly string[]): string {
   const listed = deleted.slice(0, MAX_DELETED).map(code).join(', ');
@@ -72,7 +80,10 @@ export function renderImpactComment(input: ImpactComment): string {
     const byFeature = new Map<string, string[]>();
     for (const action of hit.slice(0, MAX_ACTIONS)) {
       const group = groupOf(action.feature);
-      byFeature.set(group, [...(byFeature.get(group) ?? []), `- ${code(action.name)}`]);
+      byFeature.set(group, [
+        ...(byFeature.get(group) ?? []),
+        `- ${code(action.name)}${inViews(input.within?.[action.id], code)}`,
+      ]);
     }
     for (const [name, lines] of byFeature) blocks.push(`**${code(name)}**\n${lines.join('\n')}`);
 

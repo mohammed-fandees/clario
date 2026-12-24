@@ -209,6 +209,41 @@ describe('parseCgraph — references between sections', () => {
   });
 });
 
+describe('parseCgraph — views', () => {
+  const view = (more: object = {}) => ({
+    id: 'view:Service',
+    name: 'Service',
+    entry: 'src/services/auth.js#AuthService.login',
+    nodes: ['src/services/auth.js#AuthService.login', 'pkg:bcrypt#compare'],
+    steps: [],
+    ...more,
+  });
+
+  it('accepts a map with views, and one without', () => {
+    expect(
+      referenceIssues((d) => {
+        d.views = [view()];
+      }),
+    ).toEqual([]);
+    expect(referenceIssues(() => {})).toEqual([]);
+  });
+
+  it('checks a view as it checks an action', () => {
+    const issues = referenceIssues((d) => {
+      d.views = [
+        view({ nodes: ['pkg:bcrypt#compare', 'gone'], steps: [{ edge: 'e:0000', depth: 1 }] }),
+        view(),
+      ];
+    });
+    expect(issues.map(({ path, message }) => `${path} ${message}`)).toEqual([
+      '/views/0/entry "src/services/auth.js#AuthService.login" must be listed in the view\'s nodes',
+      '/views/0/nodes/1 points to unknown node "gone"',
+      '/views/0/steps/0/edge points to unknown edge "e:0000"',
+      '/views/1/id duplicates id "view:Service"',
+    ]);
+  });
+});
+
 describe('parseCgraph — spans and edge ids', () => {
   it('accepts a span that is one point or runs forward', () => {
     expect(
