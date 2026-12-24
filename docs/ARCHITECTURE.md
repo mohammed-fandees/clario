@@ -151,6 +151,7 @@ The work is split by question: `names.ts` says what a name stands for (a project
 | `add(x)`, `this.reset()`, `api.ping()`, `Clock.now()` | `call` to the declaration the checker finds, through imports, `require`, re-exports and object shorthand | certain |
 | `store.save()` with the receiver type inferred | `call` | likely in JavaScript, certain in TypeScript (declared types) |
 | `new Store()` | `new` to `Store.constructor`; no edge when the class has none | certain |
+| `(() => { … })()` | `call` from the code around it | certain |
 | `await x()` | `await: true` on the edge (drives step ordering) | — |
 | `bcrypt.compare()` from `import bcrypt from 'bcrypt'` | `call` to external node `pkg:bcrypt#compare` | certain |
 | `each(list, log)` or an inline callback | `passes` from the caller to `log`, plus `invokes` from `each` to `log` if `each` calls that parameter | certain / likely |
@@ -175,7 +176,7 @@ Every edge carries its call site in `at` and, for calls, the argument text (40 c
 ### 4.3 Module resolution
 Implemented in `@clario/lang-js` (`resolveModules`); `packages/lang-js/tests/resolve.test.ts` is the specification.
 
-One TypeScript program per project, with the project's own `tsconfig.json` or `jsconfig.json` on top of `moduleResolution: "bundler"`. That covers ESM, CommonJS `require`, `exports` maps, `paths` aliases, index files and extension probing. The program loads only the scanned files (`noResolve`, no lib or `@types`), so large `node_modules` trees cost nothing.
+One TypeScript program per project, with the project's own `tsconfig.json` or `jsconfig.json` on top of `moduleResolution: "bundler"`. Aliases (`paths`, `baseUrl`) come from the config nearest to each file that has any, also when it only refers to the one that does (`tsconfig.app.json`), so every app of a monorepo keeps its own `@/`. That covers ESM, CommonJS `require`, `exports` maps, `paths` aliases, index files and extension probing. The program loads only the scanned files (`noResolve`, no lib or `@types`), so large `node_modules` trees cost nothing.
 
 Each import specifier resolves in this order:
 
@@ -184,8 +185,6 @@ Each import specifier resolves in this order:
 3. Bundler aliases passed in by the caller (`{ "~": "src" }`, matched exactly or as a `~/` prefix, longest first). They come from `clario.config.ts` for aliases tsconfig doesn't know (Vite/webpack `resolve.alias`).
 4. A specifier that is a valid npm name → `pkg:<name>` (the package isn't installed, but the intent is clear).
 5. Anything else → `unresolved:<specifier>`. Never a crash.
-
-Bundler aliases only affect module resolution: calls made through an alias that exists only in the bundler config are not linked yet, while `tsconfig`/`jsconfig` `paths` are (the checker resolves them).
 
 Computed specifiers (``import(`./${name}.js`)``, `require(path)`) are skipped here; they become `dynamic` edges in M4.
 
@@ -223,7 +222,7 @@ Plugins never see syntax. Each adapter also returns `calls`: every call site as 
   - `list`: an array literal, with its items.
   - `object`: an object literal, by property. The props of an element hold what stands inside it as `children`.
   - `parameter`: what the function around the call is given, by function and position.
-  - `function` (with `loads` when all it does is import a file: the export it gives), `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
+  - `function` (with `loads` when all it does is import a file: the export it gives; and `returns` for the function an inline one gives back), `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
 - `element`: set for markup, which is a call with one `object` of props.
 - `callable`: the value behind what is called or rendered, when its name leads to no function (`const Page = memo(View)`).
 - `written`: the props of an element as written, for the edge a plugin draws.
@@ -250,7 +249,7 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 
 A function with four parameters given to `use` is an error handler and gets an action of its own, `on error`. Any other function given to `use` that no route comes after answers requests itself (a 404 page, a GraphQL endpoint) and becomes `ALL <path>`. A path nobody can tell is shown as written.
 
-**React.** `createRoot(…).render()`, `hydrateRoot` and `ReactDOM.render` give `App start`. Components behind `memo`, `forwardRef` and `lazy(() => import('./page'))` are rendered like any other. A `useCallback` function runs where it is called or handed over; the guess that the component runs it is taken back, except in a hook, which may return it to code nobody can tell.
+**React.** `createRoot(…).render()`, `hydrateRoot` and `ReactDOM.render` give `App start`. Components behind `memo`, `forwardRef` and `lazy(() => import('./page'))` are rendered like any other. A `useCallback` function runs where it is called or handed over; the guess that the component runs it is taken back, except in a hook, which may return it to code nobody can tell. What `useEffect` is given back is run by the effect, to clean up.
 
 A function given to an `on…` prop is an action, named by its component, the event and what it does: `BookingForm · submit: createBooking`. It must call something of the project or of a library: `() => setOpen(true)` is a detail of the component and stays a step of its path.
 

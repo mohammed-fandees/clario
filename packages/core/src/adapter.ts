@@ -35,8 +35,11 @@ export type ValueRef =
   | { kind: 'package'; target: string }
   /** The result of another call, for chains such as `program.command('add').action(fn)`. */
   | { kind: 'call'; site: CallSite }
-  /** `loads` is set when all it does is import a file: the export it gives, `() => import('./page')`. */
-  | { kind: 'function'; node: string; loads?: ValueRef }
+  /**
+   * `loads` is set when all it does is import a file: the export it gives, `() => import('./page')`.
+   * `returns` is the function an inline one gives back.
+   */
+  | { kind: 'function'; node: string; loads?: ValueRef; returns?: string }
   /** A constant string. Parts only known at runtime stay as written: `${config.prefix}/users`. */
   | { kind: 'string'; value: string }
   | { kind: 'list'; items: ValueRef[] }

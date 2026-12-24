@@ -99,6 +99,23 @@ describe('react: useCallback', () => {
   });
 });
 
+describe('react: effects', () => {
+  it('runs what an effect gives back, to clean up after it', () => {
+    const effect = (name: string) =>
+      call({
+        callee: name,
+        target: `pkg:react#${name}`,
+        args: [{ kind: 'function', node: 'effect', returns: 'cleanup' }],
+        owner: 'Page',
+      }).site;
+    expect(link(effect('useEffect'), effect('useLayoutEffect')).edges).toEqual([
+      'effect invokes cleanup likely',
+      'effect invokes cleanup likely',
+    ]);
+    expect(link(effect('useMemo')).edges).toEqual([]);
+  });
+});
+
 describe('react: entries', () => {
   const PAGE = 'src/page.jsx#Page';
   const HANDLER = `${PAGE}.fn$0`;

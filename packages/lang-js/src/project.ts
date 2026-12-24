@@ -2,10 +2,9 @@ import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ProjectInput } from '@clario/core';
 import ts from 'typescript';
+import { configIn, resolutions } from './configs.ts';
 import { unsafeReason } from './guard.ts';
 import { languageOf } from './languages.ts';
-
-const CONFIG_FILES = ['tsconfig.json', 'jsconfig.json'];
 
 /** npm package name at the start of a bare specifier; the rest is a subpath. */
 const PACKAGE_NAME = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*(?=\/|$)/;
@@ -57,6 +56,28 @@ export function createProject({
   host.getSourceFile = (name, ...rest) => (hidden(name) ? undefined : getSourceFile(name, ...rest));
   host.fileExists = (name) => !hidden(name) && fileExists(name);
 
+  const resolutionOf = resolutions(root, options, host);
+  const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
+  /** What an alias from the Clario config stands for, as a path; the longest one wins. */
+  const unaliased = (specifier: string): string | undefined => {
+    const entry = aliasEntries.find(
+      ([alias]) => specifier === alias || specifier.startsWith(`${alias}/`),
+    );
+    return entry && join(root, entry[1], specifier.slice(entry[0].length));
+  };
+  const find = (specifier: string, containingFile: string): ts.ResolvedModuleFull | undefined => {
+    const { options: own, cache } = resolutionOf(containingFile);
+    return ts.resolveModuleName(specifier, containingFile, own, host, cache).resolvedModule;
+  };
+  host.resolveModuleNameLiterals = (literals, containingFile) =>
+    literals.map(({ text }) => {
+      const path = unaliased(text);
+      return {
+        resolvedModule:
+          find(text, containingFile) ?? (path ? find(path, containingFile) : undefined),
+      };
+    });
+
   const program = ts.createProgram({
     rootNames: usable.map((file) => join(root, file)),
     options,
@@ -72,13 +93,12 @@ export function createProject({
     }
   }
   const known = new Set(usable);
-  const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
 
   const toProjectPath = (absolute: string): string =>
     relative(root, absolute).split('\\').join('/');
 
   const resolveWith = (specifier: string, containingFile: string): string | null => {
-    const { resolvedModule } = ts.resolveModuleName(specifier, containingFile, options, host);
+    const resolvedModule = find(specifier, containingFile);
     if (!resolvedModule) return null;
     if (resolvedModule.isExternalLibraryImport) {
       const installed = resolvedModule.packageId?.name;
@@ -101,11 +121,8 @@ export function createProject({
     const viaProject = resolveWith(specifier, containingFile);
     if (viaProject) return viaProject;
 
-    for (const [alias, target] of aliasEntries) {
-      if (specifier !== alias && !specifier.startsWith(`${alias}/`)) continue;
-      const rewritten = join(root, target, specifier.slice(alias.length));
-      return resolveWith(rewritten, containingFile) ?? `unresolved:${specifier}`;
-    }
+    const path = unaliased(specifier);
+    if (path) return resolveWith(path, containingFile) ?? `unresolved:${specifier}`;
 
     const name = packageName(specifier);
     return name ? `pkg:${name}` : `unresolved:${specifier}`;
@@ -149,17 +166,9 @@ function compilerOptions(root: string): ts.CompilerOptions {
     allowImportingTsExtensions: true,
     resolveJsonModule: true,
   };
-  const configPath = CONFIG_FILES.map((name) => join(root, name)).find(ts.sys.fileExists);
-  const fromConfig = configPath
-    ? ts.parseJsonConfigFileContent(
-        ts.readConfigFile(configPath, ts.sys.readFile).config,
-        ts.sys,
-        root,
-      ).options
-    : {};
   return {
     ...defaults,
-    ...fromConfig,
+    ...configIn(root)?.options,
     allowJs: true,
     noEmit: true,
     // Only the given files are analyzed: don't pull in node_modules, @types or lib files.

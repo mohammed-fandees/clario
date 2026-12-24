@@ -133,7 +133,13 @@ export class Values {
     const fn = this.names.functionTarget(value);
     if (fn) {
       const loads = this.loadedBy(value, depth);
-      return loads ? { kind: 'function', node: fn, loads } : { kind: 'function', node: fn };
+      const given = ts.isFunctionLike(value) ? this.returnedBy(fn) : null;
+      return {
+        kind: 'function',
+        node: fn,
+        ...(loads ? { loads } : {}),
+        ...(given?.kind === 'function' ? { returns: given.node } : {}),
+      };
     }
     const name = calleeName(value);
     const symbol = name && this.names.checker.getSymbolAtLocation(name);
