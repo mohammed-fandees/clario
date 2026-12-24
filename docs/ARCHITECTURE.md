@@ -54,6 +54,7 @@ schema  ◄── core ◄── lang-js
 - Adapters depend on `core` interfaces, never on each other.
 - `viewer` depends only on `schema` + `host-bridge`. It never imports `core` (keeps the bundle small and the viewer usable on any `.cgraph` file).
 - `cli` is the only package that composes everything.
+- What each kind of edge means (is it followed, does it show arguments, what its step says) is one table, `packages/schema/src/edges.ts`. Everything that reads edges asks `edgeBehavior(kind)`, so a new kind is a row there and not a change in `core`, `cli` and `viewer`.
 
 ---
 

@@ -128,6 +128,30 @@ export function findBoundaryViolations({ manifest }: WorkspacePackage): string[]
     .map((dep) => `${manifest.name} must not depend on ${dep}`);
 }
 
+/** Packages that read edges. `schema` says what each kind means and `lang-js` writes them. */
+export const EDGE_READERS = ['core', 'detectors', 'cli', 'viewer'] as const;
+
+const EDGE_KIND_CHECK =
+  /(?:\bkind\s*[!=]==?\s*|\bcase\s+)'(?:new|passes|invokes|then|next)'|\bedge\??\.kind\s*[!=]==?\s*'/;
+
+/** Lines that ask which kind an edge is, where `edgeBehavior` should be asked what it means. */
+export function findEdgeKindChecks(text: string): number[] {
+  return text.split('\n').flatMap((line, i) => (EDGE_KIND_CHECK.test(line) ? [i + 1] : []));
+}
+
+export function loadSources(packageName: string, root: string = REPO_ROOT): Map<string, string> {
+  const folder = join(root, 'packages', packageName, 'src');
+  const files = readdirSync(folder, { recursive: true, encoding: 'utf8' });
+  return new Map(
+    files
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => [
+        `packages/${packageName}/src/${file.split('\\').join('/')}`,
+        readFileSync(join(folder, file), 'utf8'),
+      ]),
+  );
+}
+
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const WORKSPACE_DIRS = ['packages', 'apps', 'tooling'] as const;
 

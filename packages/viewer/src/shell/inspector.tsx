@@ -1,4 +1,4 @@
-import type { CgraphAction } from '@clario/schema';
+import { type CgraphAction, edgeBehavior } from '@clario/schema';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { foldLabel } from '../canvas/node-card.tsx';
 import { pathProgress } from '../canvas/path-state.ts';
@@ -378,7 +378,7 @@ function PathPanel() {
           const edge = progress.stepEdges[i - 1];
           const depth = progress.depths[i - 1] ?? 0;
           const times = progress.repeats[i - 1] ?? 1;
-          const lost = edge?.kind === 'dynamic' ? edge.via : undefined;
+          const lost = edge && edgeBehavior(edge.kind).lost ? edge.via : undefined;
           const name = lost ?? nameOnPath(index, action, id);
           const { args, note } = edge ? describeCall(edge) : { note: entrySource(action) };
           const callees = new Set((calls.get(id) ?? []).map((call) => call.to)).size;

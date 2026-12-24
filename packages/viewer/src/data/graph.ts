@@ -1,9 +1,10 @@
-import type {
-  CgraphAction,
-  CgraphDocument,
-  CgraphEdge,
-  CgraphFeature,
-  CgraphNode,
+import {
+  type CgraphAction,
+  type CgraphDocument,
+  type CgraphEdge,
+  type CgraphFeature,
+  type CgraphNode,
+  edgeBehavior,
 } from '@clario/schema';
 
 export interface GraphIndex {
@@ -46,7 +47,7 @@ export function buildGraphIndex(document: CgraphDocument): GraphIndex {
     callees: group(edges.map((edge) => [edge.from, edge] as const)),
     registered: new Set([
       ...nodes.flatMap((node) => (node.tags?.includes('entry') ? [node.id] : [])),
-      ...edges.flatMap((edge) => (edge.kind === 'next' ? [edge.from, edge.to] : [])),
+      ...edges.flatMap((edge) => (edgeBehavior(edge.kind).chains ? [edge.from, edge.to] : [])),
     ]),
     actionsByNode: group(
       actions.flatMap((action) => action.nodes.map((node) => [node, action.id] as const)),

@@ -30,6 +30,7 @@ See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md) for the full rules.
 - `repository` points at this repo and the package's own folder (npm provenance checks it).
 - Internal dependencies use `workspace:^`.
 - Layer boundaries follow `ALLOWED_INTERNAL_DEPS` (mirrors the architecture doc). A new package must be added there first.
+- `core`, `detectors`, `cli` and `viewer` never compare an edge's kind. They ask `edgeBehavior` in `@clario/schema` what it means.
 
 ## Releases
 
