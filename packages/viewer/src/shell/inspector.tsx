@@ -133,6 +133,7 @@ const CHIP_HINT: Record<string, string> = {
 };
 
 function StepPanel({ details, backTo, elsewhere }: StepPanelProps) {
+  const status = useViewer((state) => state.mapStatus);
   const store = useViewerStore();
   if (!details) return null;
   const { received, calls, callers, from } = details;
@@ -230,7 +231,14 @@ function StepPanel({ details, backTo, elsewhere }: StepPanelProps) {
             <h3 className="m-0 text-[12px] font-medium text-muted">Code</h3>
             <OpenInEditor details={details} />
           </div>
+          {status?.changed.includes(details.source.file) && (
+            <p className="m-0 mb-2 text-[12px] text-filament-text">
+              This file changed after the scan, so lines may be off.
+            </p>
+          )}
           <CodeView
+            // A new map can keep a function's place while its code changed.
+            key={status?.version}
             file={details.source.file}
             span={details.source.span}
             callLines={details.callLines}

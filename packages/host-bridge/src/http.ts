@@ -1,6 +1,6 @@
 import { HostBridgeError } from './errors.ts';
 import { lineRange } from './lines.ts';
-import type { HostBridge, SourceSnippet } from './types.ts';
+import type { HostBridge, MapStatus, SourceSnippet } from './types.ts';
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -16,6 +16,17 @@ const isSnippet = (value: unknown): value is SourceSnippet =>
   typeof (value as SourceSnippet).file === 'string' &&
   typeof (value as SourceSnippet).startLine === 'number' &&
   typeof (value as SourceSnippet).text === 'string';
+
+const isNames = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const isStatus = (value: unknown): value is MapStatus =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as MapStatus).version === 'string' &&
+  isNames((value as MapStatus).changed) &&
+  isNames((value as MapStatus).added) &&
+  isNames((value as MapStatus).removed);
 
 /** The browser-side bridge: talks to the `clario view` server over HTTP. */
 export function createHttpBridge({
@@ -64,6 +75,14 @@ export function createHttpBridge({
           'invalid',
           'The server sent a source snippet in an unknown shape.',
         );
+      }
+      return body;
+    },
+
+    async mapStatus() {
+      const body = await json('/api/status');
+      if (!isStatus(body)) {
+        throw new HostBridgeError('invalid', 'The server sent a map status in an unknown shape.');
       }
       return body;
     },

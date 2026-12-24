@@ -294,6 +294,8 @@ viewer/
 
 **Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read.
 
+**Staleness.** On opening, on coming back to the tab and every 10 seconds while it is visible, the viewer asks the host how the map compares with the code (`mapStatus`). It lists edited, new and deleted files in the top bar, and marks code from an edited file. When the map file itself is newer, the viewer loads it and stays on the same action and step; a map that is still being written is tried again later.
+
 **Search** covers actions and the project's own functions, by name, class or file. Picking a function opens the current action if it runs it, else the one with the shortest path that does, at the step that reaches it. A function no action runs is shown in the inspector alone, with a note saying so.
 
 **Side panels** resize by dragging their edge or with the arrow keys, and a double click resets them. Widths are kept per browser, between 240px and half the window, and always leave the map 320px.
@@ -303,6 +305,7 @@ viewer/
 ```ts
 export interface HostBridge {
   readSource(span: SourceSpan): Promise<string>;
+  mapStatus(): Promise<MapStatus>;                 // which files changed since the scan, and the map's version
   openInEditor(span: SourceSpan): Promise<void>;   // browser: vscode:// link or inline view; VS Code: reveal range
   onFileChanged(cb: (path: string) => void): () => void;
 }
@@ -329,6 +332,7 @@ Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`
 
 - It binds `127.0.0.1` only, and rejects any request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (DNS rebinding) and any non-GET request from another `Origin`.
 - `/api/source` and `/api/open` take a path relative to the folder holding the `.cgraph`. They refuse `..`, absolute and drive paths, UNC paths, null bytes, percent escapes (`%2e%2e`, also double encoded) and links that lead outside the folder: the real path is resolved first, then checked. Refusals answer 400; a missing file answers 404.
+- `/api/status` compares the content hashes in the map with the files on disk and lists new files a scan would read. It answers names only, never content, and follows no path out of the folder. When none of the map's files are there, the map was written away from its project, and it reports no change. Files are read again only when their size or time changes.
 - `/api/open` accepts JSON only, refuses a body over 4 KB with 413 (counting bytes as they arrive, so a request that does not declare its length is cut off too), passes the real path to the editor as one argument with `shell: false` (on Windows it finds `Code.exe` behind `code.cmd`, since only a shell can start a `.cmd`), and never reports the editor's error text to the browser.
 - The server reads the map on every request, so `clario scan` in another terminal shows up on reload. Nothing in it runs the analyzed code.
 

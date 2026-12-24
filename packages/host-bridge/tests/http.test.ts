@@ -26,6 +26,20 @@ describe('createHttpBridge', () => {
     expect(calls[0]?.url).toBe('http://host:7000/api/graph');
   });
 
+  it('asks how the map compares with the code', async () => {
+    const status = { version: '1', changed: ['src/a.js'], added: [], removed: [] };
+    const { calls, fetch } = recording(respond(JSON.stringify(status)));
+    await expect(createHttpBridge({ fetch }).mapStatus()).resolves.toEqual(status);
+    expect(calls[0]?.url).toBe('/api/status');
+  });
+
+  it('rejects a status in an unknown shape', async () => {
+    const { fetch } = recording(respond('{"version":"1","changed":"src/a.js"}'));
+    await expect(createHttpBridge({ fetch }).mapStatus()).rejects.toMatchObject({
+      code: 'invalid',
+    });
+  });
+
   it('works with a same-origin base', async () => {
     const { calls, fetch } = recording(respond('{}'));
     await createHttpBridge({ fetch }).loadGraph();

@@ -4,7 +4,7 @@ import { sliceLines } from '@clario/host-bridge';
 import type { Plugin } from 'vite';
 
 /**
- * Serves the same three endpoints as `clario view`, for `pnpm dev`.
+ * Serves the same endpoints as `clario view`, for `pnpm dev`.
  * Point `CLARIO_GRAPH` at a `.cgraph`; source files resolve next to it.
  */
 export function devServerBridge(): Plugin {
@@ -43,6 +43,9 @@ export function devServerBridge(): Plugin {
             });
           }
           if (url.pathname === '/open') return send(204);
+          if (url.pathname === '/status') {
+            return send(200, { version: '1', changed: [], added: [], removed: [] });
+          }
         } catch {
           return send(404);
         }

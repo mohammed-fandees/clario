@@ -15,6 +15,9 @@ export const failingBridge = (code: 'unavailable' | 'not-found' | 'invalid'): Ho
   openInEditor: async () => {
     throw new HostBridgeError(code, code);
   },
+  mapStatus: async () => {
+    throw new HostBridgeError(code, code);
+  },
 });
 
 export const renderApp = (bridge: HostBridge) => render(<App bridge={bridge} />);
