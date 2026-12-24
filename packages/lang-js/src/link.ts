@@ -2,6 +2,7 @@ import type {
   AnalysisResult,
   CallSite,
   EdgeDraft,
+  HandedFunction,
   LanguageAdapter,
   ProjectInput,
   ValueRef,
@@ -27,10 +28,6 @@ const MAX_ARG_LENGTH = 40;
 const MAX_BINDING_DEPTH = 6;
 
 const PROMISE_HANDLERS = new Set(['then', 'catch', 'finally']);
-const EMIT_METHODS = new Set(['emit']);
-const LISTEN_METHODS = new Set(['on', 'once', 'addListener', 'prependListener']);
-/** These take a function to stop it from running. */
-const REMOVE_METHODS = new Set(['off', 'removeListener', 'removeEventListener']);
 const PROMISE_GROUPS = new Set(['all', 'allSettled', 'any', 'race']);
 /** How deep functions are looked for inside object and list arguments: `{ hooks: { run() {} } }`. */
 const MAX_OPTION_DEPTH = 3;
@@ -38,21 +35,6 @@ const MAX_OPTION_DEPTH = 3;
 type Target =
   | { kind: 'project'; id: string; confidence: Confidence }
   | { kind: 'external'; module: string; path: string; confidence: Confidence };
-
-interface Emit {
-  owner: string;
-  event: string;
-  at: Position;
-  receiver: ts.Symbol | undefined;
-}
-
-interface Listener {
-  event: string;
-  handler: string;
-  receiver: ts.Symbol | undefined;
-  owner: string;
-  at: Position;
-}
 
 /** A function found in an argument. `nested` ones sit inside an options object or a list. */
 interface Passed {
@@ -117,13 +99,12 @@ class Linker {
   private readonly extraNodes = new Map<string, CgraphNode>();
   private readonly edges = new Map<string, EdgeDraft>();
   private readonly invokedParams = new Map<string, Map<number, Position>>();
-  private readonly emits: Emit[] = [];
-  private readonly listeners: Listener[] = [];
   private readonly calls: CallSite[] = [];
   private readonly sites = new Map<ts.Node, CallSite>();
   /** Calls whose parts are still being read. */
   private readonly describing = new Set<CallSite>();
   private readonly moduleOfFile = new Map<string, string>();
+  private readonly typeNames = new Map<ts.Symbol, string>();
   private readonly lostCalls = new Set<string>();
   /** What each function returns; null when nobody can tell. */
   private readonly returned = new Map<string, ValueRef | null>();
@@ -158,27 +139,6 @@ class Linker {
   }
 
   finish(): { nodes: CgraphNode[]; edges: EdgeDraft[]; calls: CallSite[] } {
-    const heard = new Set<Listener>();
-    for (const emit of this.emits) {
-      for (const listener of this.listeners) {
-        if (listener.event !== emit.event) continue;
-        const bothKnown = emit.receiver !== undefined && listener.receiver !== undefined;
-        if (bothKnown && emit.receiver !== listener.receiver) continue;
-        this.addEdge({
-          from: emit.owner,
-          to: listener.handler,
-          kind: 'event',
-          at: emit.at,
-          via: emit.event,
-          confidence: bothKnown ? 'likely' : 'guess',
-        });
-        heard.add(listener);
-      }
-    }
-    // Something outside the project emits these: `process.on('exit', save)`.
-    for (const { owner, handler, at } of this.listeners.filter((item) => !heard.has(item))) {
-      this.addEdge({ from: owner, to: handler, kind: 'invokes', at, confidence: 'guess' });
-    }
     const calls = [...this.calls].sort(
       (a, b) =>
         compare(a.module, b.module) || compare(a.at[0], b.at[0]) || compare(a.at[1], b.at[1]),
@@ -254,8 +214,7 @@ class Linker {
       this.lostCalls.add(key);
     }
 
-    const listens = this.recordEvent(call, callee, args, owner, at);
-    const removes = ts.isPropertyAccessExpression(callee) && REMOVE_METHODS.has(callee.name.text);
+    const handed: HandedFunction[] = [];
     for (const [index, arg] of args.entries()) {
       for (const passed of this.functionsIn(arg, sourceFile)) {
         if (!passed.nested) {
@@ -283,7 +242,7 @@ class Linker {
             confidence: 'likely',
           });
         }
-        if (runners.length > 0 || removes || (listens && index === 1)) continue;
+        if (runners.length > 0) continue;
         // Nothing in the project is seen running it, so the step belongs to whoever handed it over.
         const intoProject = reached.some((item) => item.kind === 'project');
         const invokes: EdgeDraft & { at: Position } = {
@@ -295,8 +254,10 @@ class Linker {
         };
         if (isAwaited(call) || isAwaitedInGroup(call)) invokes.await = true;
         this.addEdge(invokes);
+        handed.push({ node: passed.id, argument: index, at: passed.at });
       }
     }
+    if (handed.length > 0) this.describeCall(call, owner()).handed = handed;
   }
 
   /** Functions an argument hands over: itself, or those inside an object or list literal. */
@@ -394,9 +355,26 @@ class Linker {
     if (result) site.result = result;
     if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
       site.receiver = this.valueOf(callee.expression, owner, 0);
+      const type = this.typeOf(callee.expression);
+      if (type) site.receiverType = type;
     }
     this.describing.delete(site);
     return site;
+  }
+
+  /** The declared type of an expression, named by where it is declared so files agree. */
+  private typeOf(expression: ts.Expression): string | null {
+    const symbol = this.checker.getTypeAtLocation(expression).getSymbol();
+    if (!symbol) return null;
+    const known = this.typeNames.get(symbol);
+    if (known !== undefined) return known;
+    const declaration = symbol.declarations?.[0];
+    const file = declaration?.getSourceFile();
+    const place = file ? (this.moduleOfFile.get(file.fileName) ?? file.fileName) : '';
+    const at = file && declaration ? position(file, declaration).join(':') : '';
+    const name = `${place}#${symbol.name}@${at}`;
+    this.typeNames.set(symbol, name);
+    return name;
   }
 
   /** The value of a function's last `return` that says anything. */
@@ -548,35 +526,6 @@ class Linker {
 
   private moduleOf(node: ts.Node): string {
     return this.moduleOfFile.get(node.getSourceFile().fileName) as string;
-  }
-
-  /** Notes an emit or a listener for pairing at the end. True when it registers a listener. */
-  private recordEvent(
-    call: ts.CallExpression | ts.NewExpression,
-    callee: ts.Expression,
-    args: ts.NodeArray<ts.Expression>,
-    owner: () => string,
-    at: Position,
-  ): boolean {
-    const [first, second] = args;
-    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(callee)) return false;
-    if (!first || !ts.isStringLiteralLike(first)) return false;
-    const method = callee.name.text;
-    const receiver = this.checker.getTypeAtLocation(callee.expression).getSymbol();
-    if (EMIT_METHODS.has(method)) {
-      this.emits.push({ owner: owner(), event: first.text, at, receiver });
-      return false;
-    }
-    const handler = LISTEN_METHODS.has(method) && second ? this.functionTarget(second) : null;
-    if (!handler || !second) return false;
-    this.listeners.push({
-      event: first.text,
-      handler,
-      receiver,
-      owner: owner(),
-      at: position(call.getSourceFile(), second),
-    });
-    return true;
   }
 
   /** What a callee expression calls: a project function, a package export, or nothing known. */

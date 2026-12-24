@@ -2,6 +2,7 @@ export type {
   AnalysisResult,
   CallSite,
   EdgeDraft,
+  HandedFunction,
   LanguageAdapter,
   ModuleLinks,
   Position,
@@ -20,11 +21,14 @@ export {
   type SliceOptions,
   sliceFrom,
 } from './derive/slice.ts';
+export { assembleGraph, changeEdges, type Graph, GraphError } from './graph.ts';
 export type {
+  Claim,
   DetectedEntry,
   DetectInput,
-  EntryDetector,
+  LinkInput,
+  Links,
   PackageInfo,
+  Plugin,
   Trigger,
-} from './detector.ts';
-export { assembleGraph, type Graph, GraphError } from './graph.ts';
+} from './plugin.ts';

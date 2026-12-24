@@ -20,9 +20,9 @@ const at = (
 ): CallSite => call({ callee: method, method, receiver: on, args, at: [line, 0], ...more }).site;
 
 const routes = (calls: CallSite[], nodes: CgraphNode[] = []): string[] =>
-  express
-    .detect({ graph: graphOf(nodes), calls, found: [] })
-    .map((entry) => [entry.name, ...(entry.before ?? []), entry.node].join(' > '));
+  (express.detect?.({ graph: graphOf(nodes), calls, found: [] }) ?? []).map((entry) =>
+    [entry.name, ...(entry.before ?? []), entry.node].join(' > '),
+  );
 
 describe('express: what runs before a handler', () => {
   it('is what was registered earlier on the same app, in that order', () => {

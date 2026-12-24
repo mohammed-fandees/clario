@@ -1,7 +1,7 @@
 import type { CgraphAction, CgraphEdge, CgraphFeature, CgraphNode } from '@clario/schema';
 import type { EdgeDraft } from '../adapter.ts';
-import type { DetectedEntry } from '../detector.ts';
-import { type Graph, withEdges } from '../graph.ts';
+import { changeEdges, type Graph } from '../graph.ts';
+import type { DetectedEntry } from '../plugin.ts';
 import { type FeatureRule, groupFeatures } from './features.ts';
 import { findUtilities, type NoiseOptions } from './noise.ts';
 import { indexForSlicing, sliceFrom } from './slice.ts';
@@ -59,7 +59,7 @@ export function derive({
   const utilities = findUtilities(linked, full, options.noise);
 
   const befores = full.map(({ before }) => before.filter((id) => !utilities.has(id)));
-  const graph = withEdges(linked, handovers(entries, befores));
+  const graph = changeEdges(linked, handovers(entries, befores));
   const index = indexForSlicing(graph);
   const drafts = entries.map((entry, i) => ({
     entry,

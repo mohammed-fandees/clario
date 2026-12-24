@@ -1,4 +1,4 @@
-import type { CallSite, PackageInfo, ValueRef } from '@clario/core';
+import type { CallSite, ValueRef } from '@clario/core';
 
 /** Follows variables to the value they were initialized to. Adapters bound the depth. */
 export function settle(ref: ValueRef | undefined): ValueRef | undefined {
@@ -24,12 +24,4 @@ export function lastFunction(args: readonly ValueRef[]): string | undefined {
 export function stringAt(args: readonly ValueRef[], index: number): string | undefined {
   const arg = args[index];
   return arg?.kind === 'string' ? arg.value : undefined;
-}
-
-export function hasDependency(packageJson: PackageInfo | undefined, name: string): boolean {
-  return [
-    packageJson?.dependencies,
-    packageJson?.devDependencies,
-    packageJson?.peerDependencies,
-  ].some((deps) => deps !== undefined && Object.hasOwn(deps, name));
 }

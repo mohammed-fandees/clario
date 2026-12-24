@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assembleGraph, type DetectedEntry, type PackageInfo } from '@clario/core';
-import { detectEntries } from '@clario/detectors';
+import { runPlugins } from '@clario/detectors';
 import { jsAdapter } from '@clario/lang-js';
 import { describe, expect, it } from 'vitest';
 
@@ -21,7 +21,7 @@ const entriesOf = (name: string): DetectedEntry[] => {
   const root = join(fixtures, name);
   const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageInfo;
   const result = jsAdapter.analyze({ root, files: listSources(root) });
-  return detectEntries({ graph: assembleGraph(result), calls: result.calls, packageJson });
+  return runPlugins({ graph: assembleGraph(result), calls: result.calls, packageJson }).entries;
 };
 
 const summary = (entries: DetectedEntry[]) =>

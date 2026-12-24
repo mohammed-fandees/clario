@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { assembleGraph, type DetectedEntry, derive, type PackageInfo } from '@clario/core';
-import { detectEntries } from '@clario/detectors';
+import { runPlugins } from '@clario/detectors';
 import { jsAdapter } from '@clario/lang-js';
 import { CGRAPH_FORMAT, CGRAPH_FORMAT_VERSION, type CgraphDocument } from '@clario/schema';
 import pkg from '../package.json' with { type: 'json' };
@@ -50,9 +50,8 @@ export function analyzeFolder(
     ...(onSkip ? { onSkip } : {}),
     ...(onWarning ? { onWarning } : {}),
   });
-  const graph = assembleGraph(result);
-  const entries = detectEntries({
-    graph,
+  const { graph, entries } = runPlugins({
+    graph: assembleGraph(result),
     calls: result.calls,
     ...(result.programs ? { programs: result.programs } : {}),
     ...(packageJson ? { packageJson } : {}),

@@ -282,7 +282,7 @@ packages/
 ├── schema/        # @clario/schema: the .cgraph format, its types, JSON Schema and validator
 ├── core/          # @clario/core: linking, entry points, features, noise, impact, serializer
 ├── lang-js/       # @clario/lang-js: the JavaScript and TypeScript adapter
-├── detectors/     # @clario/detectors: framework entry points (Express, Commander, bins…)
+├── detectors/     # @clario/detectors: one plugin per library (Express, Commander, events…)
 ├── viewer/        # @clario/viewer: the React app, shipped inside the CLI
 ├── host-bridge/   # @clario/host-bridge: the contract between the viewer and its host
 └── cli/           # clario: the command line, published to npm

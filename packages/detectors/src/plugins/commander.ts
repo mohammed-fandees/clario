@@ -1,12 +1,12 @@
-import type { DetectedEntry, EntryDetector, ValueRef } from '@clario/core';
-import { creatingCall, hasDependency, lastFunction, settle, stringAt } from './values.ts';
+import type { DetectedEntry, Plugin, ValueRef } from '@clario/core';
+import { creatingCall, lastFunction, settle, stringAt } from '../facts/values.ts';
 
 const PACKAGE = 'pkg:commander#';
 
 /** `program.command('add <title>')...action(handler)` on a commander program. */
-export const commander: EntryDetector = {
+export const commander: Plugin = {
   id: 'commander',
-  appliesTo: (packageJson) => hasDependency(packageJson, 'commander'),
+  packages: ['commander'],
   detect({ calls }) {
     const entries: DetectedEntry[] = [];
     for (const site of calls) {

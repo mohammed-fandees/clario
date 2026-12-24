@@ -59,6 +59,20 @@ export interface CallSite {
   args: ValueRef[];
   /** What the project function it calls returns, when that can be told. */
   result?: ValueRef;
+  /** The type of the receiver, named by where it is declared, when that can be told. */
+  receiverType?: string;
+  /**
+   * Functions it hands over that nothing in the project is seen running. The adapter guesses the
+   * caller runs them, with an `invokes` edge each; a plugin that knows better claims the call.
+   */
+  handed?: HandedFunction[];
+  at: Position;
+}
+
+export interface HandedFunction {
+  node: string;
+  /** Which argument it is, or is inside. */
+  argument: number;
   at: Position;
 }
 

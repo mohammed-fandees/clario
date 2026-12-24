@@ -1,14 +1,6 @@
 import type { CallSite, ValueRef } from '@clario/core';
 import { describe, expect, it } from 'vitest';
-import {
-  commander,
-  DEFAULT_DETECTORS,
-  detectEntries,
-  express,
-  fallback,
-  nodeBin,
-  script,
-} from '../src/index.ts';
+import { commander, express, fallback, nodeBin, script } from '../src/index.ts';
 import { binding, call, fn, graphOf, importer, node, str } from './helpers.ts';
 
 const expressApp = binding(
@@ -71,7 +63,7 @@ describe('express', () => {
       args: [str('/x'), fn('src/app.js#x')],
     }).site,
   ];
-  const entries = express.detect({ graph: graphOf([]), calls, found: [] });
+  const entries = express.detect?.({ graph: graphOf([]), calls, found: [] });
 
   it('finds routes on apps and routers, with the handler as the last function argument', () => {
     expect(entries).toEqual([
@@ -100,7 +92,7 @@ describe('express', () => {
   });
 
   it('reports a router mounted twice under both prefixes', () => {
-    const twice = express.detect({
+    const twice = express.detect?.({
       graph: graphOf([]),
       calls: [
         ...calls,
@@ -113,17 +105,10 @@ describe('express', () => {
       ],
       found: [],
     });
-    expect(twice.filter((e) => e.node === 'src/users.js#list').map((e) => e.name)).toEqual([
+    expect(twice?.filter((e) => e.node === 'src/users.js#list').map((e) => e.name)).toEqual([
       'GET /api/users',
       'GET /v2',
     ]);
-  });
-
-  it('applies only to projects that depend on express', () => {
-    expect(express.appliesTo({ dependencies: { express: '^5.0.0' } })).toBe(true);
-    expect(express.appliesTo({ devDependencies: { express: '^5.0.0' } })).toBe(true);
-    expect(express.appliesTo({ dependencies: { koa: '^3.0.0' } })).toBe(false);
-    expect(express.appliesTo(undefined)).toBe(false);
   });
 });
 
@@ -146,7 +131,7 @@ describe('commander', () => {
       receiver: command(program, 'add <title>'),
       args: [str('Add')],
     });
-    const entries = commander.detect({
+    const entries = commander.detect?.({
       graph: graphOf([]),
       calls: [
         action(described, 'src/commands.js#add'),
@@ -169,21 +154,16 @@ describe('commander', () => {
       },
     ]);
   });
-
-  it('applies only to projects that depend on commander', () => {
-    expect(commander.appliesTo({ dependencies: { commander: '^14.0.0' } })).toBe(true);
-    expect(commander.appliesTo({})).toBe(false);
-  });
 });
 
 describe('node-bin: a bin that only imports', () => {
   const entries = (nodes: ReturnType<typeof node>[], modules: ReturnType<typeof importer>[]) =>
-    nodeBin.detect({
+    nodeBin.detect?.({
       graph: graphOf(nodes, [], modules),
       calls: [],
       packageJson: { bin: { todo: 'bin/todo.js' } },
       found: [],
-    });
+    }) ?? [];
 
   it('starts at the top level of the file it imports', () => {
     expect(
@@ -228,7 +208,7 @@ describe('node-bin', () => {
 
   it('starts each bin at its file top level, named by the command', () => {
     expect(
-      nodeBin.detect({
+      nodeBin.detect?.({
         graph,
         calls: [],
         packageJson: {
@@ -252,7 +232,7 @@ describe('node-bin', () => {
 
   it('names a single bin after the package, without its scope', () => {
     expect(
-      nodeBin.detect({
+      nodeBin.detect?.({
         graph,
         calls: [],
         packageJson: { name: '@acme/todo', bin: 'bin/todo.js' },
@@ -267,9 +247,10 @@ describe('node-bin', () => {
     ]);
   });
 
-  it('applies only to packages with a bin', () => {
-    expect(nodeBin.appliesTo({ bin: 'x.js' })).toBe(true);
-    expect(nodeBin.appliesTo({ name: 'lib' })).toBe(false);
+  it('finds nothing in a package without a bin', () => {
+    expect(nodeBin.detect?.({ graph, calls: [], packageJson: { name: 'lib' }, found: [] })).toEqual(
+      [],
+    );
   });
 });
 
@@ -300,7 +281,7 @@ describe('fallback', () => {
         trigger: { kind: 'http' as const, detector: 'express' },
       },
     ];
-    expect(fallback.detect({ graph, calls: [], found })).toEqual([
+    expect(fallback.detect?.({ graph, calls: [], found })).toEqual([
       {
         node: 'src/lib.js#Slugger.slug',
         name: 'Slugger.slug',
@@ -315,59 +296,9 @@ describe('fallback', () => {
       [node('src/a.js#<module>', 'module-init'), node('src/a.js#run', 'function', true)],
       [{ from: 'src/a.js#<module>', to: 'src/a.js#run', kind: 'invokes', confidence: 'guess' }],
     );
-    expect(fallback.detect({ graph: listed, calls: [], found: [] }).map((e) => e.name)).toEqual([
+    expect(fallback.detect?.({ graph: listed, calls: [], found: [] })?.map((e) => e.name)).toEqual([
       'run',
     ]);
-  });
-
-  it('always applies', () => {
-    expect(fallback.appliesTo(undefined)).toBe(true);
-  });
-});
-
-describe('detectEntries', () => {
-  it('runs the detectors that apply, in order, and sorts the result by node', () => {
-    const graph = graphOf([
-      node('bin/todo.js#<module>', 'module-init'),
-      node('src/a.js#zeta', 'function', true),
-    ]);
-    const entries = detectEntries({
-      graph,
-      calls: [],
-      packageJson: { name: 'todo', bin: 'bin/todo.js' },
-    });
-    expect(entries.map((e) => [e.node, e.trigger.detector])).toEqual([
-      ['bin/todo.js#<module>', 'node-bin'],
-      ['src/a.js#zeta', 'fallback'],
-    ]);
-  });
-
-  it('skips detectors that do not apply to the package', () => {
-    const always = {
-      node: 'src/a.js#x',
-      name: 'x',
-      trigger: { kind: 'test' as const, detector: 'probe' },
-    };
-    const graph = graphOf([]);
-    const probe = (applies: boolean) => ({
-      id: 'probe',
-      appliesTo: () => applies,
-      detect: () => [always],
-    });
-    expect(detectEntries({ graph, calls: [] }, [probe(false)])).toEqual([]);
-    expect(detectEntries({ graph, calls: [] }, [probe(true)])).toEqual([always]);
-  });
-
-  it('uses the default detectors unless given others', () => {
-    expect(DEFAULT_DETECTORS.map((d) => d.id)).toEqual([
-      'node-bin',
-      'express',
-      'commander',
-      'script',
-      'fallback',
-    ]);
-    const graph = graphOf([node('src/a.js#zeta', 'function', true)]);
-    expect(detectEntries({ graph, calls: [] }, [])).toEqual([]);
   });
 });
 
@@ -380,7 +311,7 @@ describe('script', () => {
 
   it('starts each program module at its top level, named after the file', () => {
     expect(
-      script.detect({
+      script.detect?.({
         graph,
         calls: [],
         programs: ['scripts/migrate.mjs', 'scripts/gone.js'],
@@ -397,7 +328,7 @@ describe('script', () => {
 
   it('leaves out a file an earlier detector already found', () => {
     expect(
-      script.detect({
+      script.detect?.({
         graph,
         calls: [],
         programs: ['bin/tool.js'],
@@ -413,6 +344,6 @@ describe('script', () => {
   });
 
   it('finds nothing when the adapter reports no programs', () => {
-    expect(script.detect({ graph, calls: [], found: [] })).toEqual([]);
+    expect(script.detect?.({ graph, calls: [], found: [] })).toEqual([]);
   });
 });

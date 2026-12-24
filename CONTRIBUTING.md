@@ -31,6 +31,7 @@ See [docs/EXECUTION-PLAN.md](docs/EXECUTION-PLAN.md) for the full rules.
 - Internal dependencies use `workspace:^`.
 - Layer boundaries follow `ALLOWED_INTERNAL_DEPS` (mirrors the architecture doc). A new package must be added there first.
 - `core`, `detectors`, `cli` and `viewer` never compare an edge's kind. They ask `edgeBehavior` in `@clario/schema` what it means.
+- What Clario knows about a library lives in one file of `packages/detectors/src/plugins`, and plugins never import each other. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 4.4 says how to add one.
 
 ## Releases
 

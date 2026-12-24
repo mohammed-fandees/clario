@@ -1,6 +1,5 @@
-import type { CallSite, DetectedEntry, EntryDetector, ValueRef } from '@clario/core';
-import { resolveParameters, timeline } from './calls.ts';
-import { hasDependency } from './values.ts';
+import type { CallSite, DetectedEntry, Plugin, ValueRef } from '@clario/core';
+import { resolveParameters, timeline } from '../facts/calls.ts';
 
 const HTTP_METHODS = new Set([
   'get',
@@ -53,9 +52,9 @@ interface Way {
  * mounts. The last function is where the action starts, and `before` lists the middleware a
  * request goes through first: registered earlier, on the way to the route, with a path that matches.
  */
-export const express: EntryDetector = {
+export const express: Plugin = {
   id: 'express',
-  appliesTo: (packageJson) => hasDependency(packageJson, 'express'),
+  packages: ['express', 'express-promise-router'],
   detect({ graph, calls }) {
     const paramCount = new Map(graph.nodes.map((node) => [node.id, node.params?.length ?? 0]));
     const handlesErrors = (id: string) => paramCount.get(id) === ERROR_PARAMS;

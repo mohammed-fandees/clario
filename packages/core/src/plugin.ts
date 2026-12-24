@@ -1,5 +1,5 @@
 import type { CgraphAction } from '@clario/schema';
-import type { CallSite } from './adapter.ts';
+import type { CallSite, EdgeDraft } from './adapter.ts';
 import type { Graph } from './graph.ts';
 
 export type Trigger = CgraphAction['trigger'];
@@ -29,12 +29,37 @@ export interface DetectInput {
   packageJson?: PackageInfo;
   /** Modules the adapter found to be programs: files meant to be started directly. */
   programs?: readonly string[];
-  /** Entries earlier detectors found, so fallbacks can skip them. */
+  /** Entries earlier plugins found, so fallbacks can skip them. */
   found: readonly DetectedEntry[];
 }
 
-export interface EntryDetector {
+export interface LinkInput {
+  graph: Graph;
+  calls: readonly CallSite[];
+}
+
+/** A call whose handed-over functions a plugin accounts for: all of them, or those in one argument. */
+export interface Claim {
+  site: CallSite;
+  argument?: number;
+}
+
+export interface Links {
+  /** What runs what, as far as the plugin knows. */
+  edges: EdgeDraft[];
+  /** Calls the adapter's guess is taken back for. */
+  claims?: Claim[];
+}
+
+/**
+ * What Clario knows about one library or platform convention, and nothing else does. It reads
+ * facts and gives back facts: edges between functions, and places where execution starts.
+ */
+export interface Plugin {
   readonly id: string;
-  appliesTo(packageJson: PackageInfo | undefined): boolean;
-  detect(input: DetectInput): DetectedEntry[];
+  /** Packages it is about; it runs when a scanned file imports one. Left out, it always runs. */
+  readonly packages?: readonly string[];
+  /** Runs before any `detect`, so entries are found on the finished graph. */
+  link?(input: LinkInput): Links;
+  detect?(input: DetectInput): DetectedEntry[];
 }
