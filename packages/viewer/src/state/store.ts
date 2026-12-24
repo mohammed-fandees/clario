@@ -3,7 +3,16 @@ import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import type { ArrowMerge } from '../canvas/scope.ts';
 import { startOf } from '../data/chain.ts';
-import { defaultOpen, nextLevel, type Open, openTo, visibleNodes } from '../data/folding.ts';
+import {
+  allOf,
+  defaultOpen,
+  isCallShown,
+  nextLevel,
+  type Open,
+  openTo,
+  smallerCalls,
+  visibleNodes,
+} from '../data/folding.ts';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
 import { pathSteps } from '../data/steps.ts';
@@ -81,6 +90,8 @@ export interface ViewerState {
   toggleFeature: (id: string) => void;
   /** Shows or hides what one function calls. */
   toggleNode: (id: string) => void;
+  /** Shows or hides the smaller calls of a function that makes a great many. */
+  toggleSmaller: (id: string) => void;
   openLevel: () => void;
   foldAll: () => void;
   /** The current step counted on the whole path, so a link means the same however it is folded. */
@@ -369,6 +380,12 @@ export const createViewerStore = () =>
       set(reopened(get(), open));
     },
 
+    toggleSmaller(id) {
+      const open = new Set(get().open);
+      if (!open.delete(allOf(id))) open.add(allOf(id));
+      set(reopened(get(), open));
+    },
+
     openLevel() {
       const found = selection(get());
       if (found) set(reopened(get(), nextLevel(found.index, found.action, get().open)));
@@ -399,8 +416,16 @@ export const createViewerStore = () =>
       const target = whole[Math.min(step, whole.length) - 1]?.edge;
       if (!target) return get().goToStep(0);
       let { open } = get();
-      if (!open.has(target.from) || !visibleNodes(index, action, open).has(target.from)) {
-        open = new Set([...openTo(index, action, open, target.from), target.from]);
+      if (
+        !visibleNodes(index, action, open).has(target.from) ||
+        !isCallShown(index, action, open, target)
+      ) {
+        const kept = smallerCalls(index, action).get(target.from)?.has(target.to);
+        open = new Set([
+          ...openTo(index, action, open, target.from),
+          target.from,
+          ...(kept ? [allOf(target.from)] : []),
+        ]);
       }
       const at = pathSteps(index, action, open).findIndex((item) =>
         item.edges.some((edge) => edge.id === target.id),

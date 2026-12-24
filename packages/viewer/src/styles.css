@@ -78,6 +78,16 @@
     margin: 0 0 2px 12px;
   }
 
+  .appear-late {
+    animation: appear 160ms ease-out 300ms both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
   .leaf {
     position: relative;
     padding: 2px 0;

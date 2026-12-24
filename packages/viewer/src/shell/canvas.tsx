@@ -6,11 +6,11 @@ import { qualifiedName } from '../canvas/labels.ts';
 import { type LoadedLayout, loadLayout } from '../canvas/layout-cache.ts';
 import { Legend } from '../canvas/legend.tsx';
 import { MergeSwitch } from '../canvas/merge-switch.tsx';
-import { EnterButton, FoldButton, NodeCard } from '../canvas/node-card.tsx';
+import { EnterButton, FoldButton, NodeCard, SmallerButton } from '../canvas/node-card.tsx';
 import { nodeState, pathProgress } from '../canvas/path-state.ts';
 import { useViewport } from '../canvas/use-viewport.ts';
 import { ViewSwitch } from '../canvas/view-switch.tsx';
-import { OPEN_LIMIT } from '../data/folding.ts';
+import { allOf, OPEN_LIMIT } from '../data/folding.ts';
 import { pathSteps } from '../data/steps.ts';
 import { pathOf, viewsIn } from '../data/views.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
@@ -90,20 +90,23 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     if (edge)
       setFlight({ key: ++trips.current, edgeId: ready.scope.arrowOf.get(edge.id) ?? edge.id });
   }, [step, actionId, index, action, ready, open]);
-  const followed = useRef<{ action: string | null; step: number }>({ action: null, step: 0 });
+  /** Split and combined are two drawings of one action, so each opens at its start. */
+  const drawing = `${actionId}|${viewMode}`;
+  const followed = useRef({ drawing: '', step: 0 });
   useEffect(() => {
     if (!index || !action || !ready) return;
     const before = followed.current;
-    if (before.action === actionId && before.step === step) return;
+    if (before.drawing === drawing && before.step === step) return;
     const box = ready.layout.nodes.get(pathProgress(index, action, step, open).now);
     // Not laid out yet: this runs again when it is.
     if (!box) return;
-    followed.current = { action: actionId, step };
+    followed.current = { drawing, step };
     // A short path is shown whole to begin with; a long one would be too small to read.
-    const isStart = step === 0 && before.action !== actionId;
+    const isSame = before.drawing === drawing;
+    const isStart = step === 0 && !isSame;
     if (isStart && pathSteps(index, action).length <= OPEN_LIMIT) return;
-    follow(box, before.action === actionId, isStart ? START_ACROSS : undefined);
-  }, [index, action, actionId, ready, step, open, follow]);
+    follow(box, isSame, isStart ? START_ACROSS : undefined);
+  }, [index, action, drawing, ready, step, open, follow]);
   const landed = useCallback(
     (done: number) => setFlight((current) => (current?.key === done ? null : current)),
     [],
@@ -157,6 +160,7 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
           Laying out the path…
         </p>
       )}
+      {ready && attempt?.key !== key && <Drawing />}
       {failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
           <p className="m-0 text-[13px] text-muted">Couldn't lay out this path.</p>
@@ -206,6 +210,23 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
                 step={progress.stepOf.get(scoped.node.id)}
                 entryOf={action}
                 onSelect={(id) => store.getState().selectNode(id)}
+              />
+            );
+          })}
+          {ready.scope.nodes.map(({ node, smaller }) => {
+            const box = ready.layout.nodes.get(node.id);
+            if (!box || smaller === 0) return null;
+            return (
+              <SmallerButton
+                key={node.id}
+                name={node.id === action?.entry ? action.name : qualifiedName(node)}
+                count={smaller}
+                shown={open.has(allOf(node.id))}
+                box={box}
+                onToggle={() => {
+                  holdRef.current = node.id;
+                  store.getState().toggleSmaller(node.id);
+                }}
               />
             );
           })}
@@ -265,6 +286,16 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     </main>
   );
 }
+
+/** Shown only when a drawing takes long enough to wonder about. */
+const Drawing = () => (
+  <p
+    role="status"
+    className="appear-late absolute bottom-3 left-1/2 m-0 -translate-x-1/2 rounded-full border border-line bg-surface px-3 py-1 text-[12px] text-muted"
+  >
+    Laying out the path…
+  </p>
+);
 
 const PATH_BUTTON =
   'cursor-pointer rounded-md px-2 py-1 text-muted transition-colors duration-(--dur-fast) enabled:hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--current) disabled:cursor-default disabled:opacity-45';
