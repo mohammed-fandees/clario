@@ -347,3 +347,55 @@ describe('extractModule — files', () => {
     expect(ids(text)).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('extractModule — a function given to a wrapper', () => {
+  const HEAD = "import React, { memo } from 'react';\nimport { wrap } from './wrap';\n";
+  const named = (line: string) => ids(HEAD + line);
+
+  it.each([
+    ['const requireUser = wrap(async (c, next) => {});', ['requireUser']],
+    ['const Card = React.memo((props) => {});', ['Card']],
+    ['const Card = memo(React.forwardRef((props, ref) => {}));', ['Card']],
+    ["const save = wrap(() => {}, ['a']);", ['save']],
+    ['const save = wrap(function inner() {});', ['save']],
+    ['const requireRole = (role) => wrap(() => role);', ['requireRole', 'requireRole.wrap()$0']],
+    ['const routes = { list: wrap(() => {}) };', ['routes.list']],
+    ['class Api { list = wrap(() => {}); }', ['Api.list']],
+    ['exports.list = wrap(() => {});', ['exports.list']],
+  ])('goes by the name of what it is wrapped into: %s', (line, expected) => {
+    expect(named(line)).toEqual(expected);
+  });
+
+  it.each([
+    ['const ids = items.map((item) => item.id);', ['items.map()$0']],
+    ['const rows = await wrap(() => {});', ['wrap()$0']],
+    ['const timer = setTimeout(() => {}, 5);', ['setTimeout()$0']],
+    ['const both = wrap(() => {}, () => {});', ['wrap()$0', 'wrap()$1']],
+    ['const off = wrap(target, () => {});', ['wrap()$0']],
+    ['const done = new Promise((resolve) => {});', ['new Promise()$0']],
+    ['const [value] = wrap(() => {});', ['wrap()$0']],
+    ['export default wrap(() => {});', ['wrap()$0']],
+  ])('keeps the name of the call when the result is something else: %s', (line, expected) => {
+    expect(named(line)).toEqual(expected);
+  });
+
+  it('keeps functions in the options of the wrapper under the same name', () => {
+    expect(named('const save = wrap(() => {}, { onError() {} });')).toEqual([
+      'save',
+      'save.onError',
+    ]);
+  });
+
+  it('does not take an object of the project for a package', () => {
+    const line = 'const rows = db.transaction(() => {});';
+    expect(ids(`import db from './db';\n${line}`)).toEqual(['db.transaction()$0']);
+    expect(ids(`import db from '@/db';\n${line}`)).toEqual(['db.transaction()$0']);
+  });
+
+  it('is still a callback, by its new name', () => {
+    expect(nodeById(extract(`${HEAD}export const go = wrap(() => {});`), 'go')).toMatchObject({
+      kind: 'callback',
+      name: 'go',
+    });
+  });
+});

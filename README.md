@@ -149,7 +149,8 @@ Run `npx clario scan` again after you change how code is wired together.
 them, uncommitted work included. A changed top-level `const` counts too: the functions that read it
 are treated as changed. A changed config file (`package.json`, `.env`, YAML, TOML, other JSON) isn't
 mapped, so it is listed on its own line. A changed function that no known path runs is named too, so
-"none found" never passes for "safe". In CI, the GitHub Action keeps one comment per pull request and
+"none found" never passes for "safe", and so is an exact copy of it in another file that did not
+change with it. In CI, the GitHub Action keeps one comment per pull request and
 edits it on every push:
 
 ```yaml

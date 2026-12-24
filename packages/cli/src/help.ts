@@ -94,6 +94,7 @@ const COMMANDS: Record<string, CommandHelp> = {
     notes: [
       'A changed top-level const, class or enum counts as a change to the functions that read it.',
       'A changed function that no known path runs is named, so you can check who uses it.',
+      'A function whose exact copy in another file was left as it was is named, with the copy.',
       'Changed config files (package.json, YAML, .env) are listed, since the map does not cover them.',
       'The GitHub Action runs this on every pull request and keeps one comment up to date.',
       'It reads git and your files; it never runs your code.',

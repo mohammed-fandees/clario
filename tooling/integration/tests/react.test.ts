@@ -32,8 +32,8 @@ describe('a React app', () => {
   it('starts where it is mounted, and each event that does something is an action', () => {
     expect(entries.map((entry) => `${entry.trigger.kind} ${entry.name}`).sort()).toEqual([
       'ui App start',
-      'ui BookingForm · confirm: clearDraft',
-      'ui BookingForm · submit: createBooking',
+      'ui BookingForm · confirm: reset',
+      'ui BookingForm · submit',
       'ui Bookings · click: cancelBooking',
     ]);
   });
@@ -41,8 +41,8 @@ describe('a React app', () => {
   it('renders through memo, forwardRef and lazy, named or default', () => {
     const path = steps('App start') ?? [];
     expect(path.filter((step) => step.startsWith('App renders'))).toEqual([
-      'App renders memo()$0',
-      'App renders React.forwardRef()$0',
+      'App renders Header',
+      'App renders Search',
       'App renders BookingForm',
       'App renders Bookings',
       'App renders About',
@@ -51,7 +51,7 @@ describe('a React app', () => {
 
   it('runs a useCallback function where it is called, not where it is made', () => {
     const path = steps('App start') ?? [];
-    expect(path).toContain('BookingForm.useEffect()$0 call BookingForm.useCallback()$0');
+    expect(path).toContain('BookingForm.useEffect()$0 call BookingForm.load');
     expect(path.filter((step) => step.startsWith('BookingForm invokes'))).toEqual([
       'BookingForm invokes BookingForm.useEffect()$0',
       'BookingForm invokes BookingForm.fn$0',
@@ -60,8 +60,8 @@ describe('a React app', () => {
   });
 
   it('follows an event to what it does', () => {
-    expect(steps('BookingForm · submit: createBooking')).toEqual([
-      'BookingForm.useCallback()$0~2 call createBooking',
+    expect(steps('BookingForm · submit')).toEqual([
+      'BookingForm.submit call createBooking',
       'createBooking call post',
     ]);
   });

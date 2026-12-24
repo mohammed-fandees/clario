@@ -59,17 +59,47 @@ export function collectNodes(sourceFile: ts.SourceFile, path: string): Collected
   return { nodes: collector.finish(), declarations: collector.declarations };
 }
 
+/** They take a function and give back a handle, not a function. */
+const SCHEDULERS = new Set([
+  'setTimeout',
+  'setInterval',
+  'setImmediate',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+]);
+
+/** `./db`, `@/db`, `~/db`, `#db`: the project's own files, by path or by the usual aliases. */
+const OWN_FILE = /^(?:[.~#]|@\/)/;
+
+function packageNames(sourceFile: ts.SourceFile): Set<string> {
+  const names = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+      continue;
+    if (OWN_FILE.test(statement.moduleSpecifier.text)) continue;
+    const { importClause } = statement;
+    const bindings = importClause?.namedBindings;
+    if (importClause?.name) names.add(importClause.name.text);
+    if (bindings && ts.isNamespaceImport(bindings)) names.add(bindings.name.text);
+  }
+  return names;
+}
+
 class Collector {
   private readonly emitted: { node: CgraphNode; exportRoot: string | null }[] = [];
   private readonly exportedNames = new Set<string>();
   private readonly symbolCounts = new Map<string, number>();
   private readonly anonymousCounts = new Map<string, number>();
   readonly declarations = new Map<ts.Node, string>();
+  /** Names a whole package goes by here: `React`, `_`. */
+  private readonly packages: ReadonlySet<string>;
 
   constructor(
     private readonly sourceFile: ts.SourceFile,
     private readonly path: string,
-  ) {}
+  ) {
+    this.packages = packageNames(sourceFile);
+  }
 
   finish(): CgraphNode[] {
     return (
@@ -188,8 +218,48 @@ class Collector {
     } else if (ts.isObjectLiteralExpression(expression)) {
       this.visitObject(expression, { scope: [...ctx.scope, name], exportRoot });
     } else {
-      this.visit(expression, inBody(ctx));
+      this.visitWrapped(expression, ctx, name);
     }
+  }
+
+  /** `const requireUser = createMiddleware(async (c, next) => …)` names the function `requireUser`. */
+  private visitWrapped(expression: ts.Expression, ctx: Context, name: string): void {
+    const wrapped = name === 'default' ? undefined : this.wrappedFunction(expression);
+    if (!wrapped) {
+      this.visit(expression, inBody(ctx));
+      return;
+    }
+    for (const call of wrapped.through) {
+      for (const arg of call.arguments.slice(1)) {
+        this.visit(arg, { scope: [...ctx.scope, name], exportRoot: null });
+      }
+    }
+    this.emit(ctx, name, wrapped.fn, 'callback', { exportRoot: null });
+  }
+
+  /**
+   * The function a call wraps: its first argument and the only function in it, through calls in
+   * calls. Only for a plain call or one on a package: `items.map(fn)` gives back items, no function.
+   */
+  private wrappedFunction(
+    value: ts.Expression,
+  ): { fn: ts.ArrowFunction | ts.FunctionExpression; through: ts.CallExpression[] } | undefined {
+    const through: ts.CallExpression[] = [];
+    for (let current = unwrap(value); ts.isCallExpression(current); ) {
+      const callee = unwrap(current.expression);
+      const isWrapper = ts.isIdentifier(callee)
+        ? !SCHEDULERS.has(callee.text)
+        : ts.isPropertyAccessExpression(callee) &&
+          ts.isIdentifier(callee.expression) &&
+          this.packages.has(callee.expression.text);
+      const [first, ...rest] = current.arguments;
+      if (!isWrapper || !first || rest.some((arg) => isFunctionExpression(unwrap(arg)))) return;
+      through.push(current);
+      const inner = unwrap(first);
+      if (isFunctionExpression(inner)) return { fn: inner, through };
+      current = inner;
+    }
+    return undefined;
   }
 
   private visitClass(node: ts.ClassLikeDeclaration, ctx: Context): void {
@@ -233,7 +303,7 @@ class Collector {
             modifiers,
           });
         } else {
-          this.visit(initializer, inBody(ctx));
+          this.visitWrapped(initializer, ctx, this.memberName(member.name));
         }
       } else {
         ts.forEachChild(member, (child) => this.visit(child, inBody(ctx)));
@@ -349,7 +419,8 @@ class Collector {
     if (
       !isFunctionExpression(value) &&
       !ts.isObjectLiteralExpression(value) &&
-      !ts.isClassExpression(value)
+      !ts.isClassExpression(value) &&
+      !this.wrappedFunction(value)
     ) {
       return false;
     }

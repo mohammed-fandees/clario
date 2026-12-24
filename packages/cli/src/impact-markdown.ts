@@ -1,5 +1,6 @@
 import type { CgraphDocument } from '@clario/schema';
 import { describeConfig } from './config-changes.ts';
+import { describeCopies, type UnchangedCopies } from './copies.ts';
 import { describeTopLevel, type TopLevelChange } from './top-level.ts';
 import { describeUnmapped } from './unmapped.ts';
 
@@ -24,6 +25,7 @@ export interface ImpactComment {
   unmapped?: readonly string[];
   topLevel?: readonly TopLevelChange[];
   config?: readonly string[];
+  copies?: readonly UnchangedCopies[];
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -96,6 +98,8 @@ export function renderImpactComment(input: ImpactComment): string {
     }
     if (hit.length === 0) blocks.push('No known action runs the changed code.');
     blocks.push(...describeUnmapped(input.unmapped ?? [], document, hit.length > 0, code));
+    const copies = describeCopies(input.copies ?? [], code);
+    if (copies.length > 0) blocks.push(copies.map((line) => `- ${line}`).join('\n'));
     if (topLines.length > 0) blocks.push(topLines.join('\n'));
   }
 

@@ -7,6 +7,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { mapPackages, packageAliases, projectRoots } from './alias.ts';
 import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
+import { describeCopies, unchangedCopies } from './copies.ts';
 import { escapeText } from './escape.ts';
 import { changesSince } from './git.ts';
 import { renderHelp } from './help.ts';
@@ -186,7 +187,7 @@ export function createMain(io: Io): CommandDef {
         throw new UsageError('Use --markdown and --json one at a time.');
       }
       const root = folderOf(io, args.dir);
-      const { spans, files, deleted: removed } = changesSince(root, args.base);
+      const { spans, files, deleted: removed, before } = changesSince(root, args.base);
       const deleted = removed.filter((file) => adapterOf(file) !== undefined);
       if (deleted.length > 0) {
         io.err(
@@ -200,6 +201,7 @@ export function createMain(io: Io): CommandDef {
       );
       const topLevel = topLevelChanges(root, document, spans);
       const config = changedConfig(document, files);
+      const copies = unchangedCopies(root, document, spans, before);
       const result = impact(
         document,
         spans,
@@ -213,7 +215,7 @@ export function createMain(io: Io): CommandDef {
       );
       if (args.json) {
         io.out(
-          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}) }, null, 2)}\n`,
+          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}), ...(copies.length > 0 ? { copies } : {}) }, null, 2)}\n`,
         );
         return;
       }
@@ -229,6 +231,7 @@ export function createMain(io: Io): CommandDef {
             deleted,
             topLevel,
             config,
+            copies,
           }),
         );
         return;
@@ -254,7 +257,11 @@ export function createMain(io: Io): CommandDef {
             names(result.actions, document.actions, (id) => inViews(within[id])) || 'none found'
           }\n` +
           `Features: ${names(result.features, document.features) || 'none found'}\n` +
-          [...describeUnmapped(result.unmapped, document, result.actions.length > 0), ...notes]
+          [
+            ...describeUnmapped(result.unmapped, document, result.actions.length > 0),
+            ...describeCopies(copies),
+            ...notes,
+          ]
             .map((line) => `${line}\n`)
             .join(''),
       );
