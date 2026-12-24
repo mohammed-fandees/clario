@@ -221,7 +221,7 @@ Plugins never see syntax. Each adapter also returns `calls`: every call site as 
   - `package`: a package export used as is.
   - `call`: for chains.
   - `list`: an array literal, with its items.
-  - `object`: an object literal, by property.
+  - `object`: an object literal, by property. The props of an element hold what stands inside it as `children`.
   - `parameter`: what the function around the call is given, by function and position.
   - `function` (with `loads` when all it does is import a file: the export it gives), `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
 - `element`: set for markup, which is a call with one `object` of props.
@@ -240,6 +240,7 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 | `express` | a file imports `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
 | `commander` | a file imports `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
 | `react` | a file imports `react` or `react-dom` | where an app is mounted, and the events that do something (see below) | `ui`, for an event with `event` |
+| `react-router` | a file imports `react-router` or `react-router-dom` | a page per route, from route objects and `<Route>` elements, and each layout | `ui`, for a page with `path` |
 | `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs`. A file that merely calls a function at its top level is not guessed to be one | `bin`, `command` = the file name without extension |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found; a guess that top-level code runs one is not a caller | `export` |
 
@@ -253,7 +254,9 @@ A function with four parameters given to `use` is an error handler and gets an a
 
 A function given to an `on…` prop is an action, named by its component, the event and what it does: `BookingForm · submit: createBooking`. It must call something of the project or of a library: `() => setOpen(true)` is a detail of the component and stays a step of its path.
 
-Plugins run in that order, and each sees what earlier ones found. Planned next: `react-router`, `react-query`; later `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`) and `yargs`.
+**React Router.** `createBrowserRouter([…])` and its kin, `useRoutes`, `<Routes>` and `createRoutesFromElements` give a page per route, named by its whole path. The page is the innermost component of the route's element, also through `lazy`; the layouts and guards around it go in `before`, as middleware does. A layout (the element of a route with children) has an action of its own, `RootLayout · layout`. Redirects have no component, so they are left out.
+
+Plugins run in that order, and each sees what earlier ones found. Planned next: `react-query`; later `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`) and `yargs`.
 
 Plugin unit tests use hand-written facts, so they stay language-neutral. `tooling/integration` runs the real pipeline (lang-js → `assembleGraph` → `runPlugins`) on the `fixtures/js/detect-*` projects.
 
@@ -261,7 +264,7 @@ Plugin unit tests use hand-written facts, so they stay language-neutral. `toolin
 
 Implemented in `@clario/core` (`derive`, with `sliceFrom`, `findUtilities`, `groupFeatures` and `impact` exported for direct use); `packages/core/tests/derive/` is the specification. Derivation is pure and language-neutral, so it sits beside `assembleGraph` and needs no new package or layer.
 
-- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. When the entry has middleware (`before`), the path starts at the first one and a `next` edge leads from each to the one after it, down to the entry; `derive` adds those edges. `next` is only followed along the action's own chain, since a shared middleware leads to every route behind it. What a middleware calls comes before the handover. Action ids are `act:<entry name>`; a repeated name gets `~2`, `~3`.
+- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. When the entry has middleware (`before`), the path starts at the first one and a `next` edge leads from each to the one after it, down to the entry; `derive` adds those edges. `next` is only followed along the action's own chain, since a shared middleware leads to every route behind it. What a middleware calls comes before the handover, unless the middleware has an action of its own, as a layout does: then only its name is on the path. Action ids are `act:<entry name>`; a repeated name gets `~2`, `~3`.
 - **Step order** = depth-first from the entry, children by call-site position (line, then column). An awaited call, or a call to a synchronous function, runs to completion before the next sibling. A call to an async function nobody awaits only starts there: its own calls come after the caller's remaining siblings, because the caller doesn't wait for them. A `then` handler sorts after the call that produces the promise. Each edge appears once, each node is expanded once, so cycles end.
 - **Depth** is the shortest distance from the entry, so the depth limit (default 12) cuts the same nodes however the walk reaches them. A step's `depth` is its source's depth + 1.
 - **Slice cut-offs**: `external` and `dynamic` nodes are leaves (kept in the slice, never expanded); utility nodes are left out entirely, with whatever only they reach; the entry is never hidden.

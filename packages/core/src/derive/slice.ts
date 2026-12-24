@@ -9,6 +9,8 @@ export interface SliceOptions {
   hidden?: ReadonlySet<string>;
   /** Nodes that start an action. Handing one over to be run later is not a step of this path. */
   entries?: ReadonlySet<string>;
+  /** Nodes with an action of their own. In `before`, what they call is left to that action. */
+  starts?: ReadonlySet<string>;
   /** Functions that run before the entry, in order, each handing over with a `next` edge. */
   before?: readonly string[];
 }
@@ -134,6 +136,8 @@ export function sliceFrom(source: Graph | SliceIndex, entry: string, options: Sl
     const previous = chain[i - 1];
     const handover = previous === undefined ? undefined : handovers.get(previous)?.get(id);
     if (handover) steps.push({ edge: handover.id, depth: 1 });
+    // One with an action of its own, as a layout has, is not told again on every path behind it.
+    if (id !== entry && options.starts?.has(id)) continue;
     if (!expanded.has(id)) walk(id, i === 0 ? 0 : 1);
   }
 

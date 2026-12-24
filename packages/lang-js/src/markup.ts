@@ -2,7 +2,7 @@ import type { CallSite, EdgeDraft, HandedFunction } from '@clario/core';
 import ts from 'typescript';
 import { unwrap } from './extract.ts';
 import type { Names } from './names.ts';
-import { type Position, position, shorten } from './syntax.ts';
+import { alternatives, type Position, position, shorten } from './syntax.ts';
 import type { Values } from './values.ts';
 
 export type Element = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
@@ -136,21 +136,4 @@ export class Markup {
 function attributeValue(attribute: ts.JsxAttribute): ts.Expression | undefined {
   const { initializer } = attribute;
   return initializer && ts.isJsxExpression(initializer) ? initializer.expression : undefined;
-}
-
-/** What an expression can turn out to be: both sides of `ready ? save : undefined`. */
-function alternatives(expression: ts.Expression): ts.Expression[] {
-  const value = unwrap(expression);
-  if (ts.isConditionalExpression(value)) {
-    return [...alternatives(value.whenTrue), ...alternatives(value.whenFalse)];
-  }
-  if (
-    ts.isBinaryExpression(value) &&
-    (value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-      value.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-      value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
-  ) {
-    return [...alternatives(value.left), ...alternatives(value.right)];
-  }
-  return [value];
 }

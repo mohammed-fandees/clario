@@ -67,6 +67,26 @@ describe('functions given as props', () => {
 });
 
 describe('markup as facts', () => {
+  const childrenOf = (callee: string) => {
+    const props = calls.find((site) => site.callee === callee)?.args[0];
+    const children = props?.kind === 'object' ? props.props.children : undefined;
+    return children?.kind === 'list'
+      ? children.items.map((item) => (item.kind === 'call' ? item.site.callee : item.kind))
+      : undefined;
+  };
+
+  it('holds what stands inside it, and nothing for a tag that closes itself', () => {
+    expect(childrenOf('<main>')).toEqual([
+      '<Dialog>',
+      'items.map',
+      '<Passive>',
+      '<Icon>',
+      '<Legacy>',
+    ]);
+    expect(childrenOf('<Dialog>')).toEqual(['<Field>']);
+    expect(childrenOf('<Passive>')).toBeUndefined();
+  });
+
   it('is a call with one object of props, for plugins', () => {
     const icon = calls.find((site) => site.callee === '<Icon>');
     expect(icon).toMatchObject({

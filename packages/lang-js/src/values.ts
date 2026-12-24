@@ -4,6 +4,7 @@ import { calleeLabel, unwrap } from './extract.ts';
 import { loopRows } from './loops.ts';
 import type { Names } from './names.ts';
 import {
+  alternatives,
   calleeName,
   importedBy,
   position,
@@ -145,6 +146,24 @@ export class Values {
     return { kind: 'unknown', text: shorten(value.getText()) };
   }
 
+  /** What stands between a tag and its end, without the text. */
+  private childrenOf(element: ts.JsxOpeningLikeElement, owner: string): ValueRef[] {
+    const whole = element.parent;
+    // The parent of a tag that closes itself is the element around it.
+    if (!ts.isJsxOpeningElement(element) || !ts.isJsxElement(whole)) return [];
+    const read = (children: readonly ts.JsxChild[]): ValueRef[] =>
+      children.flatMap((child): ValueRef[] => {
+        if (ts.isJsxText(child)) return [];
+        if (ts.isJsxFragment(child)) return read(child.children);
+        if (!ts.isJsxExpression(child)) return [this.valueOf(child, owner, 0)];
+        // `{isOn && <Route />}` holds a route, whatever it takes to show it.
+        return child.expression
+          ? alternatives(child.expression).map((part) => this.valueOf(part, owner, 0))
+          : [];
+      });
+    return read(whole.children);
+  }
+
   /**
    * The export `() => import('./page')` gives: the default one, or the one picked by
    * `.then((m) => m.Page)` or `.then((m) => ({ default: m.Page }))`.
@@ -277,6 +296,8 @@ export class Values {
         initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
       if (value) props[attribute.name.getText()] = this.valueOf(value, owner, 0);
     }
+    const children = this.childrenOf(element, owner);
+    if (children.length > 0) props.children = { kind: 'list', items: children };
     site.args = [{ kind: 'object', props }];
     const tag = tagName(element.tagName);
     const component = this.names.componentOf(element.tagName);

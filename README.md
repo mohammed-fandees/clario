@@ -183,7 +183,8 @@ always looks like a guess.
   middleware a request passes through is on its path, so a change to `requireUser` lists the routes
   behind it.
 - **React, screen by screen.** Which component renders which, through `memo`, `forwardRef` and
-  `lazy`, and each click or submit that does something as an action of its own.
+  `lazy`, and each click or submit that does something as an action of its own. With React Router, every page is
+  one too, behind its layouts and guards.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.

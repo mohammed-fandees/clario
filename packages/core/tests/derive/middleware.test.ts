@@ -108,6 +108,22 @@ describe('middleware in front of an entry', () => {
     expect(changed('src/health.js')).toEqual(['act:GET /health']);
   });
 
+  it('is passed through without what it calls when it has an action of its own', () => {
+    const own = { node: GUARD, name: 'guard', trigger: { kind: 'ui' as const, detector: 'x' } };
+    const derived = derive({ graph, entries: [...entries, own] });
+    const byId = new Map(derived.edges.map((edge) => [edge.id, edge]));
+    const list = derived.actions.find((action) => action.name === 'GET /users');
+    expect(list?.steps.map(({ edge }) => byId.get(edge)?.to)).toEqual([LIST, FIND]);
+    expect(list?.nodes).toContain(GUARD);
+    const guard = derived.actions.find((action) => action.name === 'guard');
+    expect(guard?.nodes).toContain(TOKEN);
+    expect(impact(derived, [{ file: 'src/token.js' }]).actions).toEqual([
+      'act:GET /users',
+      'act:GET /users/remove',
+      'act:guard',
+    ]);
+  });
+
   it('must be a node of the graph', () => {
     const entry = http(LIST, '/users', ['src/gone.js#gone']);
     expect(() => derive({ graph, entries: [entry] })).toThrow('src/gone.js#gone');

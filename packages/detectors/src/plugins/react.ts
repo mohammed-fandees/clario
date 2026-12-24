@@ -8,6 +8,7 @@ import type {
   ValueRef,
 } from '@clario/core';
 import { edgeBehavior } from '@clario/schema';
+import { componentOf, propsOf } from '../facts/components.ts';
 import { creatingCall, settle } from '../facts/values.ts';
 
 const MOUNTS = new Set([
@@ -16,13 +17,9 @@ const MOUNTS = new Set([
   'pkg:react-dom#hydrateRoot',
 ]);
 const ROOT = 'pkg:react-dom#createRoot';
-/** These give back the component they are given. */
-const WRAPPERS = new Set(['pkg:react#memo', 'pkg:react#forwardRef']);
-const LAZY = 'pkg:react#lazy';
 const CALLBACK = 'pkg:react#useCallback';
 const HOOK = /^use[A-Z]/;
 const EVENT_PROP = /^on[A-Z]/;
-const MAX_WRAPPERS = 8;
 
 /**
  * React: where an app is mounted, components behind `memo`, `forwardRef` and `lazy`, functions
@@ -115,25 +112,6 @@ function keptBy(ref: ValueRef | undefined): { node: string; site: CallSite } | u
   if (site?.target !== CALLBACK) return undefined;
   const fn = settle(site.args[0]);
   return fn?.kind === 'function' ? { node: fn.node, site } : undefined;
-}
-
-function componentOf(ref: ValueRef | undefined): string | undefined {
-  let current = settle(ref);
-  for (let hops = 0; current && hops < MAX_WRAPPERS; hops++) {
-    if (current.kind === 'function') return current.node;
-    if (current.kind !== 'call' || current.site.target === undefined) return undefined;
-    const given = settle(current.site.args[0]);
-    if (WRAPPERS.has(current.site.target)) current = given;
-    else if (current.site.target === LAZY && given?.kind === 'function') {
-      current = settle(given.loads);
-    } else return undefined;
-  }
-  return undefined;
-}
-
-function propsOf(site: CallSite): Readonly<Record<string, ValueRef>> {
-  const [props] = site.args;
-  return props?.kind === 'object' ? props.props : {};
 }
 
 /** The functions an element is given for its events. */

@@ -1,5 +1,6 @@
 import type { CallSite, DetectedEntry, Plugin, ValueRef } from '@clario/core';
 import { resolveParameters, timeline } from '../facts/calls.ts';
+import { joinPath, segments } from '../facts/paths.ts';
 
 const HTTP_METHODS = new Set([
   'get',
@@ -296,11 +297,6 @@ function isBefore(a: readonly Moment[], b: readonly Moment[]): boolean {
   }
   return a.length < b.length;
 }
-
-const segments = (path: string): string[] => path.split('/').filter((part) => part.length > 0);
-
-const joinPath = (prefix: string, path: string): string =>
-  `/${[...segments(prefix), ...segments(path)].join('/')}`;
 
 /** Whether a `use` on `prefix` sees requests for `path`: whole segments, with `:id` and `*` open. */
 function covers(prefix: string, path: string): boolean {

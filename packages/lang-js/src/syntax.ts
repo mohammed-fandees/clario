@@ -197,3 +197,20 @@ function pickedExport(pick: ts.Expression): string | null {
     ? value.name.text
     : null;
 }
+
+/** What an expression can turn out to be: both sides of `ready ? save : undefined`. */
+export function alternatives(expression: ts.Expression): ts.Expression[] {
+  const value = unwrap(expression);
+  if (ts.isConditionalExpression(value)) {
+    return [...alternatives(value.whenTrue), ...alternatives(value.whenFalse)];
+  }
+  if (
+    ts.isBinaryExpression(value) &&
+    (value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      value.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+  ) {
+    return [...alternatives(value.left), ...alternatives(value.right)];
+  }
+  return [value];
+}
