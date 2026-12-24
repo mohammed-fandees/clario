@@ -2,6 +2,7 @@ import type { HostBridge, MapStatus } from '@clario/host-bridge';
 import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import type { ArrowMerge } from '../canvas/scope.ts';
+import { startOf } from '../data/chain.ts';
 import { defaultOpen, nextLevel, type Open, openTo, visibleNodes } from '../data/folding.ts';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
@@ -266,7 +267,7 @@ export const createViewerStore = () =>
       if (!action) return get().selectNode(id);
       get().selectAction(action.id);
       const at = pathSteps(index, action).findIndex((step) => step.edge.to === id);
-      get().goToWholeStep(id === action.entry ? 0 : at + 1);
+      get().goToWholeStep(id === startOf(index, action) ? 0 : at + 1);
       set({ selectedNodeId: null });
     },
 

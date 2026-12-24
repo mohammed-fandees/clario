@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { qualifiedName } from '../canvas/labels.ts';
 import { pathProgress } from '../canvas/path-state.ts';
+import { nameOnPath } from '../inspector/describe.ts';
 import { speedLabel } from '../playback/speed.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 
@@ -34,11 +34,11 @@ export function Timeline() {
   const { stepBy, goToStep, togglePlay, cycleSpeed } = store.getState();
 
   const tickName = (i: number) => {
-    if (i === 0) return 'Entry';
+    if (i === 0) return 'Start';
     const edge = progress?.stepEdges[i - 1];
-    const node = edge && index?.nodesById.get(edge.to);
+    const name = index && action && edge ? nameOnPath(index, action, edge.to) : '';
     const times = progress?.repeats[i - 1] ?? 1;
-    return `Step ${i}: ${node ? qualifiedName(node) : (edge?.to ?? '')}${times > 1 ? ` ×${times}` : ''}`;
+    return `Step ${i}: ${name}${times > 1 ? ` ×${times}` : ''}`;
   };
 
   return (

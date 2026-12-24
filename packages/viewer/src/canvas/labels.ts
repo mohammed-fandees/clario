@@ -8,6 +8,15 @@ export interface NodeLabel {
 }
 
 const EXTERNAL_PREFIX = /^(pkg|unresolved):/;
+/** A function written with no name inside another: what `asyncHandler` returns is `asyncHandler.fn$0`. */
+const UNNAMED = /^fn\$\d+(?:~\d+)?$/;
+
+function unnamedIn(node: CgraphNode): string {
+  const path = node.id.slice(node.id.indexOf('#') + 1);
+  const around = path.replace(/(?:\.?fn\$\d+(?:~\d+)?)+$/, '').replace(/\$\d+(?:~\d+)?$/, '');
+  if (!around) return 'unnamed function';
+  return `${around.includes('(') ? around : around.split('.').at(-1)} › fn`;
+}
 
 /** An entry is named after its action; every other node by itself, with its owner beside it. */
 export function nodeLabel(node: CgraphNode, entryOf?: CgraphAction): NodeLabel {
@@ -23,6 +32,7 @@ export function nodeLabel(node: CgraphNode, entryOf?: CgraphAction): NodeLabel {
     if (dot > 0) return { name: node.name, owner: path.slice(0, dot) };
   }
 
+  if (UNNAMED.test(node.name)) return { name: unnamedIn(node), owner: node.module };
   return { name: node.name.replace(/\$\d+$/, ''), owner: node.module };
 }
 

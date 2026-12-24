@@ -1,4 +1,5 @@
 import type { CgraphAction, CgraphEdge, CgraphNode } from '@clario/schema';
+import { chainOnPath, startOf } from '../data/chain.ts';
 import { callsOnPath, type Open, visibleNodes } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { pathSteps } from '../data/steps.ts';
@@ -19,7 +20,8 @@ export interface ScopeNode {
 }
 
 export interface Scope {
-  entry: string;
+  /** Where the path begins: the leftmost node. */
+  start: string;
   nodes: ScopeNode[];
   /** One arrow per pair of functions and kind of call: the head call of each group. */
   edges: CgraphEdge[];
@@ -46,9 +48,9 @@ function headOf(group: readonly CgraphEdge[], onPath: ReadonlySet<string>): Cgra
   );
 }
 
-/** A handler with an action of its own is drawn there, not beside the code that registers it. */
-const registersEntry = (index: GraphIndex, edge: CgraphEdge): boolean =>
-  edge.kind === 'invokes' && (index.nodesById.get(edge.to)?.tags?.includes('entry') ?? false);
+/** A handler or a middleware is drawn on the paths it runs on, not beside the code that registers it. */
+const registers = (index: GraphIndex, edge: CgraphEdge): boolean =>
+  edge.kind === 'invokes' && index.registered.has(edge.to);
 
 /**
  * What the canvas draws for an action: its path, plus whatever the path nodes
@@ -66,14 +68,16 @@ export function actionScope(
   const onPath = open ? visibleNodes(index, action, open) : new Set(action.nodes);
   const isOpen = (id: string) => open?.has(id) ?? true;
   const byCaller = callsOnPath(index, action);
+  const stepEdges = new Set(action.steps.map((step) => step.edge));
 
   const found = index.document.edges.filter(
     (edge) =>
       edge.kind !== 'passes' &&
-      !registersEntry(index, edge) &&
+      !registers(index, edge) &&
       edge.from !== edge.to &&
       onPath.has(edge.from) &&
-      isOpen(edge.from) &&
+      // A middleware hands over to every route behind it; only this action's is on the path.
+      (edge.kind === 'next' ? stepEdges.has(edge.id) : isOpen(edge.from)) &&
       index.nodesById.has(edge.to),
   );
 
@@ -96,7 +100,6 @@ export function actionScope(
     else members.set(key, [edge]);
   }
 
-  const stepEdges = new Set(action.steps.map((step) => step.edge));
   const calls = new Map<string, string[]>();
   const arrowOf = new Map<string, string>();
   const edges: CgraphEdge[] = [];
@@ -110,7 +113,7 @@ export function actionScope(
     for (const edge of group) arrowOf.set(edge.id, head.id);
   }
 
-  const order = [action.entry, ...edges.map((edge) => edge.to), ...onPath];
+  const order = [...chainOnPath(index, action), ...edges.map((edge) => edge.to), ...onPath];
   const ids = [...new Set(order)];
 
   const nodes = ids.flatMap((id) => {
@@ -129,5 +132,5 @@ export function actionScope(
     ];
   });
 
-  return { entry: action.entry, nodes, edges, calls, arrowOf };
+  return { start: startOf(index, action), nodes, edges, calls, arrowOf };
 }

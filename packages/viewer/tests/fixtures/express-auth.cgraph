@@ -1,22 +1,27 @@
 {
-  "$schema": "https://unpkg.com/@clario/schema/dist/cgraph.schema.json",
   "format": "cgraph",
-  "formatVersion": "1.1.0",
+  "formatVersion": "1.3.0",
   "generator": {
     "name": "clario",
-    "version": "0.1.1"
+    "version": "0.9.0"
   },
   "project": {
     "name": "express-auth",
     "languages": [
       "javascript"
     ],
-    "generatedAt": "2026-12-09T08:31:28Z"
+    "generatedAt": "2026-12-09T08:31:28Z",
+    "packages": [
+      {
+        "name": "express-auth",
+        "folder": "."
+      }
+    ]
   },
   "stats": {
     "modules": 6,
-    "nodes": 17,
-    "edges": 14,
+    "nodes": 18,
+    "edges": 20,
     "actions": 2,
     "features": 1
   },
@@ -86,13 +91,28 @@
       },
       "entry": "src/routes/auth.js#router.post('/auth/logout')$0",
       "nodes": [
+        "pkg:jsonwebtoken#verify",
+        "src/lib/token.js#verifyToken",
+        "src/middleware/session.js#requireUser",
         "src/routes/auth.js#router.post('/auth/logout')$0",
         "src/services/auth.js#AuthService.logout"
       ],
       "steps": [
         {
-          "edge": "e:643c",
+          "edge": "e:7420",
           "depth": 1
+        },
+        {
+          "edge": "e:3a94",
+          "depth": 2
+        },
+        {
+          "edge": "e:8645",
+          "depth": 1
+        },
+        {
+          "edge": "e:643c",
+          "depth": 2
         }
       ]
     }
@@ -232,6 +252,12 @@
       "id": "pkg:express#Router",
       "kind": "external",
       "name": "Router",
+      "module": "pkg:express"
+    },
+    {
+      "id": "pkg:express#Router.post",
+      "kind": "external",
+      "name": "Router.post",
       "module": "pkg:express"
     },
     {
@@ -459,6 +485,7 @@
         2,
         2
       ],
+      "via": "console[]",
       "confidence": "unknown"
     },
     {
@@ -503,6 +530,13 @@
       ]
     },
     {
+      "id": "e:8645",
+      "from": "src/middleware/session.js#requireUser",
+      "to": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "kind": "next",
+      "confidence": "likely"
+    },
+    {
       "id": "e:7420",
       "from": "src/middleware/session.js#requireUser",
       "to": "src/lib/token.js#verifyToken",
@@ -531,6 +565,36 @@
       "confidence": "certain"
     },
     {
+      "id": "e:f620",
+      "from": "src/routes/auth.js#<module>",
+      "to": "pkg:express#Router.post",
+      "kind": "call",
+      "at": [
+        8,
+        0
+      ],
+      "confidence": "likely",
+      "args": [
+        {
+          "expr": "'/auth/login'"
+        },
+        {
+          "expr": "async (req, res) => { const token = awa…"
+        }
+      ]
+    },
+    {
+      "id": "e:3754",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/routes/auth.js#router.post('/auth/login')$0",
+      "kind": "invokes",
+      "at": [
+        8,
+        27
+      ],
+      "confidence": "likely"
+    },
+    {
       "id": "e:0124",
       "from": "src/routes/auth.js#<module>",
       "to": "src/routes/auth.js#router.post('/auth/login')$0",
@@ -542,6 +606,39 @@
       "confidence": "certain"
     },
     {
+      "id": "e:1331",
+      "from": "src/routes/auth.js#<module>",
+      "to": "pkg:express#Router.post",
+      "kind": "call",
+      "at": [
+        13,
+        0
+      ],
+      "confidence": "likely",
+      "args": [
+        {
+          "expr": "'/auth/logout'"
+        },
+        {
+          "expr": "requireUser"
+        },
+        {
+          "expr": "(req, res) => { auth.logout(req.user.id…"
+        }
+      ]
+    },
+    {
+      "id": "e:0de6",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/middleware/session.js#requireUser",
+      "kind": "invokes",
+      "at": [
+        13,
+        28
+      ],
+      "confidence": "likely"
+    },
+    {
       "id": "e:18db",
       "from": "src/routes/auth.js#<module>",
       "to": "src/middleware/session.js#requireUser",
@@ -551,6 +648,17 @@
         28
       ],
       "confidence": "certain"
+    },
+    {
+      "id": "e:81de",
+      "from": "src/routes/auth.js#<module>",
+      "to": "src/routes/auth.js#router.post('/auth/logout')$0",
+      "kind": "invokes",
+      "at": [
+        13,
+        41
+      ],
+      "confidence": "likely"
     },
     {
       "id": "e:1a32",

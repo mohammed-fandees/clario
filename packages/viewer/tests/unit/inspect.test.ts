@@ -82,7 +82,7 @@ describe('describeNode', () => {
 
   it('lists who calls it', () => {
     expect(describeOf(SERVICE).callers.map((caller) => caller.name)).toEqual(['POST /auth/login']);
-    expect(describeOf(ROUTE).callers).toEqual([]);
+    expect(describeOf(ROUTE).callers.map((caller) => caller.name)).toEqual(['<module>']);
   });
 
   it('marks the lines of its calls, for the code view', () => {

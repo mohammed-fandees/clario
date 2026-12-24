@@ -37,9 +37,20 @@ Starts at router.post('/auth/login')$0 (src/routes/auth.js:8)
 Left out as noise: log (src/lib/logger.js:1)
 
 ## POST /auth/logout
-Starts at router.post('/auth/logout')$0 (src/routes/auth.js:13)
-- router.post('/auth/logout')$0 -> AuthService.logout (userId=req.user.id) src/services/auth.js:20
+Starts at requireUser (src/middleware/session.js:3), answered by router.post('/auth/logout')$0 (src/routes/auth.js:13)
+- requireUser -> verifyToken (token=header.replace('Bearer ', '')) src/lib/token.js:7
+  - verifyToken -> jsonwebtoken verify (token, SECRET) [external]
+- requireUser -> router.post('/auth/logout')$0 [next] src/routes/auth.js:13
+  - router.post('/auth/logout')$0 -> AuthService.logout (userId=req.user.id) src/services/auth.js:20
 `);
+  });
+
+  it('says which routes a middleware and what it calls are reached from', async () => {
+    const dir = await scanned();
+    const guard = await clario(['context', 'requireUser'], { cwd: dir });
+    expect(guard.stdout).toContain('Reached from\n- POST /auth/logout: requireUser\n');
+    const inner = await clario(['context', 'verifyToken'], { cwd: dir });
+    expect(inner.stdout).toContain('- POST /auth/logout: requireUser -> verifyToken\n');
   });
 
   it('prints one action when the name is an action', async () => {

@@ -15,7 +15,7 @@ describe('actionScope', () => {
   const ids = login.nodes.map((entry) => entry.node.id);
 
   it('starts at the action entry', () => {
-    expect(login.entry).toBe("src/routes/auth.js#router.post('/auth/login')$0");
+    expect(login.start).toBe("src/routes/auth.js#router.post('/auth/login')$0");
   });
 
   it('holds every node of the action, marked as part of it', () => {
@@ -67,8 +67,8 @@ describe('actionScope', () => {
     expect(fromLogin.map((edge) => edge.id)).toEqual(['e:ea52', 'e:b7ce', 'e:0744', 'e:2db3']);
   });
 
-  it('is small for a one-step action', () => {
-    expect(scopeOf('act:POST /auth/logout').nodes).toHaveLength(2);
+  it('is small for a short action: its middleware, its handler and what they call', () => {
+    expect(scopeOf('act:POST /auth/logout').nodes).toHaveLength(5);
   });
 });
 

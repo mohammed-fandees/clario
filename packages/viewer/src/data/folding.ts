@@ -1,4 +1,5 @@
 import type { CgraphAction, CgraphEdge } from '@clario/schema';
+import { chainOnPath } from './chain.ts';
 import type { GraphIndex } from './graph.ts';
 import { pathSteps } from './steps.ts';
 
@@ -10,7 +11,7 @@ export type Open = ReadonlySet<string>;
 
 const calls = new WeakMap<CgraphAction, ReadonlyMap<string, readonly CgraphEdge[]>>();
 
-/** The path's calls by the function that makes them, in the order they run. */
+/** The path's calls by the function that makes them, in the order they run. Handing over is no call. */
 export function callsOnPath(
   index: GraphIndex,
   action: CgraphAction,
@@ -20,7 +21,7 @@ export function callsOnPath(
   const byCaller = new Map<string, CgraphEdge[]>();
   for (const step of action.steps) {
     const edge = index.edgesById.get(step.edge);
-    if (!edge) continue;
+    if (!edge || edge.kind === 'next') continue;
     const list = byCaller.get(edge.from);
     if (list) list.push(edge);
     else byCaller.set(edge.from, [edge]);
@@ -29,10 +30,10 @@ export function callsOnPath(
   return byCaller;
 }
 
-/** What can be reached from the entry through open functions only. */
+/** The middleware and the entry, and what can be reached from them through open functions only. */
 export function visibleNodes(index: GraphIndex, action: CgraphAction, open: Open): Set<string> {
   const byCaller = callsOnPath(index, action);
-  const visible = new Set([action.entry]);
+  const visible = new Set(chainOnPath(index, action));
   for (const id of visible) {
     if (!open.has(id)) continue;
     for (const edge of byCaller.get(id) ?? []) visible.add(edge.to);
@@ -67,10 +68,10 @@ export function defaultOpen(index: GraphIndex, action: CgraphAction): Open {
   return open;
 }
 
-/** `open` plus the callers that lead from the entry to `target`, along the call that first reaches each. */
+/** `open` plus the callers that lead from the start to `target`, along the call that first reaches each. */
 export function openTo(index: GraphIndex, action: CgraphAction, open: Open, target: string): Open {
   const reachedFrom = new Map<string, string>();
-  const queue = [action.entry];
+  const queue = [...chainOnPath(index, action)];
   const seen = new Set(queue);
   for (const id of queue) {
     for (const edge of callsOnPath(index, action).get(id) ?? []) {

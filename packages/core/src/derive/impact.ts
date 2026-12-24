@@ -1,5 +1,5 @@
 import type { CgraphDocument, CgraphNode } from '@clario/schema';
-import { outgoing, registersEntry } from './slice.ts';
+import { outgoing, registeredNodes, registersEntry } from './slice.ts';
 
 export interface ChangedSpan {
   file: string;
@@ -67,7 +67,8 @@ export function impact(
   }
 
   const callers = new Map<string, string[]>();
-  const entries = new Set(
+  const entries = registeredNodes(
+    doc.edges,
     doc.nodes.flatMap((node) => (node.tags?.includes('entry') ? [node.id] : [])),
   );
   const callees = outgoing({ modules: [], nodes: doc.nodes, edges: doc.edges });

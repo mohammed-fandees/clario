@@ -2,6 +2,7 @@ import type { CgraphAction } from '@clario/schema';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { foldLabel } from '../canvas/node-card.tsx';
 import { pathProgress } from '../canvas/path-state.ts';
+import { startOf } from '../data/chain.ts';
 import { callsOnPath, OPEN_LIMIT } from '../data/folding.ts';
 import { pathSteps } from '../data/steps.ts';
 import { useBridge } from '../host/bridge-context.tsx';
@@ -144,7 +145,7 @@ function StepPanel({ details, backTo, elsewhere }: StepPanelProps) {
       {backTo !== null && (
         <div className="flex flex-col gap-2 border-b border-line bg-raised px-4 py-2.5 text-[13px] text-muted">
           <button type="button" onClick={() => selectNode(null)} className={LINK}>
-            Back to {backTo === 0 ? 'the entry' : `step ${backTo}`}
+            Back to {backTo === 0 ? 'the start' : `step ${backTo}`}
           </button>
           {elsewhere && (
             <p className="m-0">
@@ -365,7 +366,7 @@ function PathPanel() {
   if (!index || !action) return null;
   const progress = pathProgress(index, action, step, open);
 
-  const names = [action.entry, ...progress.stepEdges.map((edge) => edge.to)];
+  const names = [startOf(index, action), ...progress.stepEdges.map((edge) => edge.to)];
   const calls = callsOnPath(index, action);
   const isLong = pathSteps(index, action).length > OPEN_LIMIT;
 

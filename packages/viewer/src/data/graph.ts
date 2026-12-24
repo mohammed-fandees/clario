@@ -17,6 +17,8 @@ export interface GraphIndex {
   /** Edges that start at a node, in document order (the order the calls appear in the code). */
   callees: ReadonlyMap<string, readonly CgraphEdge[]>;
   actionsByNode: ReadonlyMap<string, readonly string[]>;
+  /** Functions set up for others to run: what starts an action, and the middleware in front of it. */
+  registered: ReadonlySet<string>;
 }
 
 const byId = <T extends { id: string }>(items: readonly T[]): Map<string, T> =>
@@ -42,6 +44,10 @@ export function buildGraphIndex(document: CgraphDocument): GraphIndex {
     actionsById: byId(actions),
     callers: group(edges.map((edge) => [edge.to, edge] as const)),
     callees: group(edges.map((edge) => [edge.from, edge] as const)),
+    registered: new Set([
+      ...nodes.flatMap((node) => (node.tags?.includes('entry') ? [node.id] : [])),
+      ...edges.flatMap((edge) => (edge.kind === 'next' ? [edge.from, edge.to] : [])),
+    ]),
     actionsByNode: group(
       actions.flatMap((action) => action.nodes.map((node) => [node, action.id] as const)),
     ),

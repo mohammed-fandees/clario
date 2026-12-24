@@ -302,7 +302,7 @@ describe('layoutGraph', () => {
     if (!action) throw new Error('fixture changed');
     const scope = actionScope(index, action);
     const layout = await layoutGraph({
-      entry: scope.entry,
+      entry: scope.start,
       nodes: scope.nodes.map((entry) => ({ id: entry.node.id })),
       edges: scope.edges,
     });
@@ -318,7 +318,7 @@ describe('layoutGraph', () => {
       }
     }
     const loginBox = boxOf(layout, 'src/services/auth.js#AuthService.login');
-    const entryBox = boxOf(layout, scope.entry);
+    const entryBox = boxOf(layout, scope.start);
     expect(loginBox.x).toBeGreaterThan(entryBox.x);
   });
 });

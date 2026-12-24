@@ -66,3 +66,39 @@ describe('entry points in fixture projects', () => {
     ]);
   });
 });
+
+/** One line per entry: what runs first, then the function that answers. */
+const chains = (entries: DetectedEntry[]) =>
+  entries
+    .map(({ node, name, before = [] }) =>
+      [name, ...[...before, node].map((id) => id.slice(id.indexOf('#') + 1))].join(' > '),
+    )
+    .sort();
+
+describe('express as projects write it', () => {
+  it('CommonJS: required routers, wrapped handlers, chained route() and a router handed to a function', () => {
+    const wrapped = 'exports.asyncHandler.fn$0';
+    expect(chains(entriesOf('express-commonjs'))).toEqual([
+      'ALL /* > app.use()$0 > app.use()$0~2',
+      `GET /health > app.use()$0 > ${wrapped} > asyncHandler()$0`,
+      "GET /legacy > app.use()$0 > module.exports.app.get('/legacy')$0",
+      "GET /posts/:id > app.use()$0 > router.get('/:id')$0",
+      `GET /users > app.use()$0 > requireUser > ${wrapped} > asyncHandler()$0`,
+      `POST /users > app.use()$0 > requireUser > requireRole.fn$0 > ${wrapped} > asyncHandler()$0~2`,
+      'on error > app.use()$0~3',
+    ]);
+  });
+
+  it('TypeScript: an app class, router classes and factories, constant prefixes, lists of guards', () => {
+    expect(chains(entriesOf('express-typescript'))).toEqual([
+      'GET /api/v1/orders/:orderId > audit > authenticate > loadOrder > showOrder',
+      'GET /api/v1/orders/:orderId/summary > audit > authenticate > loadOrder > showOrder',
+      'GET /api/v1/orders/items > audit > authenticate > listItems',
+      'GET /api/v1/products > audit > authenticate > ProductController.list',
+      'GET /api/v1/products/:id > audit > authenticate > ProductController.show',
+      'GET /reports/daily > audit > daily',
+      'POST /api/v1/orders > audit > authenticate > checkBody > checkQuota > createOrder',
+      'on error > App.useErrors.this.app.use()$0',
+    ]);
+  });
+});

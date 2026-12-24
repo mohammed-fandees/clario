@@ -56,6 +56,13 @@ export function assembleGraph(results: AnalysisResult | readonly AnalysisResult[
   };
 }
 
+/** The graph with more edges. Every edge gets its id again, since a new one can share a prefix. */
+export function withEdges(graph: Graph, added: readonly EdgeDraft[]): Graph {
+  if (added.length === 0) return graph;
+  const drafts = graph.edges.map(({ id: _, ...draft }): EdgeDraft => draft);
+  return { ...graph, edges: withIds([...drafts, ...added]).sort(compareEdges) };
+}
+
 const byId = (a: { id: string }, b: { id: string }): number => compare(a.id, b.id);
 
 function compare(a: string | number, b: string | number): number {

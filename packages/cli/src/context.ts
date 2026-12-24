@@ -1,9 +1,10 @@
-import type {
-  CgraphAction,
-  CgraphDocument,
-  CgraphEdge,
-  CgraphFeature,
-  CgraphNode,
+import {
+  type CgraphAction,
+  type CgraphDocument,
+  type CgraphEdge,
+  type CgraphFeature,
+  type CgraphNode,
+  chainOf,
 } from '@clario/schema';
 import { escapeStrings, escapeText } from './escape.ts';
 import { functionDigest, lookUpFunction } from './function-context.ts';
@@ -24,8 +25,11 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
   const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
   const edges = new Map(doc.edges.map((edge) => [edge.id, edge]));
-  const entry = nodes.get(action.entry);
-  const lines = [`Starts at ${shortName(action.entry)} (${where(entry)})`];
+  const place = (id: string) => `${shortName(id)} (${where(nodes.get(id))})`;
+  const [start = action.entry] = chainOf(action, edges);
+  const lines = [
+    `Starts at ${place(start)}${start === action.entry ? '' : `, answered by ${place(action.entry)}`}`,
+  ];
 
   for (const step of action.steps) {
     const edge = edges.get(step.edge) as CgraphEdge;

@@ -1,7 +1,7 @@
 import Type, { type Static, type TSchema } from 'typebox';
 
 export const CGRAPH_FORMAT = 'cgraph';
-export const CGRAPH_FORMAT_VERSION = '1.2.0';
+export const CGRAPH_FORMAT_VERSION = '1.3.0';
 export const CGRAPH_SCHEMA_URL = 'https://unpkg.com/@clario/schema/dist/cgraph.schema.json';
 
 export const NODE_KINDS = [
@@ -17,7 +17,16 @@ export const NODE_KINDS = [
 export const SPANLESS_NODE_KINDS = ['external', 'dynamic'] as const;
 export const NODE_MODIFIERS = ['static', 'get', 'set', 'private'] as const;
 export const KNOWN_TAGS = ['utility', 'entry', 'test', 'generated', 'deprecated'] as const;
-export const EDGE_KINDS = ['call', 'new', 'passes', 'invokes', 'then', 'event', 'dynamic'] as const;
+export const EDGE_KINDS = [
+  'call',
+  'new',
+  'passes',
+  'invokes',
+  'then',
+  'event',
+  'next',
+  'dynamic',
+] as const;
 export const CONFIDENCE_LEVELS = ['certain', 'likely', 'guess', 'unknown'] as const;
 export const TRIGGER_KINDS = [
   'http',

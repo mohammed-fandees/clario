@@ -22,7 +22,7 @@ const WHOLE = {};
 /**
  * The steps a person walks through. Calls to the same function that follow each other
  * are one step, because replaying them one by one shows nothing new. With `open`, only the calls
- * made by functions that are visible and open count.
+ * made by functions that are visible and open count, and every middleware handing over.
  */
 export function pathSteps(index: GraphIndex, action: CgraphAction, open?: Open): PathStep[] {
   const slot = open ?? WHOLE;
@@ -45,7 +45,7 @@ function collect(index: GraphIndex, action: CgraphAction, open: Open | undefined
   for (const step of action.steps) {
     const edge = index.edgesById.get(step.edge);
     if (!edge) continue;
-    if (open && !(open.has(edge.from) && visible?.has(edge.from))) continue;
+    if (open && edge.kind !== 'next' && !(open.has(edge.from) && visible?.has(edge.from))) continue;
     const last = steps.at(-1);
     if (last && depth === step.depth && sameCall(last.edge, edge)) {
       last.edges.push(edge);

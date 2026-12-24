@@ -37,7 +37,7 @@ export function loadLayout(
   if (!found) {
     const scope = actionScope(index, action, merge, open);
     found = run({
-      entry: scope.entry,
+      entry: scope.start,
       nodes: scope.nodes.map(({ node }) => node),
       edges: scope.edges,
     }).then((layout) => ({ scope, layout }));
