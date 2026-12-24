@@ -16,7 +16,6 @@
     "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "ship": "node scripts/ship.mjs",
     "release": "turbo run build && changeset publish",
     "prepare": "lefthook install"
   },
