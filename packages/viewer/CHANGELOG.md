@@ -1,5 +1,12 @@
 # @clario/viewer
 
+## 0.4.0
+
+### Minor Changes
+
+- 6a528c4: Long paths stay readable. A path of more than 40 steps starts folded: each card shows how many functions it calls and opens in place, and "Open a level" shows the next ones. The map follows the current step, the timeline becomes a slider when there are many steps, and picking a function from the panel opens the path to it. The legend now explains the red dotted arrows: calls whose target is unknown.
+- 3b47dfc: The side panels resize: drag an edge, use the arrow keys, or double click to reset. The Path list is indented by who calls whom and opens long paths in place. The Step panel shows where the call came from, puts the code above the list of callers, groups repeated calls, and says plainly when a function is a callback, isn't on the path, or has an unknown target. Scrollbars are slim and follow the theme.
+
 ## 0.3.3
 
 ### Patch Changes
