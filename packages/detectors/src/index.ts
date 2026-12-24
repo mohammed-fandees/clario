@@ -3,6 +3,7 @@ export { events } from './plugins/events.ts';
 export { express } from './plugins/express.ts';
 export { fallback } from './plugins/fallback.ts';
 export { hono } from './plugins/hono.ts';
+export { next } from './plugins/next.ts';
 export { nodeBin } from './plugins/node-bin.ts';
 export { react } from './plugins/react.ts';
 export { reactQuery } from './plugins/react-query.ts';

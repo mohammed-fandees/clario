@@ -13,6 +13,7 @@ import { events } from './plugins/events.ts';
 import { express } from './plugins/express.ts';
 import { fallback } from './plugins/fallback.ts';
 import { hono } from './plugins/hono.ts';
+import { next } from './plugins/next.ts';
 import { nodeBin } from './plugins/node-bin.ts';
 import { react } from './plugins/react.ts';
 import { reactQuery } from './plugins/react-query.ts';
@@ -30,6 +31,7 @@ export const PLUGINS: readonly Plugin[] = [
   react,
   reactQuery,
   reactRouter,
+  next,
   script,
   start,
   fallback,
