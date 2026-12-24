@@ -31,7 +31,11 @@ const BEHAVIOR: Readonly<Record<CgraphEdge['kind'], EdgeBehavior>> = {
   call: { follow: 'always', plain: true, args: 'by-parameter', note: () => 'no arguments' },
   new: { follow: 'always', plain: true, args: 'by-parameter', note: () => 'no arguments' },
   passes: { follow: 'never', note: () => 'handed over, not run here' },
-  invokes: { follow: 'always', registers: true, note: () => 'run as a callback' },
+  invokes: {
+    follow: 'always',
+    registers: true,
+    note: (via) => (via ? `run by ${via}` : 'run as a callback'),
+  },
   // biome-ignore lint/suspicious/noThenProperty: an edge kind, never awaited.
   then: { follow: 'always', settles: true, note: () => 'run when the promise settles' },
   event: { follow: 'always', note: (via) => `run on the ${via ?? 'same'} event` },
