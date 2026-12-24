@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
+import type { LanguageAdapter } from '@clario/core';
 import type { CgraphDocument, CgraphModule, CgraphNode, CgraphPackage } from '@clario/schema';
+import { adapterOf, LANGUAGES } from './languages.ts';
 import { shortName } from './names.ts';
 
 /** Where the project of a map that lists no packages can be: next to the map, else here. */
@@ -13,24 +15,30 @@ export const projectRoots = (cwd: string, file: string): string[] => [
 const insideProject = (id: string): boolean =>
   !posix.isAbsolute(id) && !/^[a-zA-Z]:/.test(id) && !id.split(/[\\/]/).includes('..');
 
-const ENTRY_MODULE = /^(?:src\/)?index\.[cm]?[jt]sx?$/;
+/** The name in a folder's manifest, whichever language it is from. */
+function packageNameIn(folder: string, languages: readonly LanguageAdapter[]): string | undefined {
+  for (const { layout } of languages) {
+    let manifest: string;
+    try {
+      manifest = readFileSync(join(folder, layout.manifest), 'utf8');
+    } catch {
+      continue;
+    }
+    const name = layout.packageName(manifest);
+    if (name !== undefined) return name;
+  }
+  return undefined;
+}
 
 /** Package name to folder (`''` is the project root), for every package that holds a module. */
 export function packageFolders(
   root: string,
   modules: readonly Pick<CgraphModule, 'id'>[],
+  languages: readonly LanguageAdapter[] = LANGUAGES,
 ): Map<string, string> {
   const names = new Map<string, string | undefined>();
   const nameOf = (folder: string): string | undefined => {
-    if (!names.has(folder)) {
-      let name: unknown;
-      try {
-        name = JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8')).name;
-      } catch {
-        name = undefined;
-      }
-      names.set(folder, typeof name === 'string' ? name : undefined);
-    }
+    if (!names.has(folder)) names.set(folder, packageNameIn(join(root, folder), languages));
     return names.get(folder);
   };
 
@@ -100,7 +108,7 @@ const MISSING_PACKAGES =
 
 /**
  * The map's workspace packages. Maps since format 1.2 list them. For older maps they are read
- * from the `package.json` files of the first of `roots` that holds the map's source files.
+ * from the manifests of the first of `roots` that holds the map's source files.
  */
 export function mapPackages(doc: CgraphDocument, roots: readonly string[]): MapPackages {
   const listed = doc.project.packages;
@@ -159,7 +167,7 @@ export function packageAliases(
     const entries = doc.modules.filter(
       (module) =>
         inside(module.id) &&
-        ENTRY_MODULE.test(module.id.slice(prefix.length)) &&
+        adapterOf(module.id)?.layout.entryModule.test(module.id.slice(prefix.length)) &&
         module.exports.includes(exportedName(path)),
     );
     // Without an index that exports the name (a subpath import), only a lone declaration is safe.

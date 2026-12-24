@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { assembleGraph, type DetectedEntry, derive, type PackageInfo } from '@clario/core';
+import { type DetectedEntry, derive, type PackageInfo } from '@clario/core';
 import { runPlugins } from '@clario/detectors';
-import { jsAdapter } from '@clario/lang-js';
 import { CGRAPH_FORMAT, CGRAPH_FORMAT_VERSION, type CgraphDocument } from '@clario/schema';
 import pkg from '../package.json' with { type: 'json' };
 import { listPackages, packageFolders } from './alias.ts';
 import { type ClarioConfig, loadConfig } from './config.ts';
 import { discoverSources } from './discover.ts';
 import { Failure, type Io } from './io.ts';
+import { analyzeFiles } from './languages.ts';
 
 export const DEFAULT_OUT = 'project.cgraph';
 
@@ -43,7 +43,7 @@ export function analyzeFolder(
   }
 
   const packageJson = readPackageJson(root);
-  const result = jsAdapter.analyze({
+  const analyzed = analyzeFiles({
     root,
     files,
     aliases: settings.aliases,
@@ -51,9 +51,7 @@ export function analyzeFolder(
     ...(onWarning ? { onWarning } : {}),
   });
   const { graph, entries } = runPlugins({
-    graph: assembleGraph(result),
-    calls: result.calls,
-    ...(result.programs ? { programs: result.programs } : {}),
+    ...analyzed,
     ...(packageJson ? { packageJson } : {}),
   });
   const derived = derive({ graph, entries, options: settings.derive });

@@ -1,42 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { jsAdapter } from '@clario/lang-js';
+import type { LanguageAdapter } from '@clario/core';
 import ignore, { type Ignore } from 'ignore';
 import type { ClarioConfig } from './config.ts';
+import { adapterOf, LANGUAGES } from './languages.ts';
 
-/** Never part of the project's own code, and never worth a line in the output. */
-const ALWAYS_SKIPPED = new Set([
-  'node_modules',
-  '.git',
-  'coverage',
-  '.next',
-  '.turbo',
-  '.clario',
-  '.claude',
-]);
-
-/** Build output and tests, skipped only beside a `package.json`; deeper they are usually source. */
-const PACKAGE_LEVEL: Record<string, string> = {
-  dist: 'build output',
-  build: 'build output',
-  out: 'build output',
-  test: 'tests and fixtures',
-  tests: 'tests and fixtures',
-  fixtures: 'tests and fixtures',
-};
-
-/** Tests, their mocks and type declarations aren't part of how the product runs. */
-const DEFAULT_EXCLUDES = [
-  '*.test.*',
-  '*.spec.*',
-  '__tests__/',
-  '__mocks__/',
-  '__fixtures__/',
-  '*.d.ts',
-  '*.d.mts',
-  '*.d.cts',
-  '*.min.js',
-];
+/** Never part of the project's own code in any language, and never worth a line in the output. */
+const ALWAYS_SKIPPED = ['.git', '.clario', '.claude'];
 
 interface IgnoreFile {
   /** Folder the rules apply below, with a trailing slash (`''` for the project root). */
@@ -60,9 +30,15 @@ export function discoverSources(
   root: string,
   config: Pick<ClarioConfig, 'include' | 'exclude'>,
   onSkip?: (folder: string, reason: string) => void,
+  languages: readonly LanguageAdapter[] = LANGUAGES,
 ): string[] {
+  const layouts = languages.map((language) => language.layout);
+  const alwaysSkipped = new Set([
+    ...ALWAYS_SKIPPED,
+    ...layouts.flatMap((layout) => layout.skippedFolders),
+  ]);
   const configured = ignore()
-    .add(DEFAULT_EXCLUDES)
+    .add(layouts.flatMap((layout) => layout.excludes))
     .add([...config.exclude]);
   const included = config.include.length > 0 ? ignore().add([...config.include]) : undefined;
   const found: string[] = [];
@@ -83,12 +59,18 @@ export function discoverSources(
   const walk = (dir: string, prefix: string, parent: readonly IgnoreFile[]): void => {
     const text = readIgnoreFile(dir);
     const files = text ? [...parent, { base: prefix, rules: ignore().add(text) }] : parent;
-    const isPackage = existsSync(join(dir, 'package.json')) || prefix === '';
+    const packages = layouts.filter(
+      ({ manifest }) => prefix === '' || existsSync(join(dir, manifest)),
+    );
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = `${prefix}${entry.name}`;
       if (entry.isDirectory()) {
-        if (ALWAYS_SKIPPED.has(entry.name)) continue;
-        const reason = isPackage ? PACKAGE_LEVEL[entry.name] : undefined;
+        if (alwaysSkipped.has(entry.name)) continue;
+        const reason = packages
+          .map(({ besideManifest }) =>
+            Object.hasOwn(besideManifest, entry.name) ? besideManifest[entry.name] : undefined,
+          )
+          .find((found) => found !== undefined);
         if (reason) {
           skipped.push([`${path}/`, reason]);
           continue;
@@ -99,7 +81,7 @@ export function discoverSources(
         }
         walk(join(dir, entry.name), `${path}/`, files);
       } else if (entry.isFile()) {
-        if (!jsAdapter.extensions.some((ext) => entry.name.endsWith(ext))) continue;
+        if (!adapterOf(entry.name, languages)) continue;
         if (isIgnored(path, files)) continue;
         if (included && !included.ignores(path)) continue;
         found.push(path);

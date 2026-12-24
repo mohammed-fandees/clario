@@ -8,9 +8,11 @@ import type {
 } from '@clario/core';
 import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
+import { topLevelDeclarations } from './declarations.ts';
 import { calleeLabel, collectNodes, unwrap } from './extract.ts';
 import { isStackOverflow, TOO_DEEP } from './guard.ts';
 import { SCRIPT_KINDS } from './languages.ts';
+import { layout } from './layout.ts';
 import { Names, type Target } from './names.ts';
 import { isProgram } from './programs.ts';
 import { createProject } from './project.ts';
@@ -84,6 +86,8 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
 export const jsAdapter: LanguageAdapter = {
   id: 'js',
   extensions: Object.keys(SCRIPT_KINDS),
+  layout,
+  declarations: topLevelDeclarations,
   analyze: analyzeProject,
 };
 
