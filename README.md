@@ -194,7 +194,8 @@ always looks like a guess.
   big component or hook. `clario context /dashboard` prints the page, `clario context view:WalkInSheet`
   one part of it, and `--whole` all of it in place. In the viewer you go into a view and back, or switch
   the page to combined.
-- **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
+- **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder,
+  where `features/<name>` and `modules/<name>` say it themselves.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.
 - **Stable output.** The same code gives the same file, byte for byte, so `project.cgraph` diffs

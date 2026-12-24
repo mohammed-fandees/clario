@@ -49,6 +49,9 @@ export const GENERIC_DIRS: ReadonlySet<string> = new Set([
   'commands',
 ]);
 
+/** Folders made to hold features, one folder each: `features/queueManagement`. */
+const FEATURE_HOLDERS: ReadonlySet<string> = new Set(['features', 'modules', 'domains']);
+
 const slug = (text: string): string =>
   text
     .toLowerCase()
@@ -99,6 +102,9 @@ function routePrefix(path: string | undefined): string | undefined {
   return segment ? slug(segment) || undefined : undefined;
 }
 
+/** `queueManagement` is `queue-management`. */
+const inWords = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2');
+
 const dirsOf = (module: string): string[] => module.split('/').slice(0, -1);
 
 function commonDirs(actions: readonly ActionInfo[]): number {
@@ -110,14 +116,17 @@ function commonDirs(actions: readonly ActionInfo[]): number {
 }
 
 /**
- * The folder that tells this action's file apart from the others: skip the folders
+ * The feature folder the action's file is in, `features/queueManagement`. Without one, the folder
+ * that tells the file apart from the others: skip the folders
  * every entry shares, generic ones (`src`, `routes`) and those that stand for a parameter
  * (`[locale]`), and fall back to the file name.
  */
 function directoryKey(module: string, shared: number): string {
-  const dir = dirsOf(module)
-    .slice(shared)
-    .find((part) => !GENERIC_DIRS.has(part) && !part.startsWith('['));
+  const dirs = dirsOf(module);
+  const holder = dirs.findLastIndex((part) => FEATURE_HOLDERS.has(part));
+  const held = holder < 0 ? undefined : dirs[holder + 1];
+  if (held !== undefined) return inWords(held);
+  const dir = dirs.slice(shared).find((part) => !GENERIC_DIRS.has(part) && !part.startsWith('['));
   return dir ?? (module.split('/').at(-1) as string).replace(/\.[^.]+$/, '');
 }
 
@@ -142,6 +151,12 @@ export function groupFeatures(
   });
   const iconOf = (key: string) => compiled.find((rule) => rule.id === key && rule.icon)?.icon;
   const shared = commonDirs(actions);
+  /** What a page file does belongs with the page, though a click has no address. */
+  const prefixOfFile = new Map<string, string>();
+  for (const { module, trigger } of actions) {
+    const prefix = routePrefix(trigger.path);
+    if (prefix && !prefixOfFile.has(module)) prefixOfFile.set(module, prefix);
+  }
 
   const features = new Map<string, CgraphFeature>();
   for (const action of actions) {
@@ -150,7 +165,9 @@ export function groupFeatures(
         candidate.actions.some((pattern) => pattern.test(action.name)) ||
         candidate.files.some((pattern) => pattern.test(action.module)),
     );
-    const prefix = routePrefix(action.trigger.path);
+    const prefix =
+      routePrefix(action.trigger.path) ??
+      (action.trigger.path === undefined ? prefixOfFile.get(action.module) : undefined);
 
     let source: Source;
     let key: string;

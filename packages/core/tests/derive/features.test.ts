@@ -113,6 +113,38 @@ describe('groupFeatures: directory', () => {
     expect(features.map((f) => f.id)).toEqual(['feat:a', 'feat:tools']);
   });
 
+  it('takes the name that follows a folder made to hold features, wherever it is', () => {
+    const features = groupFeatures([
+      cli('a', 'apps/business/src/features/queueManagement/components/row.tsx'),
+      cli('b', 'apps/consumer/src/features/queueManagement/hooks/use-row.ts'),
+      cli('c', 'apps/business/src/features/PrintLayouts/index.ts'),
+      cli('d', 'api/src/modules/users/service.ts'),
+      cli('e', 'apps/business/src/features/index.ts'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:business | Business | directory | act:e',
+      'feat:print-layouts | Print layouts | directory | act:c',
+      'feat:queue-management | Queue management | directory | act:a, act:b',
+      'feat:users | Users | directory | act:d',
+    ]);
+  });
+
+  it('puts what a page file does with the page', () => {
+    const page = 'apps/web/src/pages/list.tsx';
+    const features = groupFeatures([
+      http('GET', '/orders/:id', page),
+      cli('save', page),
+      cli('other', 'apps/web/src/pages/lost.tsx'),
+      http('GET', '/', 'apps/web/src/pages/home.tsx'),
+      cli('greet', 'apps/web/src/pages/home.tsx'),
+    ]);
+    expect(summary(features)).toEqual([
+      'feat:home | Home | directory | act:GET /, act:greet',
+      'feat:lost | Lost | directory | act:other',
+      'feat:orders | Orders | route-prefix | act:GET /orders/:id, act:save',
+    ]);
+  });
+
   it('looks past monorepo container folders to the package name', () => {
     const features = groupFeatures([
       cli('build', 'packages/compiler/src/build.ts'),
