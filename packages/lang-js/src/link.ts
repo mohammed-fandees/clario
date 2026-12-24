@@ -72,7 +72,11 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
   }
 
   const linker = new Linker(new Names(project, declarations), nodes);
-  for (const id of project.ids) guarded(id, () => linker.linkFile(project.sourceFile(id), id));
+  for (const [i, id] of project.ids.entries()) {
+    input.onProgress?.('link', i / project.ids.length);
+    guarded(id, () => linker.linkFile(project.sourceFile(id), id));
+  }
+  input.onProgress?.('link', 1);
   const linked = linker.finish();
 
   return {

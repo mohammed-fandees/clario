@@ -36,6 +36,31 @@ export function FoldButton({ name, callees, open, box, onToggle }: FoldButtonPro
   );
 }
 
+interface SmallerButtonProps {
+  name: string;
+  count: number;
+  shown: boolean;
+  box: Box;
+  onToggle: () => void;
+}
+
+/** On a card that calls a great many: brings in the ones that do little, or puts them away. */
+export function SmallerButton({ name, count, shown, box, onToggle }: SmallerButtonProps) {
+  const label = `${shown ? 'Hide' : 'Show'} ${count} smaller calls from ${name}`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+      style={{ left: box.x + box.width - 128, top: box.y + box.height - 11, width: 80 }}
+      className="absolute grid h-5.5 cursor-pointer place-items-center rounded-full border border-line bg-raised font-mono text-[11px] text-text transition-colors duration-(--dur-fast) hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
+    >
+      {shown ? 'fewer' : `${count} more`}
+    </button>
+  );
+}
+
 interface EnterButtonProps {
   name: string;
   steps: number;

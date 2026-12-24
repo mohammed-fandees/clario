@@ -1,5 +1,5 @@
 import { type CgraphAction, type CgraphEdge, edgeBehavior } from '@clario/schema';
-import { type Open, visibleNodes } from './folding.ts';
+import { isCallShown, type Open, visibleNodes } from './folding.ts';
 import type { GraphIndex } from './graph.ts';
 
 export interface PathStep {
@@ -45,7 +45,7 @@ function collect(index: GraphIndex, action: CgraphAction, open: Open | undefined
   for (const step of action.steps) {
     const edge = index.edgesById.get(step.edge);
     if (!edge) continue;
-    const isShown = !open || (open.has(edge.from) && visible?.has(edge.from));
+    const isShown = !open || (visible?.has(edge.from) && isCallShown(index, action, open, edge));
     if (!isShown && !edgeBehavior(edge.kind).chains) continue;
     const last = steps.at(-1);
     if (last && depth === step.depth && sameCall(last.edge, edge)) {

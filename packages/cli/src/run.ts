@@ -14,14 +14,7 @@ import { inViews, renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { adapterOf } from './languages.ts';
 import { findNode, related, shortName, where } from './query.ts';
-import {
-  analyzeFolder,
-  DEFAULT_OUT,
-  reportSkipped,
-  reportWarning,
-  scanFolder,
-  timestamp,
-} from './scan.ts';
+import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp, withListener } from './scan.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { describeTopLevel, topLevelChanges } from './top-level.ts';
 import { describeUnmapped } from './unmapped.ts';
@@ -201,12 +194,9 @@ export function createMain(io: Io): CommandDef {
 `,
         );
       }
-      const { document } = analyzeFolder(
-        root,
-        timestamp(io),
-        undefined,
-        reportSkipped(io),
-        reportWarning(io),
+      const { document } = withListener(
+        args.json ? { ...io, terminal: undefined } : io,
+        (listener) => analyzeFolder(root, timestamp(io), undefined, listener),
       );
       const topLevel = topLevelChanges(root, document, spans);
       const config = changedConfig(document, files);

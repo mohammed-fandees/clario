@@ -315,3 +315,62 @@ export function viewsGraph(): CgraphDocument {
     stats: { modules: 1, nodes: names.length, edges: edges.length, actions: 2, features: 1 },
   };
 }
+
+export const WIDE = {
+  action: 'act:/wide',
+  page: 'src/wide.jsx#Page',
+  part: (i: number) => `src/wide.jsx#part${i}`,
+  /** 30 calls from the page, and 3 from each of the last five parts. */
+  steps: 45,
+} as const;
+
+/** A page that calls 30 functions, of which only the last five do more than return. */
+export function wideGraph(): CgraphDocument {
+  const base = longGraph();
+  const { page, part } = WIDE;
+  const calls: { from: string; to: string; depth: number }[] = [];
+  for (let i = 0; i < 30; i++) {
+    calls.push({ from: page, to: part(i), depth: 1 });
+    if (i >= 25) {
+      for (let j = 0; j < 3; j++) calls.push({ from: part(i), to: `${part(i)}x${j}`, depth: 2 });
+    }
+  }
+  const edges = calls.map(({ from, to }, i) => ({
+    id: `e:${sha1Hex(`${from}|${to}|call|${i + 1}:0`).slice(0, 10)}`,
+    from,
+    to,
+    kind: 'call' as const,
+    at: [i + 1, 0] as [number, number],
+    confidence: 'certain' as const,
+  }));
+  const ids = [page, ...calls.map((call) => call.to)];
+  const [action] = base.actions;
+  const [feature] = base.features;
+  if (!action || !feature) throw new Error('fixture changed');
+  return {
+    ...base,
+    features: [{ ...feature, actions: [WIDE.action] }],
+    actions: [
+      {
+        ...action,
+        id: WIDE.action,
+        name: '/wide',
+        entry: page,
+        nodes: [...ids].sort(),
+        steps: calls.map(({ depth }, i) => ({ edge: edges[i]?.id as string, depth })),
+      },
+    ],
+    modules: [
+      { id: 'src/wide.jsx', language: 'javascript', hash: 'sha1:0', imports: [], exports: [] },
+    ],
+    nodes: ids.map((id) => ({
+      id,
+      kind: 'function' as const,
+      name: id.slice(id.indexOf('#') + 1),
+      module: 'src/wide.jsx',
+      span: [1, 0, 99, 0] as [number, number, number, number],
+    })),
+    edges,
+    stats: { modules: 1, nodes: ids.length, edges: edges.length, actions: 1, features: 1 },
+  };
+}

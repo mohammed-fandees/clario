@@ -59,6 +59,10 @@ export async function layoutGraph(input: LayoutInput): Promise<GraphLayout> {
       'elk.spacing.edgeNode': '18',
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
       'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
+      // Columns and order are given above, so the work of finding better ones is wasted: five times
+      // the time on a hundred cards, for the same drawing.
+      'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
+      'elk.layered.thoroughness': '1',
     },
     children: input.nodes.map((node) => ({
       id: node.id,

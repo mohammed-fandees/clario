@@ -25,6 +25,7 @@ export function createProject({
   aliases = {},
   onSkip,
   onWarning,
+  onProgress,
 }: ProjectInput): Project {
   for (const file of files) languageOf(file);
 
@@ -40,7 +41,14 @@ export function createProject({
 
   const skipped = new Set<string>();
   const usable: string[] = [];
+  // Every file is parsed twice: on its own to see that it is safe, then as part of the program.
+  let parsed = 0;
+  const oneParsed = () => {
+    parsed += 1;
+    onProgress?.('read', Math.min(parsed / (files.length * 2), 1));
+  };
   for (const file of files) {
+    oneParsed();
     const text = host.readFile(join(root, file));
     const reason = text === undefined ? null : unsafeReason(file, text);
     if (reason === null) {
@@ -53,7 +61,10 @@ export function createProject({
   // A skipped file stays out of the program even when another file imports it.
   const hidden = (name: string) => skipped.has(host.getCanonicalFileName(name));
   const { getSourceFile, fileExists } = host;
-  host.getSourceFile = (name, ...rest) => (hidden(name) ? undefined : getSourceFile(name, ...rest));
+  host.getSourceFile = (name, ...rest) => {
+    oneParsed();
+    return hidden(name) ? undefined : getSourceFile(name, ...rest);
+  };
   host.fileExists = (name) => !hidden(name) && fileExists(name);
 
   const resolutionOf = resolutions(root, options, host);

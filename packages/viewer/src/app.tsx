@@ -4,6 +4,7 @@ import { BridgeProvider } from './host/bridge-context.tsx';
 import { Canvas } from './shell/canvas.tsx';
 import { Inspector } from './shell/inspector.tsx';
 import { PanelHandle } from './shell/panel-handle.tsx';
+import { ProgressBar } from './shell/progress-bar.tsx';
 import { Sidebar } from './shell/sidebar.tsx';
 import { EmptyPanel, ErrorPanel, LoadingPanel } from './shell/status-panel.tsx';
 import { Timeline } from './shell/timeline.tsx';
@@ -18,6 +19,7 @@ import { useUrlSync } from './state/use-url-sync.ts';
 
 function Shell({ bridge }: { bridge: HostBridge }) {
   const load = useViewer((state) => state.load);
+  const refreshing = useViewer((state) => state.refreshing);
   const loadGraph = useViewer((state) => state.loadGraph);
   const reload = useCallback(() => void loadGraph(bridge), [loadGraph, bridge]);
 
@@ -66,7 +68,13 @@ function Shell({ bridge }: { bridge: HostBridge }) {
         above={above}
         onLeave={leaveTo}
       />
-      {load.status === 'loading' && <LoadingPanel />}
+      {load.status === 'loading' && <LoadingPanel percent={load.percent} />}
+      {refreshing && (
+        <ProgressBar
+          label="Loading the new map"
+          className="appear-late fixed inset-x-0 top-12 z-10 rounded-none"
+        />
+      )}
       {load.status === 'error' && <ErrorPanel error={load.error} onRetry={reload} />}
       {ready && !hasFeatures && <EmptyPanel />}
       {ready && hasFeatures && (

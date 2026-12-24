@@ -10,6 +10,7 @@ import { type ClarioConfig, loadConfig } from './config.ts';
 import { discoverSources } from './discover.ts';
 import { Failure, type Io } from './io.ts';
 import { analyzeFiles } from './languages.ts';
+import { createProgress, type Stage } from './progress.ts';
 
 export const DEFAULT_OUT = 'project.cgraph';
 
@@ -26,16 +27,22 @@ export interface Analysis {
   entries: DetectedEntry[];
 }
 
+/** What to tell while the work goes on. */
+export interface Listener {
+  onSkip?: (file: string, reason: string) => void;
+  onWarning?: (file: string, message: string) => void;
+  onProgress?: (stage: Stage, share?: number) => void;
+}
+
 /** The whole pipeline: discover, extract, link, detect entries, derive, assemble the document. */
 export function analyzeFolder(
   root: string,
   generatedAt: string,
   config?: ClarioConfig,
-  onSkip?: (file: string, reason: string) => void,
-  onWarning?: (file: string, message: string) => void,
+  listener: Listener = {},
 ): Analysis {
   const settings = config ?? loadConfig(root);
-  const files = discoverSources(root, settings, onSkip);
+  const files = discoverSources(root, settings, listener.onSkip);
   if (files.length === 0) {
     throw new Failure(
       `No JavaScript or TypeScript files found in ${root}. Is this the right folder?`,
@@ -47,9 +54,9 @@ export function analyzeFolder(
     root,
     files,
     aliases: settings.aliases,
-    ...(onSkip ? { onSkip } : {}),
-    ...(onWarning ? { onWarning } : {}),
+    ...listener,
   });
+  listener.onProgress?.('derive');
   const { graph, entries, boundaries } = runPlugins({
     ...analyzed,
     ...(packageJson ? { packageJson } : {}),
@@ -89,17 +96,29 @@ export function analyzeFolder(
   return { document, entries };
 }
 
-/** Tells the user which file was left out and why, one line each. */
-export const reportSkipped =
-  (io: Pick<Io, 'err'>) =>
-  (file: string, reason: string): void =>
-    io.err(`Skipped ${file}: ${reason}.\n`);
-
-/** Tells the user about a file that was scanned but may be incomplete. */
-export const reportWarning =
-  (io: Pick<Io, 'err'>) =>
-  (file: string, message: string): void =>
-    io.err(`Warning: ${file} ${message}\n`);
+/**
+ * Runs slow work with someone to tell: which files are left out or may be incomplete, one line
+ * each, and a progress bar where a person is watching.
+ */
+export function withListener<T>(
+  io: Pick<Io, 'err' | 'now' | 'terminal'>,
+  work: (listener: Listener) => T,
+): T {
+  const progress = createProgress(io);
+  const say = (text: string) => {
+    progress.clear();
+    io.err(text);
+  };
+  try {
+    return work({
+      onSkip: (file, reason) => say(`Skipped ${file}: ${reason}.\n`),
+      onWarning: (file, message) => say(`Warning: ${file} ${message}\n`),
+      onProgress: progress.report,
+    });
+  } finally {
+    progress.clear();
+  }
+}
 
 /** `SOURCE_DATE_EPOCH` (reproducible-builds convention) wins over the clock. */
 export function timestamp(io: Pick<Io, 'env' | 'now'>): string {
@@ -127,15 +146,16 @@ export interface ScanOutcome {
 export function scanFolder(
   root: string,
   out: string,
-  io: Pick<Io, 'env' | 'now' | 'err'>,
+  io: Pick<Io, 'env' | 'now' | 'err' | 'terminal'>,
 ): ScanOutcome {
-  let { document } = analyzeFolder(
-    root,
-    timestamp(io),
-    undefined,
-    reportSkipped(io),
-    reportWarning(io),
-  );
+  return withListener(io, (listener) => {
+    const { document } = analyzeFolder(root, timestamp(io), undefined, listener);
+    return writeMap(document, out);
+  });
+}
+
+function writeMap(scanned: CgraphDocument, out: string): ScanOutcome {
+  let document = scanned;
 
   let previous: string | undefined;
   try {

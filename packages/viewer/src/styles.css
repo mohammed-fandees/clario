@@ -78,6 +78,16 @@
     margin: 0 0 2px 12px;
   }
 
+  .appear-late {
+    animation: appear 160ms ease-out 300ms both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
   .leaf {
     position: relative;
     padding: 2px 0;
@@ -189,6 +199,28 @@
     transparent 1px
   );
   background-size: 22px 22px;
+}
+
+/* Without motion the bar is a faint full line. It moves by transform alone, so it keeps going while
+   the page is busy with a large map. */
+.progress-unknown {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress-unknown {
+    opacity: 1;
+    animation: progress-unknown 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes progress-unknown {
+  from {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  to {
+    transform: translateX(100%) scaleX(0.4);
+  }
 }
 
 /* The mark draws itself once: channel filament first, then the node lights. */

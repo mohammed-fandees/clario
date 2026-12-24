@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CgraphDocument } from '@clario/schema';
 import { afterEach } from 'vitest';
+import type { Io } from '../src/io.ts';
 import { run } from '../src/run.ts';
 
 const fixtures = fileURLToPath(new URL('../../../fixtures/js/', import.meta.url));
@@ -20,7 +21,15 @@ export const FIXED_NOW = new Date('2026-12-08T10:00:00Z');
 
 export async function clario(
   args: string[],
-  options: { cwd: string; env?: Record<string, string>; now?: Date; signal?: AbortSignal },
+  options: {
+    cwd: string;
+    env?: Record<string, string>;
+    now?: Date;
+    /** Instead of `now`, for a clock that moves. */
+    clock?: () => Date;
+    signal?: AbortSignal;
+    terminal?: Io['terminal'];
+  },
 ): Promise<Result> {
   let stdout = '';
   let stderr = '';
@@ -28,7 +37,8 @@ export async function clario(
     cwd: options.cwd,
     signal: options.signal,
     env: options.env ?? {},
-    now: () => options.now ?? FIXED_NOW,
+    now: options.clock ?? (() => options.now ?? FIXED_NOW),
+    terminal: options.terminal,
     out: (text) => {
       stdout += text;
     },

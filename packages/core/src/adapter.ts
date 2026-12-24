@@ -1,5 +1,8 @@
 import type { CgraphEdge, CgraphModule, CgraphNode } from '@clario/schema';
 
+/** What an adapter is busy with: reading and parsing files, then finding out who calls what. */
+export type AnalysisStage = 'read' | 'link';
+
 export interface ProjectInput {
   /** Absolute path of the project root. Module ids are relative to it. */
   root: string;
@@ -14,6 +17,8 @@ export interface ProjectInput {
   onSkip?: (file: string, reason: string) => void;
   /** Called for a file that is analyzed but may be incomplete, such as one with a syntax error. */
   onWarning?: (file: string, message: string) => void;
+  /** Called often while the work goes on, with how much of the stage is done, from 0 to 1. */
+  onProgress?: (stage: AnalysisStage, share: number) => void;
 }
 
 /** A module before the CLI adds its content hash. */

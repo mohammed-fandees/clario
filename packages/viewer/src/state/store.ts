@@ -3,7 +3,16 @@ import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import type { ArrowMerge } from '../canvas/scope.ts';
 import { startOf } from '../data/chain.ts';
-import { defaultOpen, nextLevel, type Open, openTo, visibleNodes } from '../data/folding.ts';
+import {
+  allOf,
+  defaultOpen,
+  isCallShown,
+  nextLevel,
+  type Open,
+  openTo,
+  smallerCalls,
+  visibleNodes,
+} from '../data/folding.ts';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
 import { pathSteps } from '../data/steps.ts';
@@ -11,7 +20,8 @@ import { isTrail, pathOf, trailTo, type ViewMode } from '../data/views.ts';
 import { nextSpeed } from '../playback/speed.ts';
 
 export type LoadState =
-  | { status: 'loading' }
+  /** `percent` is how much of the map has arrived, when the host can tell. */
+  | { status: 'loading'; percent?: number }
   | { status: 'error'; error: LoadError }
   | { status: 'ready'; index: GraphIndex };
 
@@ -29,6 +39,8 @@ function savedMerge(): ArrowMerge {
 
 export interface ViewerState {
   load: LoadState;
+  /** A newer map is being loaded while this one stays on screen. */
+  refreshing: boolean;
   /** How the map compares with the code; null until the host has said. */
   mapStatus: MapStatus | null;
   /** The action or view whose path is shown. */
@@ -81,6 +93,8 @@ export interface ViewerState {
   toggleFeature: (id: string) => void;
   /** Shows or hides what one function calls. */
   toggleNode: (id: string) => void;
+  /** Shows or hides the smaller calls of a function that makes a great many. */
+  toggleSmaller: (id: string) => void;
   openLevel: () => void;
   foldAll: () => void;
   /** The current step counted on the whole path, so a link means the same however it is folded. */
@@ -89,6 +103,9 @@ export interface ViewerState {
   goToWholeStep: (step: number) => void;
   requestSearchFocus: () => void;
 }
+
+/** Checking a large map holds the page up, so what it says meanwhile has to be on screen first. */
+const nextTask = () => new Promise<void>((done) => setTimeout(done));
 
 function selection(state: ViewerState) {
   const { load, selectedActionId } = state;
@@ -147,6 +164,7 @@ function reopened(state: ViewerState, open: Open): Partial<ViewerState> {
 export const createViewerStore = () =>
   createStore<ViewerState>()((set, get) => ({
     load: { status: 'loading' },
+    refreshing: false,
     mapStatus: null,
     selectedActionId: null,
     trail: NO_TRAIL,
@@ -166,7 +184,15 @@ export const createViewerStore = () =>
     async loadGraph(bridge) {
       set({ load: { status: 'loading' } });
       try {
-        const parsed = parseCgraph(await bridge.loadGraph());
+        const raw = await bridge.loadGraph((share) => {
+          const { load } = get();
+          const percent = Math.floor(share * 100);
+          if (load.status === 'loading' && load.percent !== percent) {
+            set({ load: { status: 'loading', percent } });
+          }
+        });
+        await nextTask();
+        const parsed = parseCgraph(raw);
         if (!parsed.ok) throw { issues: parsed.issues };
         const index = buildGraphIndex(parsed.document);
         const { selectedActionId, trail, viewMode } = get();
@@ -191,7 +217,12 @@ export const createViewerStore = () =>
         set({ mapStatus: status });
         return;
       }
-      const parsed = await bridge.loadGraph().then(parseCgraph, () => null);
+      set({ refreshing: true });
+      const parsed = await bridge
+        .loadGraph()
+        .then(parseCgraph)
+        .catch(() => null)
+        .finally(() => set({ refreshing: false }));
       if (!parsed?.ok) return;
       const index = buildGraphIndex(parsed.document);
       const { selectedActionId, selectedNodeId, trail, viewMode } = get();
@@ -369,6 +400,12 @@ export const createViewerStore = () =>
       set(reopened(get(), open));
     },
 
+    toggleSmaller(id) {
+      const open = new Set(get().open);
+      if (!open.delete(allOf(id))) open.add(allOf(id));
+      set(reopened(get(), open));
+    },
+
     openLevel() {
       const found = selection(get());
       if (found) set(reopened(get(), nextLevel(found.index, found.action, get().open)));
@@ -399,8 +436,16 @@ export const createViewerStore = () =>
       const target = whole[Math.min(step, whole.length) - 1]?.edge;
       if (!target) return get().goToStep(0);
       let { open } = get();
-      if (!open.has(target.from) || !visibleNodes(index, action, open).has(target.from)) {
-        open = new Set([...openTo(index, action, open, target.from), target.from]);
+      if (
+        !visibleNodes(index, action, open).has(target.from) ||
+        !isCallShown(index, action, open, target)
+      ) {
+        const kept = smallerCalls(index, action).get(target.from)?.has(target.to);
+        open = new Set([
+          ...openTo(index, action, open, target.from),
+          target.from,
+          ...(kept ? [allOf(target.from)] : []),
+        ]);
       }
       const at = pathSteps(index, action, open).findIndex((item) =>
         item.edges.some((edge) => edge.id === target.id),

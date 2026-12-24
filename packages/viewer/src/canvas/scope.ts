@@ -1,6 +1,13 @@
 import { type CgraphAction, type CgraphEdge, type CgraphNode, edgeBehavior } from '@clario/schema';
 import { chainOnPath, startOf } from '../data/chain.ts';
-import { callsOnPath, type Open, visibleNodes } from '../data/folding.ts';
+import {
+  allOf,
+  callsOnPath,
+  isCallShown,
+  type Open,
+  smallerCalls,
+  visibleNodes,
+} from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { pathSteps } from '../data/steps.ts';
 
@@ -17,6 +24,8 @@ export interface ScopeNode {
   callees: number;
   /** Whether those calls are drawn. */
   open: boolean;
+  /** How many of them are kept back until asked for, because it calls a great many. */
+  smaller: number;
 }
 
 export interface Scope {
@@ -70,9 +79,15 @@ export function actionScope(
   const byCaller = callsOnPath(index, action);
   const stepEdges = new Set(action.steps.map((step) => step.edge));
 
+  const kept = smallerCalls(index, action);
   const isDrawn = (edge: CgraphEdge): boolean => {
     const { follow, chains } = edgeBehavior(edge.kind);
     if (follow === 'never' || !(chains || isOpen(edge.from))) return false;
+    if (open && kept.has(edge.from) && !chains) {
+      // Beside the calls kept back, what the path left out is kept back too.
+      const isOnPath = stepEdges.has(edge.id) || open.has(allOf(edge.from));
+      if (!isOnPath || !isCallShown(index, action, open, edge)) return false;
+    }
     // What a view calls is drawn inside it.
     if (
       index.viewsByEntry.has(edge.from) &&
@@ -141,6 +156,7 @@ export function actionScope(
         noise: node.tags?.includes('utility') ?? false,
         callees: new Set(targets).size,
         open: isOpen(id),
+        smaller: inAction && isOpen(id) ? (kept.get(id)?.size ?? 0) : 0,
       },
     ];
   });

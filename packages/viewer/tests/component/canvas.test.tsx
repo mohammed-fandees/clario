@@ -499,6 +499,9 @@ describe('while the layout is loading', () => {
     const never: typeof loadLayout = () => new Promise(() => {});
     await mount({ loader: never });
     await expect.element(page.getByText('Laying out the path…')).toBeVisible();
+    await expect
+      .element(page.getByRole('progressbar', { name: 'Laying out the path' }))
+      .toBeVisible();
   });
 });
 

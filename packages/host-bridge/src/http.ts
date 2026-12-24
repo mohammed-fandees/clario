@@ -28,6 +28,22 @@ const isStatus = (value: unknown): value is MapStatus =>
   isNames((value as MapStatus).added) &&
   isNames((value as MapStatus).removed);
 
+/** The same response, telling how much of it has been read when its size is known. */
+function watched(response: Response, onProgress: (share: number) => void): Response {
+  const total = Number(response.headers.get('content-length'));
+  // The size of a compressed body says nothing of the bytes that come out of it.
+  if (!response.body || !(total > 0) || response.headers.has('content-encoding')) return response;
+  let read = 0;
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      read += chunk.byteLength;
+      onProgress(Math.min(read / total, 1));
+      controller.enqueue(chunk);
+    },
+  });
+  return new Response(response.body.pipeThrough(counted));
+}
+
 /** The browser-side bridge: talks to the `clario view` server over HTTP. */
 export function createHttpBridge({
   baseUrl = '',
@@ -50,8 +66,9 @@ export function createHttpBridge({
     return response;
   }
 
-  async function json(path: string): Promise<unknown> {
-    const response = await request(path);
+  async function json(path: string, onProgress?: (share: number) => void): Promise<unknown> {
+    const answer = await request(path);
+    const response = onProgress ? watched(answer, onProgress) : answer;
     try {
       return await response.json();
     } catch (cause) {
@@ -60,7 +77,7 @@ export function createHttpBridge({
   }
 
   return {
-    loadGraph: () => json('/api/graph'),
+    loadGraph: (onProgress) => json('/api/graph', onProgress),
 
     async readSource(ref, options) {
       const query = new URLSearchParams({ file: ref.file });

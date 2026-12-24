@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Mark } from '../brand/mark.tsx';
 import type { LoadError } from '../data/load-error.ts';
+import { ProgressBar } from './progress-bar.tsx';
 
 const MAX_ISSUES = 5;
 
@@ -36,12 +37,20 @@ const Body = ({ children }: { children: ReactNode }) => (
   <p className="m-0 text-pretty text-muted">{children}</p>
 );
 
-export function LoadingPanel() {
+/** `percent` is how much of the map has arrived, when the host can tell. */
+export function LoadingPanel({ percent }: { percent?: number | undefined }) {
+  const isChecking = percent === 100;
+  const label = isChecking ? 'Checking the map' : 'Reading the map';
   return (
     <div className="col-span-full row-span-2 grid place-items-center" role="status">
       <div className="flex flex-col items-center gap-4">
         <Mark variant="full" size={56} draw />
-        <p className="m-0 text-muted">Reading the map…</p>
+        <p className="m-0 text-muted">{label}…</p>
+        <ProgressBar
+          label={label}
+          percent={isChecking ? undefined : percent}
+          className="appear-late w-48"
+        />
       </div>
     </div>
   );
