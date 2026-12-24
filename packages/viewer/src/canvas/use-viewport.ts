@@ -55,10 +55,10 @@ export function useViewport(content: GraphLayout | null, holdRef: React.RefObjec
 
   /** Moves the view to a node only when it is out of sight or too small to read. */
   const follow = useCallback(
-    (box: Point & Size) => {
+    (box: Point & Size, glide: boolean) => {
       target.current = box;
       setView((current) => bringIntoView(current, box, paneSize()));
-      setGliding(true);
+      setGliding(glide);
     },
     [paneSize],
   );
@@ -70,7 +70,7 @@ export function useViewport(content: GraphLayout | null, holdRef: React.RefObjec
       if (moved.current) return;
       const box = target.current;
       fit();
-      if (box) follow(box);
+      if (box) follow(box, false);
     });
     observer.observe(pane);
     return () => observer.disconnect();

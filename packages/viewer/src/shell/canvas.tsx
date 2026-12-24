@@ -83,7 +83,7 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     if (edge)
       setFlight({ key: ++trips.current, edgeId: ready.scope.arrowOf.get(edge.id) ?? edge.id });
   }, [step, actionId, index, action, ready, open]);
-  const followed = useRef({ action: actionId, step: 0 });
+  const followed = useRef<{ action: string | null; step: number }>({ action: null, step: 0 });
   useEffect(() => {
     if (!index || !action || !ready) return;
     const before = followed.current;
@@ -92,7 +92,7 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     // Not laid out yet: this runs again when it is.
     if (!box) return;
     followed.current = { action: actionId, step };
-    if (step > 0 || before.action === actionId) follow(box);
+    if (step > 0 || before.action === actionId) follow(box, before.action === actionId);
   }, [index, action, actionId, ready, step, open, follow]);
   const landed = useCallback(
     (done: number) => setFlight((current) => (current?.key === done ? null : current)),

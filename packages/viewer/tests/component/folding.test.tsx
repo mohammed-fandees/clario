@@ -54,6 +54,16 @@ describe('a long path', () => {
     await expect.poll(() => nodeEl(helper(1, 1))?.dataset.now).toBe('true');
   });
 
+  it('lands on the step of a link at once, and glides only when stepping', async () => {
+    await open(15);
+    const glides = () =>
+      document.querySelector('[data-viewport]')?.classList.contains('transition-transform');
+    await expect.poll(() => nodeEl(helper(1, 1))?.dataset.now).toBe('true');
+    expect(glides()).toBe(false);
+    await userEvent.keyboard('j');
+    await expect.poll(glides).toBe(true);
+  });
+
   it('swaps the ticks for a slider once they would be too small to hit', async () => {
     await open();
     expect(document.querySelectorAll('[data-tick]').length).toBe(6);
