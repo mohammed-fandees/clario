@@ -192,17 +192,28 @@ Implemented in `@clario/detectors` (`detectEntries`). Detectors never see syntax
   - `binding`: a variable, named by where it is declared and carrying its initializer.
   - `package`: a package export used as is.
   - `call`: for chains.
-  - `function`, `string` or `unknown`.
+  - `list`: an array literal, with its items.
+  - `parameter`: what the function around the call is given, by function and position.
+  - `function`, `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
+- `result`: for a call to a project function, the value it returns, when that can be told.
+
+A name is followed to what it was set to: a variable, an object or class property (also one the constructor sets), an export, or `require('./file')` used in place.
 
 So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` call on a variable created by `pkg:express#Router`", whatever the language.
 
 | Detector | Applies when | Finds | Trigger |
 |---|---|---|---|
 | `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
-| `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument | `http`, `method`, `path` |
+| `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
 | `commander` | depends on `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
 | `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs`. A file that merely calls a function at its top level is not guessed to be one | `bin`, `command` = the file name without extension |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found; a guess that top-level code runs one is not a caller | `export` |
+
+**Express.** Every registration is resolved to the app or router it is made on, through variables, class properties, factories and parameters: a call inside `addRoutes(router)` counts once for each caller, with what that caller passes. Handlers are read through lists, `bind` and wrappers; for `asyncHandler(list)` the function `asyncHandler` returns runs first, then `list`.
+
+`before` holds the middleware a request passes through, in order: for each router on the way in, each `use(path, fn)` registered earlier whose path covers the route (whole segments, `:id` and `*` match anything), the functions given beside the router where it is mounted, `param` loaders for the parameters in the path, then the route's own middleware. "Earlier" goes by when the code runs: a call inside `useRoutes()` happens where `useRoutes()` is called. Between files with no known order, a middleware is taken to run. Package middleware (`helmet()`, `express.json()`) has no code in the project, so it is not listed.
+
+A function with four parameters given to `use` is an error handler and gets an action of its own, `on error`. Any other function given to `use` that no route comes after answers requests itself (a 404 page, a GraphQL endpoint) and becomes `ALL <path>`. A path nobody can tell is shown as written.
 
 Detectors run in that order, and each sees what earlier ones found. Planned next: `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`), `yargs`, `dom-events` (phase 2).
 
@@ -212,11 +223,11 @@ Detector unit tests use hand-written facts, so they stay language-neutral. `tool
 
 Implemented in `@clario/core` (`derive`, with `sliceFrom`, `findUtilities`, `groupFeatures` and `impact` exported for direct use); `packages/core/tests/derive/` is the specification. Derivation is pure and language-neutral, so it sits beside `assembleGraph` and needs no new package or layer.
 
-- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. Action ids are `act:<entry name>`; a repeated name gets `~2`, `~3`.
+- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. When the entry has middleware (`before`), the path starts at the first one and a `next` edge leads from each to the one after it, down to the entry; `derive` adds those edges. `next` is only followed along the action's own chain, since a shared middleware leads to every route behind it. What a middleware calls comes before the handover. Action ids are `act:<entry name>`; a repeated name gets `~2`, `~3`.
 - **Step order** = depth-first from the entry, children by call-site position (line, then column). An awaited call, or a call to a synchronous function, runs to completion before the next sibling. A call to an async function nobody awaits only starts there: its own calls come after the caller's remaining siblings, because the caller doesn't wait for them. A `then` handler sorts after the call that produces the promise. Each edge appears once, each node is expanded once, so cycles end.
 - **Depth** is the shortest distance from the entry, so the depth limit (default 12) cuts the same nodes however the walk reaches them. A step's `depth` is its source's depth + 1.
 - **Slice cut-offs**: `external` and `dynamic` nodes are leaves (kept in the slice, never expanded); utility nodes are left out entirely, with whatever only they reach; the entry is never hidden.
-- **Noise.** A node gets the `utility` tag when its id contains an ignore-list word (`logger`, `logging`, `console`, `assert`, `debug`; matched as whole words after splitting on punctuation and camelCase, so `debugger` is not `debug`), or when it is a small shared leaf: used by at least 3 actions and 60% of all of them, at most 2 distinct callees, at most 20 lines. Externals and entries are never tagged. Shares are measured on full slices, so a helper cannot hide itself by being cut off. All thresholds are options.
+- **Noise.** A node gets the `utility` tag when its id contains an ignore-list word (`logger`, `logging`, `console`, `assert`, `debug`; matched as whole words after splitting on punctuation and camelCase, so `debugger` is not `debug`), or when it is a small shared leaf: used by at least 3 actions and 60% of all of them, at most 2 distinct callees, at most 20 lines. Externals and entries are never tagged, and middleware only for its name: being shared is its job. A middleware tagged that way (`requestLogger`) is left out of the paths. Shares are measured on full slices, so a helper cannot hide itself by being cut off. All thresholds are options.
 - **Feature** = group of actions. Precedence: config rules (name patterns on the action name or entry file, `*` as wildcard, first match wins) → route prefix → directory. The route prefix is the first path segment that isn't `api`, a version (`v2`) or a parameter, so `/api/users/:id` belongs to `users`. The directory key is the first folder that tells the entry's file apart from the other entries' (shared leading folders and generic ones such as `src` and `routes` are skipped), else the file name. A feature reached by several rules keeps the strongest source. Leiden community detection, the planned last fallback, is not built: the directory rule always produces a group, so nothing would reach it. `community` and `ai` stay in the schema for later.
 - **Coverage** (`coverage`) counts the project's own functions, without utilities, how many are on some action's path, and the `dynamic` edges. `clario scan` prints it, so a map with gaps doesn't pass for a whole one. It isn't stored in the document.
 - Features get a name from their key (`user-profiles` → "User profiles"). AI-written summaries are phase 3 and go in the optional `summary` field.
@@ -291,6 +302,8 @@ viewer/
 ├─ panels/      FeatureSidebar, Inspector (code, params, args), Timeline, CommandPalette
 └─ host/        uses @clario/host-bridge: openSource(file, line), readSource(span)
 ```
+
+**Middleware** is drawn from the left, each handing over to the next, with the entry after the last one. It stays visible when folded. `Step 0` is the first middleware.
 
 **Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read.
 

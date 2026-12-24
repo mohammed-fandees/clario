@@ -73,7 +73,7 @@ export function analyzeFolder(
     stats: {
       modules: graph.modules.length,
       nodes: derived.nodes.length,
-      edges: graph.edges.length,
+      edges: derived.edges.length,
       actions: derived.actions.length,
       features: derived.features.length,
     },
@@ -86,7 +86,7 @@ export function analyzeFolder(
         .digest('hex')}`,
     })),
     nodes: derived.nodes,
-    edges: graph.edges,
+    edges: derived.edges,
   };
   return { document, entries };
 }

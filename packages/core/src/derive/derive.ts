@@ -1,6 +1,7 @@
-import type { CgraphAction, CgraphFeature, CgraphNode } from '@clario/schema';
+import type { CgraphAction, CgraphEdge, CgraphFeature, CgraphNode } from '@clario/schema';
+import type { EdgeDraft } from '../adapter.ts';
 import type { DetectedEntry } from '../detector.ts';
-import type { Graph } from '../graph.ts';
+import { type Graph, withEdges } from '../graph.ts';
 import { type FeatureRule, groupFeatures } from './features.ts';
 import { findUtilities, type NoiseOptions } from './noise.ts';
 import { indexForSlicing, sliceFrom } from './slice.ts';
@@ -18,6 +19,8 @@ export interface DeriveOptions {
 export interface Derived {
   /** The graph's nodes, with `entry` and `utility` tags added. */
   nodes: CgraphNode[];
+  /** The graph's edges, with a `next` edge wherever a middleware hands over on some action's path. */
+  edges: CgraphEdge[];
   actions: CgraphAction[];
   features: CgraphFeature[];
 }
@@ -28,7 +31,7 @@ export interface Derived {
  * those slices, and the features the actions group into.
  */
 export function derive({
-  graph,
+  graph: linked,
   entries,
   options = {},
 }: {
@@ -36,24 +39,36 @@ export function derive({
   entries: readonly DetectedEntry[];
   options?: DeriveOptions;
 }): Derived {
-  const known = new Set(graph.nodes.map((node) => node.id));
+  const known = new Set(linked.nodes.map((node) => node.id));
   for (const entry of entries) {
-    if (!known.has(entry.node)) throw new Error(`entry "${entry.node}" is not a node of the graph`);
+    for (const id of [entry.node, ...(entry.before ?? [])]) {
+      if (!known.has(id)) throw new Error(`entry "${id}" is not a node of the graph`);
+    }
   }
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
-  const index = indexForSlicing(graph);
   const entryNodes = new Set(entries.map((entry) => entry.node));
+  const registered = new Set(entries.flatMap((entry) => [entry.node, ...(entry.before ?? [])]));
 
   // Noise is judged on full slices: a helper can't hide itself by being cut off.
-  const full = entries.map((entry) => ({
-    entry: entry.node,
-    nodes: sliceFrom(index, entry.node, { maxDepth, entries: entryNodes }).nodes,
+  const linkedIndex = indexForSlicing(linked);
+  const full = entries.map(({ node, before = [] }) => ({
+    entry: node,
+    before,
+    nodes: sliceFrom(linkedIndex, node, { maxDepth, entries: registered, before }).nodes,
   }));
-  const utilities = findUtilities(graph, full, options.noise);
+  const utilities = findUtilities(linked, full, options.noise);
 
-  const drafts = entries.map((entry) => ({
+  const befores = full.map(({ before }) => before.filter((id) => !utilities.has(id)));
+  const graph = withEdges(linked, handovers(entries, befores));
+  const index = indexForSlicing(graph);
+  const drafts = entries.map((entry, i) => ({
     entry,
-    slice: sliceFrom(index, entry.node, { maxDepth, hidden: utilities, entries: entryNodes }),
+    slice: sliceFrom(index, entry.node, {
+      maxDepth,
+      hidden: utilities,
+      entries: registered,
+      before: befores[i] as string[],
+    }),
   }));
   const ids = uniqueIds(drafts.map(({ entry }) => `act:${entry.name}`));
   const infos = drafts.map(({ entry }, i) => ({
@@ -89,7 +104,23 @@ export function derive({
     const tags = [...new Set([...(node.tags ?? []), ...added])].sort();
     return { ...node, tags } as CgraphNode;
   });
-  return { nodes, actions, features };
+  return { nodes, edges: graph.edges, actions, features };
+}
+
+/** One `next` edge per pair of functions that follow each other in front of some entry. */
+function handovers(
+  entries: readonly DetectedEntry[],
+  befores: readonly (readonly string[])[],
+): EdgeDraft[] {
+  const pairs = new Map<string, EdgeDraft>();
+  for (const [i, { node }] of entries.entries()) {
+    const chain = [...(befores[i] ?? []), node];
+    for (const [at, to] of chain.slice(1).entries()) {
+      const from = chain[at] as string;
+      pairs.set(JSON.stringify([from, to]), { from, to, kind: 'next', confidence: 'likely' });
+    }
+  }
+  return [...pairs.values()];
 }
 
 /** The second action called `list` becomes `act:list~2`, matching how node ids treat repeats. */

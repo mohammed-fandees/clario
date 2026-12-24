@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { searchFunctions } from '../../src/data/function-search.ts';
 import { buildGraphIndex } from '../../src/data/graph.ts';
 import { createViewerStore } from '../../src/state/store.ts';
-import { expressAuthGraph, LONG, longGraph } from '../fixtures/graphs.ts';
+import { expressAuthGraph, LONG, longGraph, unguardedGraph } from '../fixtures/graphs.ts';
 
 const index = buildGraphIndex(expressAuthGraph());
 const names = (query: string) => searchFunctions(index, query).items.map((item) => item.name);
@@ -52,7 +52,8 @@ describe('searchFunctions', () => {
   });
 
   it('says what runs each one', () => {
-    const of = (query: string) => searchFunctions(index, query).items[0]?.reach;
+    const unguarded = buildGraphIndex(unguardedGraph());
+    const of = (query: string) => searchFunctions(unguarded, query).items[0]?.reach;
     expect(of('findByEmail')).toBe('1 action');
     expect(of('log')).toBe('noise');
     expect(of('verifyToken')).toBe('no known action');
@@ -96,8 +97,15 @@ describe('opening a function from the search', () => {
     expect(store.getState().selectedActionId).toBe('act:POST /auth/login');
   });
 
-  it('shows a function no action runs without an action', async () => {
+  it('opens a middleware at the start of the path it is on', async () => {
     const store = await loaded();
+    store.getState().openFunction('src/middleware/session.js#requireUser');
+    expect(store.getState().selectedActionId).toBe('act:POST /auth/logout');
+    expect(store.getState().step).toBe(0);
+  });
+
+  it('shows a function no action runs without an action', async () => {
+    const store = await loaded(unguardedGraph());
     store.getState().openFunction('src/lib/token.js#verifyToken');
     expect(store.getState().selectedActionId).toBeNull();
     expect(store.getState().selectedNodeId).toBe('src/lib/token.js#verifyToken');

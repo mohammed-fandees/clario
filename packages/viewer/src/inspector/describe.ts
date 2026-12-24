@@ -1,5 +1,6 @@
 import type { CgraphAction, CgraphEdge, CgraphNode, SourceSpan } from '@clario/schema';
 import { qualifiedName } from '../canvas/labels.ts';
+import { chainOnPath } from '../data/chain.ts';
 import type { GraphIndex } from '../data/graph.ts';
 
 export interface ReceivedRow {
@@ -45,6 +46,8 @@ export function describeCall(edge: CgraphEdge): { args?: string; note?: string }
       return { note: 'run when the promise settles' };
     case 'event':
       return { note: `run on the ${edge.via ?? 'same'} event` };
+    case 'next':
+      return { note: 'runs next' };
     case 'dynamic':
       return { note: "can't tell what this runs" };
     default: {
@@ -86,7 +89,9 @@ export function nameOnPath(index: GraphIndex, action: CgraphAction, id: string):
 
 /** A stand-in path for a function no action runs: the function itself and the calls it makes. */
 export function looseAction(index: GraphIndex, node: CgraphNode): CgraphAction {
-  const calls = (index.callees.get(node.id) ?? []).filter((edge) => edge.kind !== 'passes');
+  const calls = (index.callees.get(node.id) ?? []).filter(
+    (edge) => edge.kind !== 'passes' && edge.kind !== 'next',
+  );
   return {
     id: '',
     name: qualifiedName(node),
@@ -116,7 +121,7 @@ export function describeNode(
     return found ? [found] : [];
   });
   const inEdge = current?.to === nodeId ? current : pathEdges.find((edge) => edge.to === nodeId);
-  const isEntry = action.entry === nodeId;
+  const getsRequest = chainOnPath(index, action).includes(nodeId);
   const related = (edge: CgraphEdge, id: string): RelatedNode => ({
     nodeId: id,
     name: nameOnPath(index, action, id),
@@ -153,7 +158,7 @@ export function describeNode(
     received: {
       heading: inEdge ? 'Received on this path' : 'Parameters',
       rows,
-      missing: isEntry
+      missing: getsRequest
         ? entrySource(action)
         : inEdge && inEdge.kind !== 'call' && inEdge.kind !== 'new'
           ? 'set by the code that runs it'

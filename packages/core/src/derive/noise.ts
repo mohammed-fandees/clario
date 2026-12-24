@@ -25,6 +25,8 @@ export const DEFAULT_NOISE = {
 export interface ActionSlice {
   entry: string;
   nodes: readonly string[];
+  /** Functions that run before the entry. Being shared is their job, so that alone is not noise. */
+  before?: readonly string[];
 }
 
 /**
@@ -53,6 +55,7 @@ export function findUtilities(
   const rules = { ...DEFAULT_NOISE, ...options };
   const ignore = new Set(rules.ignore.map((word) => word.toLowerCase()));
   const entries = new Set(slices.map((slice) => slice.entry));
+  const middleware = new Set(slices.flatMap((slice) => slice.before ?? []));
   const out = outgoing(graph);
 
   const usedBy = new Map<string, number>();
@@ -67,6 +70,7 @@ export function findUtilities(
       utilities.add(node.id);
       continue;
     }
+    if (middleware.has(node.id)) continue;
     const actions = usedBy.get(node.id) ?? 0;
     const callees = new Set((out.get(node.id) ?? []).map((edge) => edge.to)).size;
     const lines = node.span ? node.span[2] - node.span[0] + 1 : Number.POSITIVE_INFINITY;

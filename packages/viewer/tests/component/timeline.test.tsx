@@ -12,10 +12,10 @@ const ticks = () => [
 ];
 const stepParam = () => new URLSearchParams(location.search).get('s');
 
-async function open(step = 0) {
-  history.replaceState(null, '', `?a=${encodeURIComponent(LOGIN)}${step ? `&s=${step}` : ''}`);
+async function open(step = 0, action = LOGIN, steps = 5) {
+  history.replaceState(null, '', `?a=${encodeURIComponent(action)}${step ? `&s=${step}` : ''}`);
   await renderApp(bridgeFor(expressAuthGraph()));
-  await expect.element(count()).toHaveTextContent(`step ${step} / 5`);
+  await expect.element(count()).toHaveTextContent(`step ${step} / ${steps}`);
 }
 
 beforeEach(async () => {
@@ -79,9 +79,15 @@ describe('ticks', () => {
   it('names each tick by its step and function', async () => {
     await open();
     const names = ticks().map((tick) => tick.getAttribute('aria-label'));
-    expect(names[0]).toBe('Entry');
+    expect(names[0]).toBe('Start');
     expect(names[1]).toBe('Step 1: AuthService.login');
     expect(names[5]).toBe('Step 5: sign');
+  });
+
+  it('names the handler after its action when middleware comes first', async () => {
+    await open(0, 'act:POST /auth/logout', 4);
+    const names = ticks().map((tick) => tick.getAttribute('aria-label'));
+    expect(names[3]).toBe('Step 3: POST /auth/logout');
   });
 
   it('marks the ones done and the current one', async () => {
@@ -229,7 +235,7 @@ describe('repeated calls', () => {
     await renderApp(bridgeFor(repeatedCallGraph()));
     await expect.element(count()).toHaveTextContent('step 0 / 5');
     expect(ticks().map((tick) => tick.getAttribute('aria-label'))).toEqual([
-      'Entry',
+      'Start',
       'Step 1: AuthService.login',
       'Step 2: findByEmail ×3',
       'Step 3: compare',

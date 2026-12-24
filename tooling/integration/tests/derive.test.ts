@@ -30,13 +30,13 @@ const documentOf = (name: string, options?: DeriveOptions): CgraphDocument => {
 
   return {
     format: 'cgraph',
-    formatVersion: '1.0.0',
+    formatVersion: '1.3.0',
     generator: { name: 'clario', version: '0.0.0' },
     project: { name, languages: ['javascript'], generatedAt: '2026-12-08T10:00:00Z' },
     stats: {
       modules: graph.modules.length,
       nodes: derived.nodes.length,
-      edges: graph.edges.length,
+      edges: derived.edges.length,
       actions: derived.actions.length,
       features: derived.features.length,
     },
@@ -49,7 +49,7 @@ const documentOf = (name: string, options?: DeriveOptions): CgraphDocument => {
         .digest('hex')}`,
     })),
     nodes: derived.nodes,
-    edges: graph.edges,
+    edges: derived.edges,
   };
 };
 
@@ -130,6 +130,12 @@ describe('derive on fixtures/js/express-auth', () => {
   it('finds the actions behind a change to the hidden logger', () => {
     const result = impact(doc, [{ file: 'src/lib/logger.js', lines: [1, 3] }]);
     expect(result.actions).toEqual(['act:POST /auth/login']);
+  });
+
+  it('finds only the routes behind a middleware when it changes', () => {
+    const result = impact(doc, [{ file: 'src/middleware/session.js', lines: [4, 4] }]);
+    expect(result.actions).toEqual(['act:POST /auth/logout']);
+    expect(result.unmapped).toEqual([]);
   });
 
   it('leaves logout alone when only the login path changes', () => {

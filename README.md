@@ -176,9 +176,12 @@ always looks like a guess.
 
 ### And the details
 
-- **Entry points, found for you.** Express routes (also ones registered in a loop), Commander
-  commands, `bin` entries, scripts and exported functions nothing else calls, in ESM or CommonJS,
-  each become an action.
+- **Entry points, found for you.** Express routes, Commander commands, `bin` entries, scripts and
+  exported functions nothing else calls, in ESM or CommonJS, each become an action.
+- **Express, the way projects write it.** Routers in other files, in classes or returned by functions,
+  handlers wrapped in `asyncHandler`, chained `route()` and routes registered in a loop. The
+  middleware a request passes through is on its path, so a change to `requireUser` lists the routes
+  behind it.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.

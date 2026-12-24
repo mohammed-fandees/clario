@@ -1,4 +1,4 @@
-# `.cgraph` format — v1.2.0
+# `.cgraph` format — v1.3.0
 
 The source of truth is `@clario/schema` ([packages/schema/src/schema.ts](../packages/schema/src/schema.ts)). It ships TypeScript types, a validator (`parseCgraph`) and a standard JSON Schema (draft 2020-12) at `@clario/schema/cgraph.schema.json` for consumers in any language.
 
@@ -44,7 +44,7 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 | `node.kind` | `function`, `method`, `callback`, `constructor`, `module-init`, `external`, `dynamic` |
 | `node.modifiers` | `static`, `get`, `set`, `private` |
 | `node.tags` | `utility`, `entry`, `test`, `generated`, `deprecated`, or a namespaced custom tag `x-<namespace>:<tag>` |
-| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (runs a function it was given; from the caller itself when the code that runs it is outside the project), `then`, `event`, `dynamic` |
+| `edge.kind` | `call`, `new`, `passes` (function passed as value), `invokes` (runs a function it was given; from the caller itself when the code that runs it is outside the project), `then`, `event`, `next` (a middleware hands the request over to what runs after it; since 1.3), `dynamic` |
 | `edge.confidence` | `certain`, `likely`, `guess`, `unknown` |
 | `trigger.kind` | `http`, `cli`, `event`, `ui`, `cron`, `bin`, `export`, `test` |
 | `feature.source` | `config`, `route-prefix`, `directory`, `community`, `ai` |
@@ -66,6 +66,25 @@ Issues carry a JSON Pointer `path`, are reported once per path, and are sorted b
 - Folders never hold an absolute path or a `.`/`..` segment, so a map can be committed or shared without the path of the machine that made it. `parseCgraph` rejects any other folder.
 - Readers use it to tie a call into `pkg:<name>#<export>` to the function in the project that the export names, without reading the project's files. The map then answers the same from any folder.
 - A writer at 1.2 or later always writes the field, `[]` when no `package.json` holds a scanned file. When it is absent, the map comes from an older writer: a reader may look for the `package.json` files itself, and should say so when it can't find them rather than return fewer callers.
+
+## Middleware
+
+What a request passes through before its handler is on the action's path (since 1.3). `entry` stays the handler; the steps begin at the first middleware, and a `next` edge joins each one to the function after it:
+
+```json
+"entry": "src/routes/auth.js#logout",
+"steps": [
+  { "edge": "e:9c01", "depth": 1 },
+  { "edge": "e:8645", "depth": 1 },
+  { "edge": "e:41d2", "depth": 2 }
+]
+```
+
+Here `e:9c01` is a call `requireUser` makes, `e:8645` is `requireUser` → `logout` with kind `next`, and `e:41d2` is a call `logout` makes.
+
+- A path starts at the `from` of its first `next` step, or at `entry` when it has none. `chainOf` in `@clario/schema` returns the whole order.
+- A middleware has one `next` edge for each different function that follows it anywhere in the project. Only the action's steps say which one belongs to a path, so never follow `next` edges from the graph alone.
+- `next` edges have no `at`.
 
 ## Imports
 

@@ -1,5 +1,5 @@
 import { FOLLOWED_EDGE_KINDS } from '@clario/core';
-import type { CgraphDocument, CgraphNode } from '@clario/schema';
+import { type CgraphDocument, type CgraphNode, chainOf } from '@clario/schema';
 import { Failure } from './io.ts';
 import { label, shortName } from './names.ts';
 import { type Related, related, where } from './query.ts';
@@ -93,20 +93,21 @@ function reachedFrom(
     }
   }
 
+  const edges = new Map(doc.edges.map((edge) => [edge.id, edge]));
   return (
     doc.actions
       // The scan takes an export for an entry when nothing calls it, and can't see package calls.
       .filter(
-        (action) =>
-          towards.has(action.entry) &&
-          !(action.trigger.detector === 'fallback' && calledByPackage.has(action.entry)),
+        (action) => !(action.trigger.detector === 'fallback' && calledByPackage.has(action.entry)),
       )
-      .map((action) => {
+      .flatMap((action) => {
+        const start = chainOf(action, edges).find((id) => towards.has(id));
+        if (start === undefined) return [];
         const chain: string[] = [];
-        for (let id: string | undefined = action.entry; id; id = towards.get(id)) {
+        for (let id: string | undefined = start; id; id = towards.get(id)) {
           chain.push(shortName(id));
         }
-        return `- ${action.name}: ${chain.join(' -> ')}`;
+        return [`- ${action.name}: ${chain.join(' -> ')}`];
       })
   );
 }

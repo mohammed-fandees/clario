@@ -84,6 +84,7 @@ describe('express', () => {
         node: 'src/users.js#list',
         name: 'GET /api/users',
         trigger: { kind: 'http', detector: 'express', method: 'GET', path: '/api/users' },
+        before: ['src/users.js#auth'],
       },
       {
         node: 'src/users.js#remove',

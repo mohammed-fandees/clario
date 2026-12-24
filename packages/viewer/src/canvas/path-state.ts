@@ -1,4 +1,5 @@
 import type { CgraphAction, CgraphEdge } from '@clario/schema';
+import { startOf } from '../data/chain.ts';
 import type { Open } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { pathSteps } from '../data/steps.ts';
@@ -6,7 +7,7 @@ import { pathSteps } from '../data/steps.ts';
 export interface PathProgress {
   /** The step the timeline is on, clamped to the action's steps. */
   step: number;
-  /** The entry and every callee up to `step`, in the order they were reached. */
+  /** Where the path begins and every callee up to `step`, in the order they were reached. */
   reached: Set<string>;
   /** The node the path is on right now. */
   now: string;
@@ -39,13 +40,14 @@ export function pathProgress(
     steps.flatMap((s, i) => s.edges.map((edge) => [edge.id, i + 1] as const)),
   );
 
-  const reached = new Set([action.entry, ...stepEdges.slice(0, clamped).map((edge) => edge.to)]);
+  const start = startOf(index, action);
+  const reached = new Set([start, ...stepEdges.slice(0, clamped).map((edge) => edge.to)]);
   const currentEdge = clamped > 0 ? stepEdges[clamped - 1] : undefined;
 
   return {
     step: clamped,
     reached,
-    now: currentEdge?.to ?? action.entry,
+    now: currentEdge?.to ?? start,
     currentEdge,
     stepEdges,
     repeats: steps.map((s) => s.count),

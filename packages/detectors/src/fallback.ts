@@ -18,7 +18,7 @@ export const fallback: EntryDetector = {
         .filter((edge) => edge.from !== edge.to && !isGuessAtTopLevel(edge))
         .map((edge) => edge.to),
     );
-    const known = new Set(found.map((entry) => entry.node));
+    const known = new Set(found.flatMap((entry) => [entry.node, ...(entry.before ?? [])]));
     const entries: DetectedEntry[] = [];
     for (const node of graph.nodes) {
       if (!node.exported || (node.kind !== 'function' && node.kind !== 'method')) continue;

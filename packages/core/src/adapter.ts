@@ -36,7 +36,11 @@ export type ValueRef =
   /** The result of another call, for chains such as `program.command('add').action(fn)`. */
   | { kind: 'call'; site: CallSite }
   | { kind: 'function'; node: string }
+  /** A constant string. Parts only known at runtime stay as written: `${config.prefix}/users`. */
   | { kind: 'string'; value: string }
+  | { kind: 'list'; items: ValueRef[] }
+  /** What the function `node` is given as its argument number `index`. */
+  | { kind: 'parameter'; node: string; index: number }
   | { kind: 'unknown'; text: string };
 
 /** Every call in the project, resolved or not: the raw material for entry detectors. */
@@ -53,6 +57,8 @@ export interface CallSite {
   /** The object a member call is made on. */
   receiver?: ValueRef;
   args: ValueRef[];
+  /** What the project function it calls returns, when that can be told. */
+  result?: ValueRef;
   at: Position;
 }
 

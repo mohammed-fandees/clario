@@ -120,6 +120,20 @@ import expressAuthText from './express-auth.cgraph?raw';
 /** The express-auth example as `clario scan` maps it: two actions, one feature, a utility `log`. */
 export const expressAuthGraph = (): CgraphDocument => JSON.parse(expressAuthText) as CgraphDocument;
 
+/** The same example with the logout route's middleware missed, so no action runs `verifyToken`. */
+export function unguardedGraph(): CgraphDocument {
+  const doc = expressAuthGraph();
+  const logout = doc.actions.find((action) => action.id === 'act:POST /auth/logout');
+  const next = doc.edges.find((edge) => edge.kind === 'next');
+  if (!logout || !next) throw new Error('fixture changed');
+  const own = logout.steps.slice(logout.steps.findIndex((step) => step.edge === next.id) + 1);
+  const targets = own.flatMap((step) => doc.edges.find((edge) => edge.id === step.edge)?.to ?? []);
+  Object.assign(logout, { nodes: [logout.entry, ...targets].sort(), steps: own });
+  doc.edges = doc.edges.filter((edge) => edge !== next);
+  doc.stats.edges = doc.edges.length;
+  return doc;
+}
+
 import tokenSource from './express-auth-src/lib-token.txt?raw';
 import usersSource from './express-auth-src/repo-users.txt?raw';
 import routesSource from './express-auth-src/routes-auth.txt?raw';

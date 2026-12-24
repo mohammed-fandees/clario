@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { expressAuthGraph, loginGraph, multiFeatureGraph, noisyGraph } from '../fixtures/graphs.ts';
+import {
+  expressAuthGraph,
+  loginGraph,
+  multiFeatureGraph,
+  noisyGraph,
+  unguardedGraph,
+} from '../fixtures/graphs.ts';
 import { bridgeFor, renderApp } from './support.tsx';
 
 const sidebar = () => page.getByRole('complementary', { name: 'Features and actions' });
@@ -236,7 +242,7 @@ describe('finding a function', () => {
   });
 
   it('shows a function no action is known to run, and says so', async () => {
-    await renderApp(bridgeFor(expressAuthGraph()));
+    await renderApp(bridgeFor(unguardedGraph()));
     await search().fill('verifyToken');
     await userEvent.keyboard('{Enter}');
     await expect.element(title()).toHaveTextContent('verifyToken');
