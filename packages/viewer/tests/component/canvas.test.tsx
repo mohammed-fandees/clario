@@ -508,7 +508,8 @@ describe('legend', () => {
     await settled();
     await expect.element(page.getByText('Certain')).toBeVisible();
     await expect.element(page.getByText('Likely')).toBeVisible();
-    await expect.element(page.getByText('Noise or unknown')).toBeVisible();
+    await expect.element(page.getByText('Guess or noise')).toBeVisible();
+    await expect.element(page.getByText('Unknown target')).toBeVisible();
   });
 });
 

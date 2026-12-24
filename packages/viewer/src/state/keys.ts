@@ -21,7 +21,8 @@ const inside = (target: object | null, selector: string): boolean => {
   return typeof closest === 'function' && (target as Element).closest(selector) !== null;
 };
 
-const EDITABLE = 'input, textarea, select, [contenteditable]';
+/** A slider is an input, but nobody types in it: the path keys keep working there. */
+const EDITABLE = 'input:not([type=range]), textarea, select, [contenteditable]';
 
 export const isEditableTarget = (target: object | null): boolean => {
   const closest = (target as { closest?: unknown } | null)?.closest;

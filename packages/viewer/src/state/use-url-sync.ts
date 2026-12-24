@@ -14,11 +14,11 @@ export function useUrlSync(): void {
     let applying = false;
 
     const apply = () => {
-      const { selectAction, setStep } = store.getState();
+      const { selectAction, goToWholeStep } = store.getState();
       const step = stepFromSearch(location.search);
       applying = true;
       selectAction(actionFromSearch(location.search));
-      setStep(step);
+      goToWholeStep(step);
       applying = false;
     };
 
@@ -31,10 +31,15 @@ export function useUrlSync(): void {
     const unsubscribe = store.subscribe((state, previous) => {
       restore();
       if (!restored || applying) return;
-      if (state.selectedActionId === previous.selectedActionId && state.step === previous.step)
+      if (
+        state.selectedActionId === previous.selectedActionId &&
+        state.step === previous.step &&
+        state.open === previous.open
+      ) {
         return;
+      }
       const withAction = searchWithAction(location.search, state.selectedActionId);
-      const search = searchWithStep(withAction, state.step);
+      const search = searchWithStep(withAction, state.wholeStep());
       const url = `${location.pathname}${search}${location.hash}`;
       if (state.selectedActionId === previous.selectedActionId) history.replaceState(null, '', url);
       else history.pushState(null, '', url);

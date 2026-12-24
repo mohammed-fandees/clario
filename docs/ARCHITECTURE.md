@@ -285,12 +285,14 @@ Performance plan for large repos: content-hash cache per file in `.clario/cache`
 ```
 viewer/
 ├─ data/        load + validate .cgraph, build indexes (byId, callers, callees, actionsByNode)
-├─ layout/      ELK worker, layout cache keyed by action id
+├─ layout/      ELK worker, layout cache keyed by action id and what is open
 ├─ state/       Zustand store: selection, step cursor, playback, filters; synced to URL
 ├─ canvas/      React Flow nodes/edges, glow + dim styles, step animation driver
 ├─ panels/      FeatureSidebar, Inspector (code, params, args), Timeline, CommandPalette
 └─ host/        uses @clario/host-bridge: openSource(file, line), readSource(span)
 ```
+
+**Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read.
 
 `HostBridge` is the seam that makes phase 2 cheap:
 

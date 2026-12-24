@@ -1,0 +1,86 @@
+import type { CgraphAction, CgraphEdge } from '@clario/schema';
+import type { GraphIndex } from './graph.ts';
+import { pathSteps } from './steps.ts';
+
+/** Past this many steps, a path drawn whole is too small to read. */
+export const OPEN_LIMIT = 40;
+
+/** The functions of a path whose calls are shown. Anything else is drawn folded. */
+export type Open = ReadonlySet<string>;
+
+const calls = new WeakMap<CgraphAction, ReadonlyMap<string, readonly CgraphEdge[]>>();
+
+/** The path's calls by the function that makes them, in the order they run. */
+export function callsOnPath(
+  index: GraphIndex,
+  action: CgraphAction,
+): ReadonlyMap<string, readonly CgraphEdge[]> {
+  const known = calls.get(action);
+  if (known) return known;
+  const byCaller = new Map<string, CgraphEdge[]>();
+  for (const step of action.steps) {
+    const edge = index.edgesById.get(step.edge);
+    if (!edge) continue;
+    const list = byCaller.get(edge.from);
+    if (list) list.push(edge);
+    else byCaller.set(edge.from, [edge]);
+  }
+  calls.set(action, byCaller);
+  return byCaller;
+}
+
+/** What can be reached from the entry through open functions only. */
+export function visibleNodes(index: GraphIndex, action: CgraphAction, open: Open): Set<string> {
+  const byCaller = callsOnPath(index, action);
+  const visible = new Set([action.entry]);
+  for (const id of visible) {
+    if (!open.has(id)) continue;
+    for (const edge of byCaller.get(id) ?? []) visible.add(edge.to);
+  }
+  return visible;
+}
+
+/** `open` plus every visible function that is still folded. */
+export function nextLevel(index: GraphIndex, action: CgraphAction, open: Open): Open {
+  const byCaller = callsOnPath(index, action);
+  const more = [...visibleNodes(index, action, open)].filter((id) => byCaller.has(id));
+  return new Set([...open, ...more]);
+}
+
+const defaults = new WeakMap<CgraphAction, Open>();
+
+/** A short path starts open whole; a long one opens level by level until the next would be too many. */
+export function defaultOpen(index: GraphIndex, action: CgraphAction): Open {
+  const known = defaults.get(action);
+  if (known) return known;
+  let open: Open = new Set([action.entry, ...callsOnPath(index, action).keys()]);
+  if (pathSteps(index, action).length > OPEN_LIMIT) {
+    open = new Set([action.entry]);
+    for (;;) {
+      const wider = nextLevel(index, action, open);
+      if (wider.size === open.size) break;
+      if (pathSteps(index, action, wider).length > OPEN_LIMIT) break;
+      open = wider;
+    }
+  }
+  defaults.set(action, open);
+  return open;
+}
+
+/** `open` plus the callers that lead from the entry to `target`, along the call that first reaches each. */
+export function openTo(index: GraphIndex, action: CgraphAction, open: Open, target: string): Open {
+  const reachedFrom = new Map<string, string>();
+  const queue = [action.entry];
+  const seen = new Set(queue);
+  for (const id of queue) {
+    for (const edge of callsOnPath(index, action).get(id) ?? []) {
+      if (seen.has(edge.to)) continue;
+      seen.add(edge.to);
+      reachedFrom.set(edge.to, id);
+      queue.push(edge.to);
+    }
+  }
+  const wider = new Set(open);
+  for (let id = reachedFrom.get(target); id !== undefined; id = reachedFrom.get(id)) wider.add(id);
+  return wider;
+}

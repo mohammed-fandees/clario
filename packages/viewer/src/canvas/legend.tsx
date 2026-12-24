@@ -1,7 +1,8 @@
 const SAMPLES = [
   { label: 'Certain', dash: undefined, color: 'var(--muted)' },
   { label: 'Likely', dash: '8 5', color: 'var(--muted)' },
-  { label: 'Noise or unknown', dash: '1 6', color: 'var(--muted)' },
+  { label: 'Guess or noise', dash: '1 6', color: 'var(--muted)' },
+  { label: 'Unknown target', dash: '1 6', color: 'var(--danger)' },
 ] as const;
 
 export function Legend() {

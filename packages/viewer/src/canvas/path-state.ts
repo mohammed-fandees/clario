@@ -1,4 +1,5 @@
 import type { CgraphAction, CgraphEdge } from '@clario/schema';
+import type { Open } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { pathSteps } from '../data/steps.ts';
 
@@ -19,8 +20,13 @@ export interface PathProgress {
   stepOf: Map<string, number>;
 }
 
-export function pathProgress(index: GraphIndex, action: CgraphAction, step: number): PathProgress {
-  const steps = pathSteps(index, action);
+export function pathProgress(
+  index: GraphIndex,
+  action: CgraphAction,
+  step: number,
+  open?: Open,
+): PathProgress {
+  const steps = pathSteps(index, action, open);
   const stepEdges = steps.map((s) => s.edge);
   const clamped = Math.max(0, Math.min(stepEdges.length, step));
 
