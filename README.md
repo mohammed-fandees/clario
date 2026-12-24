@@ -120,7 +120,8 @@ each function receives. Step with <kbd>J</kbd> and <kbd>K</kbd> or the arrow key
 <kbd>Space</kbd>, read each function's code beside the map, and press <kbd>O</kbd> to open it in
 your editor. A long path starts folded, a few levels deep: open a function with its `+` button, or a
 whole level at once. Press <kbd>/</kbd> to search: it finds
-actions and any function by name, class or file, and opens the path that reaches it. Drag the edges of the side panels to make them wider or narrower. The viewer
+actions and any function by name, class or file, and opens the path that reaches it. When your code
+moves on after a scan, the viewer says which files changed, and it takes in a new scan by itself. Drag the edges of the side panels to make them wider or narrower. The viewer
 serves on `127.0.0.1` only, and only the files the map lists.
 
 <img src="docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code and the arguments it received in the side panel" />

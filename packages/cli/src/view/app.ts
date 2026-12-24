@@ -5,6 +5,7 @@ import { extname, join } from 'node:path';
 import { sliceLines } from '@clario/host-bridge';
 import { Hono } from 'hono';
 import { PathMissing, PathRejected, resolveInside } from './paths.ts';
+import { createMapStatus } from './status.ts';
 
 export interface ViewAppOptions {
   /** The project folder. `/api/source` and `/api/open` never reach outside it. */
@@ -130,6 +131,7 @@ async function listedFiles(graphFile: string): Promise<Set<string>> {
 export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAppOptions): Hono {
   const app = new Hono();
   const policy = policyFor(assetsDir);
+  const mapStatus = createMapStatus(root, graphFile);
 
   app.use('*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -157,6 +159,12 @@ export function createViewApp({ root, graphFile, assetsDir, openEditor }: ViewAp
     } catch {
       return c.text('The map is not there. Run `clario scan`.', 404);
     }
+  });
+
+  app.get('/api/status', async (c) => {
+    const status = await mapStatus();
+    if (!status) return c.text('There is no readable map.', 404);
+    return c.json(status, 200, { 'cache-control': 'no-store' });
   });
 
   /** The real path of a file the map lists, or a refusal. Nothing else in the folder is served. */

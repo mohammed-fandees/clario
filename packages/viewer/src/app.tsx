@@ -10,6 +10,7 @@ import { Timeline } from './shell/timeline.tsx';
 import { TopBar } from './shell/top-bar.tsx';
 import { StoreProvider, useViewer } from './state/context.tsx';
 import { createViewerStore } from './state/store.ts';
+import { useMapStatus } from './state/use-map-status.ts';
 import { type Panel, usePanelWidths } from './state/use-panel-widths.ts';
 import { usePlayback } from './state/use-playback.ts';
 import { useShortcuts } from './state/use-shortcuts.ts';
@@ -21,6 +22,7 @@ function Shell({ bridge }: { bridge: HostBridge }) {
   const reload = useCallback(() => void loadGraph(bridge), [loadGraph, bridge]);
 
   useEffect(reload, [reload]);
+  useMapStatus(bridge);
   useShortcuts();
   useUrlSync();
   usePlayback();

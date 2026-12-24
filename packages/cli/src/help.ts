@@ -110,6 +110,7 @@ const COMMANDS: Record<string, CommandHelp> = {
     ],
     notes: [
       'Listens on 127.0.0.1 only, and serves only the files the map lists.',
+      'Shows which files changed since the scan. A new scan appears in the open page by itself.',
       'Stop it with Ctrl+C. The default port is 4310.',
     ],
     page: 'view',

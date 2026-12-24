@@ -74,3 +74,25 @@ describe('createMemoryBridge', () => {
     expect(error.code).toBe('unavailable');
   });
 });
+
+describe('mapStatus in memory', () => {
+  const graph = {};
+
+  it('is up to date unless told otherwise', async () => {
+    await expect(createMemoryBridge({ graph }).mapStatus()).resolves.toEqual({
+      version: '1',
+      changed: [],
+      added: [],
+      removed: [],
+    });
+  });
+
+  it('gives the status of the moment', async () => {
+    let version = '1';
+    const status = () => ({ version, changed: ['a.js'], added: [], removed: [] });
+    const bridge = createMemoryBridge({ graph, status });
+    expect((await bridge.mapStatus()).changed).toEqual(['a.js']);
+    version = '2';
+    expect((await bridge.mapStatus()).version).toBe('2');
+  });
+});

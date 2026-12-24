@@ -1,4 +1,4 @@
-import type { HostBridge } from '@clario/host-bridge';
+import type { HostBridge, MapStatus } from '@clario/host-bridge';
 import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import type { ArrowMerge } from '../canvas/scope.ts';
@@ -27,6 +27,8 @@ function savedMerge(): ArrowMerge {
 
 export interface ViewerState {
   load: LoadState;
+  /** How the map compares with the code; null until the host has said. */
+  mapStatus: MapStatus | null;
   selectedActionId: string | null;
   /** The path step the timeline is on; 0 is the entry, before any call. */
   step: number;
@@ -46,6 +48,8 @@ export interface ViewerState {
   /** Bumped on each request, so asking twice in a row still moves focus. */
   searchFocusRequests: number;
   loadGraph: (bridge: HostBridge) => Promise<void>;
+  /** Asks how the map compares with the code, and takes in a newer map without losing the place. */
+  checkMap: (bridge: HostBridge) => Promise<void>;
   selectAction: (id: string | null) => void;
   setStep: (step: number) => void;
   /** A step the user chose: pauses Play, then moves. */
@@ -117,6 +121,7 @@ function reopened(state: ViewerState, open: Open): Partial<ViewerState> {
 export const createViewerStore = () =>
   createStore<ViewerState>()((set, get) => ({
     load: { status: 'loading' },
+    mapStatus: null,
     selectedActionId: null,
     step: 0,
     speed: 1,
@@ -146,6 +151,34 @@ export const createViewerStore = () =>
       } catch (cause) {
         set({ load: { status: 'error', error: describeLoadError(cause) } });
       }
+    },
+
+    async checkMap(bridge) {
+      // A host that can't tell, or a map still being written, leaves things as they are.
+      const status = await bridge.mapStatus().catch(() => null);
+      if (!status) return;
+      const { mapStatus, load } = get();
+      if (!mapStatus || mapStatus.version === status.version || load.status !== 'ready') {
+        set({ mapStatus: status });
+        return;
+      }
+      const parsed = await bridge.loadGraph().then(parseCgraph, () => null);
+      if (!parsed?.ok) return;
+      const index = buildGraphIndex(parsed.document);
+      const { selectedActionId, selectedNodeId } = get();
+      const step = get().wholeStep();
+      const action = selectedActionId ? index.actionsById.get(selectedActionId) : undefined;
+      set({
+        load: { status: 'ready', index },
+        mapStatus: status,
+        selectedActionId: action?.id ?? null,
+        open: action ? defaultOpen(index, action) : NOTHING_OPEN,
+        step: 0,
+        playing: false,
+        selectedNodeId: null,
+      });
+      if (action) get().goToWholeStep(step);
+      if (selectedNodeId) get().selectNode(selectedNodeId);
     },
 
     selectAction(id) {

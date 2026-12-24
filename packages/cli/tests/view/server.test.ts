@@ -56,6 +56,25 @@ describe('GET /api/graph', () => {
   });
 });
 
+describe('GET /api/status', () => {
+  it('says which files changed since the scan, uncached', async () => {
+    const { get, root, graphFile } = setup();
+    writeTree(root, { 'src/a.js': 'edited\n' });
+    const hash = `sha1:${createHash('sha1').update('before\n').digest('hex')}`;
+    writeFileSync(graphFile, JSON.stringify({ modules: [{ id: 'src/a.js', hash }] }));
+    const res = await get('/api/status');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect((await readJson(res)).changed).toEqual(['src/a.js']);
+  });
+
+  it('answers 404 while there is no map to compare with', async () => {
+    const { get, graphFile } = setup();
+    writeFileSync(graphFile, '{');
+    expect((await get('/api/status')).status).toBe(404);
+  });
+});
+
 describe('GET /api/source', () => {
   it('returns a line range with its first line number', async () => {
     const { get } = setup();

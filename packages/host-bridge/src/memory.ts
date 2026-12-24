@@ -1,12 +1,14 @@
 import { HostBridgeError } from './errors.ts';
 import { lineRange, sliceLines } from './lines.ts';
-import type { HostBridge } from './types.ts';
+import type { HostBridge, MapStatus } from './types.ts';
 
 export interface MemoryBridgeOptions {
   graph: unknown;
   /** File contents by project-relative path. */
   sources?: Readonly<Record<string, string>>;
   onOpen?: (target: { file: string; line: number }) => void;
+  /** Up to date when left out. */
+  status?: () => MapStatus;
 }
 
 /** A bridge that serves everything from memory. For tests, demos and embedding. */
@@ -14,6 +16,7 @@ export function createMemoryBridge({
   graph,
   sources = {},
   onOpen,
+  status = () => ({ version: '1', changed: [], added: [], removed: [] }),
 }: MemoryBridgeOptions): HostBridge {
   return {
     loadGraph: async () => graph,
@@ -29,5 +32,7 @@ export function createMemoryBridge({
     async openInEditor(ref) {
       onOpen?.({ file: ref.file, line: ref.span?.[0] ?? 1 });
     },
+
+    mapStatus: async () => status(),
   };
 }

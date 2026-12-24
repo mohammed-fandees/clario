@@ -50,6 +50,7 @@ describe('viewer store', () => {
         throw new Error('unused');
       },
       openInEditor: async () => {},
+      mapStatus: () => Promise.reject(new Error('offline')),
     });
     const { load } = store.getState();
     expect(load.status === 'error' && load.error.kind).toBe('unreachable');

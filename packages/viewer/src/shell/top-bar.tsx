@@ -1,5 +1,6 @@
 import { Mark } from '../brand/mark.tsx';
 import { useTheme } from '../state/use-theme.ts';
+import { StaleNotice } from './stale-notice.tsx';
 
 const SunIcon = () => (
   <svg
@@ -64,6 +65,7 @@ export function TopBar({ project, feature, action }: TopBarProps) {
         )}
       </nav>
       <div className="flex-1" />
+      <StaleNotice />
       <button
         type="button"
         onClick={toggle}
