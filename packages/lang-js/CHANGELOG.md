@@ -1,5 +1,15 @@
 # @clario/lang-js
 
+## 0.7.1
+
+### Patch Changes
+
+- ce83eca: Aliases are also found when the root `tsconfig.json` only refers to the config that has them, as Vite projects do.
+- Updated dependencies [ce83eca]
+- Updated dependencies [f5bb74f]
+  - @clario/core@0.8.0
+  - @clario/schema@0.6.0
+
 ## 0.7.0
 
 ### Minor Changes
