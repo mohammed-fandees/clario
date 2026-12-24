@@ -83,8 +83,8 @@ describe('express as projects write it', () => {
       `GET /health > app.use()$0 > ${wrapped} > asyncHandler()$0`,
       "GET /legacy > app.use()$0 > module.exports.app.get('/legacy')$0",
       "GET /posts/:id > app.use()$0 > router.get('/:id')$0",
-      `GET /users > app.use()$0 > requireUser > ${wrapped} > asyncHandler()$0`,
-      `POST /users > app.use()$0 > requireUser > requireRole.fn$0 > ${wrapped} > asyncHandler()$0~2`,
+      `GET /users > app.use()$0 > requireUser > ${wrapped} > exports.list`,
+      `POST /users > app.use()$0 > requireUser > requireRole.fn$0 > ${wrapped} > create`,
       'on error > app.use()$0~3',
     ]);
   });

@@ -110,6 +110,8 @@ export interface GitChanges {
   files: string[];
   /** Files the diff removed: their functions are gone from the scan, so nothing maps to them. */
   deleted: string[];
+  /** A file's text at the base; undefined for one that was not there. */
+  before: (file: string) => string | undefined;
 }
 
 /**
@@ -176,5 +178,12 @@ export function changesSince(cwd: string, base: string): GitChanges {
     .filter(Boolean);
 
   const spans = [...parseDiff(diff), ...untracked.map((file) => ({ file }))];
-  return { spans, files: [...new Set(spans.map((span) => span.file))].sort(), deleted };
+  const before = (file: string): string | undefined => {
+    try {
+      return run(['cat-file', 'blob', `${from}:./${file}`]);
+    } catch {
+      return undefined;
+    }
+  };
+  return { spans, files: [...new Set(spans.map((span) => span.file))].sort(), deleted, before };
 }

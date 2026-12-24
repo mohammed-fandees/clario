@@ -174,6 +174,17 @@ describe('react: entries', () => {
     ]);
   });
 
+  it('leaves out a handler whose name only says the event again', () => {
+    expect(names(handing('onDeep', `${PAGE}.deep`))).toEqual([`Page · deep -> ${PAGE}.deep`]);
+    const again = 'src/page.jsx#Page.handleSubmit';
+    const submitting = graphOf(
+      [node(PAGE, 'function'), node(again, 'function'), node('src/api.js#save', 'function')],
+      [{ from: again, to: 'src/api.js#save', kind: 'call', at: [3, 0] }],
+    );
+    const calls = [handing('onSubmit', again)];
+    expect(react.detect?.({ graph: submitting, calls, found: [] })[0]?.name).toBe('Page · submit');
+  });
+
   it('leaves out handlers that only set state, and props that are no event', () => {
     expect(names(handing('onClick', `${PAGE}.toggle`), handing('render', HANDLER))).toEqual([]);
   });

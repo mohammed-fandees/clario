@@ -125,7 +125,7 @@ export const react: Plugin = {
         const group = groups.get(key);
         if (group) group.nodes.push(node);
         else {
-          const name = `${ownerName(site.owner)} · ${event}: ${doing.label}`;
+          const name = `${ownerName(site.owner)} · ${wordsFor(event, doing.label)}`;
           groups.set(key, { name, event, does: doing.what, nodes: [node] });
         }
       }
@@ -175,6 +175,12 @@ const eventName = (prop: string): string =>
     .replace(/(?<=[a-z0-9])(?=[A-Z])/g, ' ')
     .toLowerCase();
 
+/** `click: remove`, or only `submit` for a handler called `handleSubmit`. */
+function wordsFor(event: string, does: string): string {
+  const bare = does.replace(/^(?:handle|on)(?=[A-Z])/, '').toLowerCase();
+  return bare === event.replaceAll(' ', '') ? event : `${event}: ${does}`;
+}
+
 /** The component around the code: `Page` for `Page.items.map()$0`. */
 const ownerName = (owner: string): string =>
   owner.slice(owner.indexOf('#') + 1).split(/[.(]/, 1)[0] ?? owner;
@@ -213,8 +219,8 @@ function doings(graph: Graph): (node: string) => Doing | undefined {
     const [first] = known;
     if (first === undefined) return undefined;
     const own = lastName(nodes.get(id)?.name ?? '');
-    if (/^[A-Za-z_]\w*$/.test(own)) return { label: own, what: id };
     const label = lastName(nodes.get(first)?.name ?? '').replace(/\$\d+$/, '');
+    if (/^[A-Za-z_]\w*$/.test(own)) return { label: own, what: id };
     return { label, what: targets.length === 1 ? first : JSON.stringify(targets.sort()) };
   };
 }
