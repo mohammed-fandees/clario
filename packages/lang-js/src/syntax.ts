@@ -38,6 +38,12 @@ export function calleeName(callee: ts.Expression): ts.Node | null {
   return null;
 }
 
+/** The name in a tag that can stand for a component; null for an element such as `div`. */
+export function tagName(tag: ts.JsxTagNameExpression): ts.Expression | null {
+  if (ts.isPropertyAccessExpression(tag)) return tag;
+  return ts.isIdentifier(tag) && !/^[a-z]|-/.test(tag.text) ? tag : null;
+}
+
 /** The import a local name came from, as `{ specifier, name }` with `name` the exported name. */
 export function importOrigin(symbol: ts.Symbol): { specifier: string; name: string } | null {
   if (!(symbol.flags & ts.SymbolFlags.Alias)) return null;

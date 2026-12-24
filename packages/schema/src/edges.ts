@@ -7,8 +7,10 @@ export interface EdgeBehavior {
    * is no step.
    */
   follow: 'always' | 'on-path' | 'never';
-  /** A call written out in the code, with arguments to show. */
-  direct?: true;
+  /** A plain call. Any other kind is named where edges are listed. */
+  plain?: true;
+  /** It has arguments to show: by the callee's parameters, or by name like the props of an element. */
+  args?: 'by-parameter' | 'by-name';
   /** Runs what it was given, so it can also just set up something that runs in an action of its own. */
   registers?: true;
   /** Joins what runs before an action's entry to the function after it. */
@@ -24,14 +26,15 @@ export interface EdgeBehavior {
  * new kind is one more row.
  */
 const BEHAVIOR: Readonly<Record<CgraphEdge['kind'], EdgeBehavior>> = {
-  call: { follow: 'always', direct: true, note: () => 'no arguments' },
-  new: { follow: 'always', direct: true, note: () => 'no arguments' },
+  call: { follow: 'always', plain: true, args: 'by-parameter', note: () => 'no arguments' },
+  new: { follow: 'always', plain: true, args: 'by-parameter', note: () => 'no arguments' },
   passes: { follow: 'never', note: () => 'handed over, not run here' },
   invokes: { follow: 'always', registers: true, note: () => 'run as a callback' },
   // biome-ignore lint/suspicious/noThenProperty: an edge kind, never awaited.
   then: { follow: 'always', note: () => 'run when the promise settles' },
   event: { follow: 'always', note: (via) => `run on the ${via ?? 'same'} event` },
   next: { follow: 'on-path', chains: true, note: () => 'runs next' },
+  renders: { follow: 'always', registers: true, args: 'by-name', note: () => 'rendered, no props' },
   dynamic: { follow: 'always', lost: true, note: () => "can't tell what this runs" },
 };
 

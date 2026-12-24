@@ -36,7 +36,7 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
     const edge = edges.get(step.edge) as CgraphEdge;
     const target = nodes.get(edge.to);
     const flags = [
-      ...(edgeBehavior(edge.kind).direct ? [] : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
+      ...(edgeBehavior(edge.kind).plain ? [] : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
       ...(edge.await ? ['await'] : []),
       ...(target?.kind === 'external' ? ['external'] : []),
     ];
