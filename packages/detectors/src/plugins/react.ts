@@ -216,13 +216,21 @@ function doings(graph: Graph): (node: string) => Doing | undefined {
   return (id) => {
     const targets = [...(calls.get(id) ?? [])];
     const known = targets.filter((target) => nodes.get(target)?.kind !== 'dynamic');
-    const [first] = known;
+    // A function of the project says more than the library it goes through.
+    const first = known.find((target) => nodes.get(target)?.kind !== 'external') ?? known[0];
     if (first === undefined) return undefined;
     const own = lastName(nodes.get(id)?.name ?? '');
-    const label = lastName(nodes.get(first)?.name ?? '').replace(/\$\d+$/, '');
+    const label = lastName(keptAs(first) ?? nodes.get(first)?.name ?? '').replace(/\$\d+$/, '');
     if (/^[A-Za-z_]\w*$/.test(own)) return { label: own, what: id };
     return { label, what: targets.length === 1 ? first : JSON.stringify(targets.sort()) };
   };
 }
+
+/**
+ * `removeItem` for `Page.removeItem.mutationFn`, and `useCreateItem` for
+ * `useCreateItem.useMutation().mutationFn`: a name that only says its part in a mutation is no name.
+ */
+const keptAs = (id: string): string | undefined =>
+  /^[^#]*#(.*?)(?:\.[^.(]+\([^)]*\))?\.mutationFn$/.exec(id)?.[1];
 
 const lastName = (path: string): string => path.slice(path.lastIndexOf('.') + 1);

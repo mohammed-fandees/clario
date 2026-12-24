@@ -23,6 +23,7 @@ describe('edgeBehavior', () => {
     expect(kinds((kind) => edgeBehavior(kind).plain === true)).toEqual(['call', 'new']);
     expect(kinds((kind) => edgeBehavior(kind).args === 'by-parameter')).toEqual(['call', 'new']);
     expect(kinds((kind) => edgeBehavior(kind).args === 'by-name')).toEqual(['renders']);
+    expect(kinds((kind) => edgeBehavior(kind).settles === true)).toEqual(['then']);
     expect(kinds((kind) => edgeBehavior(kind).registers === true)).toEqual(['invokes', 'renders']);
     expect(kinds((kind) => edgeBehavior(kind).chains === true)).toEqual(['next']);
     expect(kinds((kind) => edgeBehavior(kind).lost === true)).toEqual(['dynamic']);

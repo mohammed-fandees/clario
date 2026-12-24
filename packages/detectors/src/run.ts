@@ -15,6 +15,7 @@ import { fallback } from './plugins/fallback.ts';
 import { hono } from './plugins/hono.ts';
 import { nodeBin } from './plugins/node-bin.ts';
 import { react } from './plugins/react.ts';
+import { reactQuery } from './plugins/react-query.ts';
 import { reactRouter } from './plugins/react-router.ts';
 import { script } from './plugins/script.ts';
 import { start } from './plugins/start.ts';
@@ -27,6 +28,7 @@ export const PLUGINS: readonly Plugin[] = [
   hono,
   commander,
   react,
+  reactQuery,
   reactRouter,
   script,
   start,

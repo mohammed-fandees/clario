@@ -27,6 +27,23 @@ describe('sliceFrom: step order', () => {
     expect(slice.nodes).toEqual([A, B, C, E]);
   });
 
+  it('orders what happens at one place by turn: the call, what it is given, what it settles into', () => {
+    const at: [number, number] = [5, 2];
+    const graph = graphOf(
+      [fn(E), fn(A), fn(B), fn(C)],
+      [
+        { from: E, to: A, at, kind: 'then', id: 'e:0001' },
+        { from: E, to: B, at, kind: 'invokes', id: 'e:0002' },
+        { from: E, to: C, at, kind: 'call', id: 'e:0003' },
+      ],
+    );
+    expect(sliceFrom(graph, E, { maxDepth: 5 }).steps.map((s) => s.edge)).toEqual([
+      'e:0003',
+      'e:0002',
+      'e:0001',
+    ]);
+  });
+
   it('orders calls on the same line by column', () => {
     const graph = graphOf(
       [fn(E), fn(A), fn(B)],
