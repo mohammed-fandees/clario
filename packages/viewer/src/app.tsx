@@ -1,14 +1,16 @@
 import type { HostBridge } from '@clario/host-bridge';
-import { useCallback, useEffect, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useState } from 'react';
 import { BridgeProvider } from './host/bridge-context.tsx';
 import { Canvas } from './shell/canvas.tsx';
 import { Inspector } from './shell/inspector.tsx';
+import { PanelHandle } from './shell/panel-handle.tsx';
 import { Sidebar } from './shell/sidebar.tsx';
 import { EmptyPanel, ErrorPanel, LoadingPanel } from './shell/status-panel.tsx';
 import { Timeline } from './shell/timeline.tsx';
 import { TopBar } from './shell/top-bar.tsx';
 import { StoreProvider, useViewer } from './state/context.tsx';
 import { createViewerStore } from './state/store.ts';
+import { type Panel, usePanelWidths } from './state/use-panel-widths.ts';
 import { usePlayback } from './state/use-playback.ts';
 import { useShortcuts } from './state/use-shortcuts.ts';
 import { useUrlSync } from './state/use-url-sync.ts';
@@ -23,6 +25,17 @@ function Shell({ bridge }: { bridge: HostBridge }) {
   useUrlSync();
   usePlayback();
 
+  const { widths, max, resize, reset } = usePanelWidths();
+  const handle = (panel: Panel) => (
+    <PanelHandle
+      panel={panel}
+      width={widths[panel]}
+      max={max[panel]}
+      onResize={(width) => resize(panel, width)}
+      onReset={() => reset(panel)}
+    />
+  );
+
   const ready = load.status === 'ready';
   const hasFeatures = ready && load.index.document.features.length > 0;
   const selected = useViewer((state) => state.selectedActionId);
@@ -30,7 +43,15 @@ function Shell({ bridge }: { bridge: HostBridge }) {
   const feature = action && ready ? load.index.featuresById.get(action.feature) : undefined;
 
   return (
-    <div className="grid h-full grid-cols-[248px_minmax(0,1fr)_340px] grid-rows-[48px_minmax(0,1fr)_64px] max-[1100px]:grid-cols-[220px_minmax(0,1fr)_300px] max-[900px]:flex max-[900px]:h-auto max-[900px]:min-h-full max-[900px]:flex-col">
+    <div
+      style={
+        {
+          '--sidebar': `${widths.sidebar}px`,
+          '--inspector': `${widths.inspector}px`,
+        } as CSSProperties
+      }
+      className="grid h-full grid-cols-[var(--sidebar)_minmax(0,1fr)_var(--inspector)] grid-rows-[48px_minmax(0,1fr)_64px] max-[900px]:flex max-[900px]:h-auto max-[900px]:min-h-full max-[900px]:flex-col"
+    >
       <TopBar
         project={ready ? load.index.document.project.name : undefined}
         feature={feature?.name}
@@ -45,6 +66,8 @@ function Shell({ bridge }: { bridge: HostBridge }) {
           <Canvas />
           <Timeline />
           <Inspector />
+          {handle('sidebar')}
+          {handle('inspector')}
         </>
       )}
     </div>

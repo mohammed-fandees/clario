@@ -86,6 +86,43 @@ describe('step tab', () => {
       .toMatch(/POST \/auth\/login/);
   });
 
+  it('says which call the path is on, and goes back to the caller from there', async () => {
+    await open(2);
+    const from = inspector().getByRole('button', { name: 'AuthService.login, line 10' });
+    await expect.element(from).toBeVisible();
+    await from.click();
+    await expect
+      .element(inspector().getByRole('heading', { level: 2 }))
+      .toHaveTextContent('AuthService.login');
+  });
+
+  it('leads back to the path from a function picked elsewhere', async () => {
+    await open(3);
+    const service = () =>
+      document.querySelector<HTMLElement>(
+        '[data-node-id="src/services/auth.js#AuthService.login"]',
+      );
+    await expect.poll(service).not.toBeNull();
+    service()?.click();
+    await inspector().getByRole('button', { name: 'Back to step 3' }).click();
+    await expect
+      .element(inspector().getByRole('heading', { level: 2 }))
+      .toHaveTextContent('compare');
+  });
+
+  it('says a value was passed as is instead of repeating its name', async () => {
+    await open(2);
+    await expect.element(inspector().getByText('passed as is')).toBeVisible();
+  });
+
+  it('puts the code before the list of callers', async () => {
+    await open(1);
+    await expect.poll(() => codeLines().length).toBeGreaterThan(0);
+    const code = document.querySelector('[aria-label="Inspector"] pre') as HTMLElement;
+    const callers = inspector().getByRole('list', { name: 'Called by' }).element();
+    expect(code.compareDocumentPosition(callers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('follows a click on the canvas, and goes back to the path when the step moves', async () => {
     await open(1);
     await expect.poll(() => document.querySelector('[data-node-id]')).not.toBeNull();
@@ -216,9 +253,9 @@ describe('path tab', () => {
     await expect.poll(() => rows().nth(1).element().textContent).toMatch(/AuthService\.login/);
     await expect
       .poll(() => rows().nth(1).element().textContent)
-      .toMatch(/await req\.body\.email, req\.body\.password/);
+      .toMatch(/await.*req\.body\.email, req\.body\.password/);
     await expect.poll(() => rows().nth(2).element().textContent).toMatch(/findByEmail/);
-    await expect.poll(() => rows().nth(2).element().textContent).toMatch(/await email/);
+    await expect.poll(() => rows().nth(2).element().textContent).toMatch(/await.*email/);
     expect(await rows().all()).toHaveLength(6);
   });
 

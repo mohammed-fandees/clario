@@ -1,7 +1,7 @@
 import type { CgraphAction } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
 import { buildGraphIndex } from '../../src/data/graph.ts';
-import { describeNode } from '../../src/inspector/describe.ts';
+import { describeCall, describeNode } from '../../src/inspector/describe.ts';
 import { expressAuthGraph, REPEATED_CALL, repeatedCallGraph } from '../fixtures/graphs.ts';
 
 const index = buildGraphIndex(expressAuthGraph());
@@ -68,10 +68,10 @@ describe('describeNode', () => {
 
   it('lists the calls it makes on this path, in order, with their lines', () => {
     const { calls } = describeOf(SERVICE);
-    expect(calls.map((call) => [call.name, call.line, call.await])).toEqual([
-      ['findByEmail', 10, true],
-      ['compare', 11, true],
-      ['signToken', 15, false],
+    expect(calls.map((call) => [call.name, call.lines, call.await])).toEqual([
+      ['findByEmail', [10], true],
+      ['compare', [11], true],
+      ['signToken', [15], false],
     ]);
     expect(calls.map((call) => call.nodeId)).toEqual([
       'src/repo/users.js#findByEmail',
@@ -142,5 +142,55 @@ describe('where an entry gets its parameters from', () => {
     const action = doc.actions.find((a) => a.id === REPEATED_CALL.action) as CgraphAction;
     const details = describeNode(buildGraphIndex(doc), action, 'src/repo/users.js#findByEmail');
     expect(details?.received.missing).toBe('not passed');
+  });
+});
+
+it('does not say a callback parameter was not passed: whoever runs it sets it', () => {
+  const doc = expressAuthGraph();
+  const action = doc.actions.find((a) => a.id === REPEATED_CALL.action) as CgraphAction;
+  const edge = doc.edges.find((e) => e.id === REPEATED_CALL.edges[0]);
+  if (!edge) throw new Error('fixture changed');
+  edge.kind = 'invokes';
+  delete edge.args;
+  const details = describeNode(buildGraphIndex(doc), action, 'src/repo/users.js#findByEmail');
+  expect(details?.received.missing).toBe('set by the code that runs it');
+});
+
+describe('repeated calls in a list', () => {
+  it('are one entry with every line', () => {
+    const repeated = buildGraphIndex(repeatedCallGraph({ separated: true }));
+    const login = repeated.actionsById.get(REPEATED_CALL.action) as CgraphAction;
+    const calls = describeNode(repeated, login, SERVICE)?.calls ?? [];
+    expect(calls.map((call) => [call.name, call.lines])).toEqual([
+      ['findByEmail', [10, 11, 12]],
+      ['compare', [11]],
+      ['signToken', [15]],
+    ]);
+  });
+});
+
+describe('describeCall', () => {
+  const edge = { id: 'e:1', from: 'a', to: SIGN_TOKEN, confidence: 'certain' } as const;
+
+  it('lists what a call passes, and says when it passes nothing', () => {
+    const args = [{ expr: 'a.b', param: 'x' }, { expr: '2' }];
+    expect(describeCall({ ...edge, kind: 'call', args })).toEqual({ args: 'a.b, 2' });
+    expect(describeCall({ ...edge, kind: 'call' })).toEqual({ note: 'no arguments' });
+  });
+
+  it('does not claim a callback got no arguments: nobody can see what it is given', () => {
+    expect(describeCall({ ...edge, kind: 'invokes' })).toEqual({ note: 'run as a callback' });
+    expect(describeCall({ ...edge, kind: 'then' })).toEqual({
+      note: 'run when the promise settles',
+    });
+    expect(describeCall({ ...edge, kind: 'event', via: 'signup' })).toEqual({
+      note: 'run on the signup event',
+    });
+  });
+
+  it('says plainly when the target is unknown', () => {
+    expect(describeCall({ ...edge, kind: 'dynamic' })).toEqual({
+      note: "can't tell what this runs",
+    });
   });
 });

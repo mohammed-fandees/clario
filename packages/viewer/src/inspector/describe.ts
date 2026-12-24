@@ -11,7 +11,8 @@ export interface ReceivedRow {
 export interface RelatedNode {
   nodeId: string;
   name: string;
-  line: number | undefined;
+  /** Every line the call is made from. */
+  lines: number[];
   await: boolean;
 }
 
@@ -25,6 +26,8 @@ export interface NodeDetails {
   /** Calls this node makes on the path, in order. */
   calls: RelatedNode[];
   callers: RelatedNode[];
+  /** The call that brought the path here. */
+  from: RelatedNode | undefined;
   /** Lines in this node's own code where those calls happen. */
   callLines: Set<number>;
   source: { file: string; span: SourceSpan } | undefined;
@@ -32,6 +35,35 @@ export interface NodeDetails {
 }
 
 const PACKAGE_PREFIX = /^(pkg|unresolved):/;
+
+/** What a step hands over, or why there is nothing to show. */
+export function describeCall(edge: CgraphEdge): { args?: string; note?: string } {
+  switch (edge.kind) {
+    case 'invokes':
+      return { note: 'run as a callback' };
+    case 'then':
+      return { note: 'run when the promise settles' };
+    case 'event':
+      return { note: `run on the ${edge.via ?? 'same'} event` };
+    case 'dynamic':
+      return { note: "can't tell what this runs" };
+    default: {
+      const args = (edge.args ?? []).map((arg) => arg.expr).join(', ');
+      return args ? { args } : { note: 'no arguments' };
+    }
+  }
+}
+
+/** The same function called from several lines is one entry. */
+function groupCalls(items: readonly RelatedNode[]): RelatedNode[] {
+  const byNode = new Map<string, RelatedNode>();
+  for (const item of items) {
+    const known = byNode.get(item.nodeId);
+    if (!known) byNode.set(item.nodeId, { ...item, lines: [...item.lines] });
+    else known.lines.push(...item.lines.filter((line) => !known.lines.includes(line)));
+  }
+  return [...byNode.values()];
+}
 
 const ENTRY_SOURCE: Partial<Record<CgraphAction['trigger']['kind'], string>> = {
   http: 'from the request',
@@ -74,7 +106,7 @@ export function describeNode(
   const related = (edge: CgraphEdge, id: string): RelatedNode => ({
     nodeId: id,
     name: nameOnPath(index, action, id),
-    line: edge.at?.[0],
+    lines: edge.at ? [edge.at[0]] : [],
     await: edge.await ?? false,
   });
 
@@ -107,11 +139,16 @@ export function describeNode(
     received: {
       heading: inEdge ? 'Received on this path' : 'Parameters',
       rows,
-      missing: isEntry ? entrySource(action) : 'not passed',
+      missing: isEntry
+        ? entrySource(action)
+        : inEdge && inEdge.kind !== 'call' && inEdge.kind !== 'new'
+          ? 'set by the code that runs it'
+          : 'not passed',
     },
-    calls,
-    callers,
-    callLines: new Set(calls.flatMap((call) => (call.line === undefined ? [] : [call.line]))),
+    calls: groupCalls(calls),
+    callers: groupCalls(callers),
+    from: inEdge && related(inEdge, inEdge.from),
+    callLines: new Set(calls.flatMap((call) => call.lines)),
     source: !external && node.span ? { file: node.module, span: node.span } : undefined,
     packageName: external ? node.module.replace(PACKAGE_PREFIX, '') : undefined,
   };

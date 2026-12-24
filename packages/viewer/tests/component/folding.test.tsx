@@ -64,6 +64,17 @@ describe('a long path', () => {
     await expect.poll(glides).toBe(true);
   });
 
+  it('shows in the Path list who calls whom, and opens a function from there', async () => {
+    await open();
+    await page.getByRole('tab', { name: /^Path/ }).click();
+    const list = page.getByRole('list', { name: 'Path' });
+    await list.getByRole('button', { name: 'Show 10 calls from service0' }).click();
+    await expect.poll(async () => (await list.getByRole('listitem').all()).length).toBe(16);
+    const depth = (i: number) =>
+      list.getByRole('listitem').nth(i).element().getAttribute('data-depth');
+    expect([0, 1, 2, 12].map(depth)).toEqual(['0', '1', '2', '1']);
+  });
+
   it('swaps the ticks for a slider once they would be too small to hit', async () => {
     await open();
     expect(document.querySelectorAll('[data-tick]').length).toBe(6);

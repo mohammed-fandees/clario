@@ -13,10 +13,14 @@ interface FoldButtonProps {
   onToggle: () => void;
 }
 
+export const foldLabel = (name: string, callees: number, open: boolean): string =>
+  open
+    ? `Hide the calls from ${name}`
+    : `Show ${callees} ${callees === 1 ? 'call' : 'calls'} from ${name}`;
+
 /** Sits on the lower edge of a card, where its calls leave from. */
 export function FoldButton({ name, callees, open, box, onToggle }: FoldButtonProps) {
-  const calls = `${callees} ${callees === 1 ? 'call' : 'calls'}`;
-  const label = open ? `Hide the calls from ${name}` : `Show ${calls} from ${name}`;
+  const label = foldLabel(name, callees, open);
   return (
     <button
       type="button"

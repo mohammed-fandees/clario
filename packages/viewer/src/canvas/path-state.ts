@@ -14,6 +14,8 @@ export interface PathProgress {
   stepEdges: CgraphEdge[];
   /** How many calls each step stands for; above 1 when the same call repeats back to back. */
   repeats: number[];
+  /** How many calls deep each step is. */
+  depths: number[];
   /** The 1-based step every edge of the path belongs to, repeated calls included. */
   stepOfEdge: Map<string, number>;
   /** The 1-based step that first reaches each node. */
@@ -47,6 +49,7 @@ export function pathProgress(
     currentEdge,
     stepEdges,
     repeats: steps.map((s) => s.count),
+    depths: steps.map((s) => s.depth),
     stepOfEdge,
     stepOf,
   };
