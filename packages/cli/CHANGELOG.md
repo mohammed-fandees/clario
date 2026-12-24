@@ -1,5 +1,12 @@
 # clario
 
+## 0.10.1
+
+### Patch Changes
+
+- d084872: What each kind of edge means is described once, in `edgeBehavior` of `@clario/schema`, and the CLI, the engine and the viewer read it from there. Maps stay the same. A map from a newer Clario with an edge kind this version doesn't know now follows it only where a path lists it. `FOLLOWED_EDGE_KINDS` is gone from `@clario/core`.
+- 7aea020: A package whose types are installed separately goes by its own name: `@types/express` is `express`. Before, a TypeScript project with `@types/express` installed got no Express routes at all.
+
 ## 0.10.0
 
 ### Minor Changes
