@@ -26,7 +26,7 @@ clario/
 │  ├─ schema/           @clario/schema      JSON Schema, TS types, validator, migrations
 │  ├─ core/             @clario/core        IR, linker, passes (entries, features, slicing, noise, impact), serializer
 │  ├─ lang-js/          @clario/lang-js     JS + TS adapter (TypeScript Compiler API)
-│  ├─ detectors/        @clario/detectors   framework entry detectors (express, fastify, next, commander, node-bin…)
+│  ├─ detectors/        @clario/detectors   plugins: what Clario knows about each library (express, commander, events, node-bin…)
 │  ├─ cli/              clario              binary: scan, view, query, impact, context, validate
 │  ├─ viewer/           @clario/viewer      React app, built to static assets; shipped inside the CLI
 │  ├─ host-bridge/      @clario/host-bridge viewer <-> host contract (browser server, VS Code webview)
@@ -73,8 +73,8 @@ discover ─► extract (adapter) ─► link ─► enrich ─► derive ─►
 | **discover** | cli | file list + content hashes | respects every `.gitignore` (each below its own folder) and the config's include/exclude. Skips `node_modules`, `.git`, `coverage` and tool folders silently; skips `dist`, `build`, `out`, `test`, `tests` and `fixtures` only beside a `package.json`, and says which folders it skipped |
 | **extract** | adapter | `FileFacts` (symbols, call sites, imports, exports, emitter usage) | per file, cacheable by content hash |
 | **link** | core | `Graph` with resolved call edges | uses adapter's `resolveSymbol` for cross-module targets |
-| **enrich** | core + adapter hints | callback, promise, event edges | each tagged `confidence` |
-| **derive** | core + detectors | entries, actions, features, noise tags, ordered steps | pure functions over `Graph` |
+| **plugins** | detectors | library edges (events), entries | a plugin can take back the adapter's guess about a call it knows |
+| **derive** | core | actions, features, noise tags, ordered steps | pure functions over `Graph` |
 | **emit** | core | `.cgraph` JSON | sorted keys, stable IDs, validated against schema before write |
 
 ### Adapter contract (in `@clario/core`)
@@ -94,11 +94,6 @@ export interface AnalysisResult {
 
 export function assembleGraph(results: AnalysisResult | AnalysisResult[]): Graph;
 
-export interface EntryDetector {
-  readonly id: string;                       // "express"
-  appliesTo(project: ProjectInfo): boolean;  // e.g. dependency present in package.json
-  detect(graph: ReadonlyGraph, facts: FactIndex): DetectedEntry[];
-}
 ```
 
 An adapter analyzes the whole project in one call. For the JS adapter that means one TypeScript program and one checker, so resolving a call across files costs nothing extra. `assembleGraph` merges the results of several adapters, sorts everything into file order, gives each edge its content-hash id, and rejects dangling endpoints or duplicates with a `GraphError` that lists every problem. Per-file caching belongs on top of `analyze` once real projects show it's needed.
@@ -143,7 +138,7 @@ Rules behind the IDs:
 
 ### 4.2 Calls and indirect calls
 
-Implemented in `@clario/lang-js` (`analyzeProject`); `packages/lang-js/tests/link.test.ts` is the specification.
+Implemented in `@clario/lang-js` (`analyzeProject`); `packages/lang-js/tests/link.test.ts` is the specification. The two rows about events come from the `events` plugin (4.4).
 
 | Pattern | Edge | Confidence |
 |---|---|---|
@@ -183,12 +178,33 @@ Bundler aliases only affect module resolution: calls made through an alias that 
 
 Computed specifiers (``import(`./${name}.js`)``, `require(path)`) are skipped here; they become `dynamic` edges in M4.
 
-### 4.4 Entry points (detectors)
+### 4.4 Plugins: libraries and entry points
 
-Implemented in `@clario/detectors` (`detectEntries`). Detectors never see syntax. Each adapter also returns `calls`: every call site as a language-neutral fact, with the following parts:
+Everything Clario knows about one library sits in one file of `packages/detectors/src/plugins`. `lang-js` reads the language and `core` works on the graph; neither names a library.
+
+```ts
+export interface Plugin {
+  readonly id: string;                         // "express"
+  readonly packages?: readonly string[];       // runs when a scanned file imports one; left out, always
+  link?(input: LinkInput): Links;              // edges it knows about, and calls it claims
+  detect?(input: DetectInput): DetectedEntry[];  // where execution starts
+}
+```
+
+- **`link`** runs first, for all plugins. When a call hands a function to code outside the project, the adapter guesses that the caller runs it (an `invokes` edge) and lists it in the call's `handed`. A plugin that knows better *claims* the call, or one argument of it: the guess is taken back and the plugin's own edges take its place. Calls nobody claims keep the guess, so an unknown library still works.
+- **`detect`** runs after that, on the finished graph.
+- A plugin is chosen by imports, not by `package.json`, so an app inside a monorepo is read the same from the root.
+- Plugins never import each other. What they share is in `packages/detectors/src/facts`; `tooling/workspace-check` enforces this.
+- Promises (`then`, `Promise.all`) are part of the language and stay in `lang-js`.
+
+To support a library: add its file, list it in `PLUGINS` (`run.ts`), and add a fixture. If that isn't enough, the contract is missing something, and that is what should change.
+
+Plugins never see syntax. Each adapter also returns `calls`: every call site as a language-neutral fact, with the following parts:
 
 - `callee` and `method`.
 - `target`: the resolved node, e.g. `pkg:express#Router`.
+- `receiverType`: the declared type of the object a method is called on, when known.
+- `handed`: the functions it hands over that nothing in the project is seen running.
 - `receiver` and `args`, as `ValueRef`s:
   - `binding`: a variable, named by where it is declared and carrying its initializer.
   - `package`: a package export used as is.
@@ -202,11 +218,12 @@ A name is followed to what it was set to: a variable, an object or class propert
 
 So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` call on a variable created by `pkg:express#Router`", whatever the language.
 
-| Detector | Applies when | Finds | Trigger |
+| Plugin | Applies when | Finds | Trigger |
 |---|---|---|---|
+| `events` | always | no entries; the `event` edges between `emit` and `on` (4.2) | — |
 | `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
-| `express` | depends on `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
-| `commander` | depends on `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
+| `express` | a file imports `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
+| `commander` | a file imports `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
 | `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs`. A file that merely calls a function at its top level is not guessed to be one | `bin`, `command` = the file name without extension |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found; a guess that top-level code runs one is not a caller | `export` |
 
@@ -216,9 +233,9 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 
 A function with four parameters given to `use` is an error handler and gets an action of its own, `on error`. Any other function given to `use` that no route comes after answers requests itself (a 404 page, a GraphQL endpoint) and becomes `ALL <path>`. A path nobody can tell is shown as written.
 
-Detectors run in that order, and each sees what earlier ones found. Planned next: `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`), `yargs`, `dom-events` (phase 2).
+Plugins run in that order, and each sees what earlier ones found. Planned next: `react`, `react-router`, `react-query`; later `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`) and `yargs`.
 
-Detector unit tests use hand-written facts, so they stay language-neutral. `tooling/integration` runs the real pipeline (lang-js → `assembleGraph` → `detectEntries`) on the `fixtures/js/detect-*` projects.
+Plugin unit tests use hand-written facts, so they stay language-neutral. `tooling/integration` runs the real pipeline (lang-js → `assembleGraph` → `runPlugins`) on the `fixtures/js/detect-*` projects.
 
 ### 4.5 Features, slicing and noise
 

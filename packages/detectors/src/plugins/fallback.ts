@@ -1,4 +1,4 @@
-import type { DetectedEntry, EntryDetector } from '@clario/core';
+import type { DetectedEntry, Plugin } from '@clario/core';
 import type { CgraphEdge } from '@clario/schema';
 
 /** `module.exports.parse` is the export named `parse`; the prefix is how CommonJS spells it. */
@@ -9,9 +9,8 @@ const isGuessAtTopLevel = (edge: CgraphEdge): boolean =>
   edge.confidence === 'guess' && edge.from.endsWith('#<module>');
 
 /** Exported functions and methods nothing else in the project calls: the public API. */
-export const fallback: EntryDetector = {
+export const fallback: Plugin = {
   id: 'fallback',
-  appliesTo: () => true,
   detect({ graph, found }) {
     const reached = new Set(
       graph.edges

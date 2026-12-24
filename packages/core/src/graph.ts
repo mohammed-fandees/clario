@@ -41,9 +41,7 @@ export function assembleGraph(results: AnalysisResult | readonly AnalysisResult[
   for (const edge of drafts) {
     for (const end of [edge.from, edge.to]) {
       if (!nodeIds.has(end)) {
-        problems.push(
-          `edge ${edge.from} -> ${edge.to} at ${site(edge)} points to unknown node "${end}"`,
-        );
+        problems.push(unknownEnd(edge, end));
       }
     }
   }
@@ -56,12 +54,35 @@ export function assembleGraph(results: AnalysisResult | readonly AnalysisResult[
   };
 }
 
-/** The graph with more edges. Every edge gets its id again, since a new one can share a prefix. */
-export function withEdges(graph: Graph, added: readonly EdgeDraft[]): Graph {
-  if (added.length === 0) return graph;
-  const drafts = graph.edges.map(({ id: _, ...draft }): EdgeDraft => draft);
-  return { ...graph, edges: withIds([...drafts, ...added]).sort(compareEdges) };
+/**
+ * The graph with some edges taken out and others put in; an edge it already has is not repeated.
+ * Every edge gets its id again, since a new one can share a prefix.
+ */
+export function changeEdges(
+  graph: Graph,
+  added: readonly EdgeDraft[],
+  removed: ReadonlySet<CgraphEdge> = new Set(),
+): Graph {
+  if (added.length === 0 && removed.size === 0) return graph;
+  const nodeIds = new Set(graph.nodes.map((node) => node.id));
+  const drafts = new Map<string, EdgeDraft>();
+  for (const edge of graph.edges) {
+    if (removed.has(edge)) continue;
+    const { id: _, ...draft } = edge;
+    drafts.set(edgeKey(draft), draft);
+  }
+  const problems: string[] = [];
+  for (const edge of added) {
+    const missing = [edge.from, edge.to].find((id) => !nodeIds.has(id));
+    if (missing !== undefined) problems.push(unknownEnd(edge, missing));
+    if (!drafts.has(edgeKey(edge))) drafts.set(edgeKey(edge), edge);
+  }
+  if (problems.length > 0) throw new GraphError(problems);
+  return { ...graph, edges: withIds([...drafts.values()]).sort(compareEdges) };
 }
+
+const unknownEnd = (edge: EdgeDraft, end: string): string =>
+  `edge ${edge.from} -> ${edge.to} at ${site(edge)} points to unknown node "${end}"`;
 
 const byId = (a: { id: string }, b: { id: string }): number => compare(a.id, b.id);
 

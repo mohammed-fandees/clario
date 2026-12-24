@@ -5,6 +5,7 @@ import {
   findBoundaryViolations,
   findConventionViolations,
   findEdgeKindChecks,
+  findPluginImports,
   loadSources,
   loadWorkspacePackages,
   type WorkspacePackage,
@@ -156,6 +157,18 @@ describe('findEdgeKindChecks', () => {
   });
 });
 
+describe('findPluginImports', () => {
+  it('allows packages and shared facts, and nothing of another plugin or the runner', () => {
+    const text = [
+      "import type { Plugin } from '@clario/core';",
+      "import { settle } from '../facts/values.ts';",
+      "import { express } from './express.ts';",
+      "import { PLUGINS } from '../run.ts';",
+    ].join('\n');
+    expect(findPluginImports(text)).toEqual(['./express.ts', '../run.ts']);
+  });
+});
+
 describe('this repository', () => {
   const packages = loadWorkspacePackages();
   const published = packages.filter((pkg) => pkg.dir.startsWith('packages/'));
@@ -171,6 +184,12 @@ describe('this repository', () => {
       findEdgeKindChecks(text).map((line) => `${file}:${line}`),
     );
     expect(found).toEqual([]);
+  });
+
+  it('keeps every plugin on its own', () => {
+    const plugins = [...loadSources('detectors')].filter(([file]) => file.includes('/plugins/'));
+    expect(plugins.length).toBeGreaterThan(0);
+    for (const [file, text] of plugins) expect([file, findPluginImports(text)]).toEqual([file, []]);
   });
 
   it('maps every package under packages/ in the architecture', () => {

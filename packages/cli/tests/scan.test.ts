@@ -56,6 +56,18 @@ describe('clario scan', () => {
     expect(nodes.map((node: { id: string }) => node.id)).toContain('pkg:express#default');
   });
 
+  it('finds the routes of an app inside a monorepo scanned from its root', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"root","private":true,"workspaces":["apps/*"]}',
+      'apps/api/package.json': '{"name":"api","dependencies":{"express":"^5.0.0"}}',
+      'apps/api/src/app.js':
+        "import express from 'express';\nconst app = express();\napp.get('/users', (req, res) => res.end());\n",
+    });
+    expect((await clario(['scan'], { cwd: dir })).code).toBe(0);
+    const { actions } = JSON.parse(read(dir));
+    expect(actions.map((action: { name: string }) => action.name)).toEqual(['GET /users']);
+  });
+
   it('scans the folder it is given and writes the file there', async () => {
     const dir = copyFixture('express-auth');
     const result = await clario(['scan', dir], { cwd: join(dir, 'src') });

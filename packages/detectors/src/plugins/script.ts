@@ -1,13 +1,12 @@
-import type { DetectedEntry, EntryDetector } from '@clario/core';
+import type { DetectedEntry, Plugin } from '@clario/core';
 
 /** A script is named after its file: `scripts/migrate.mjs` is `migrate`. */
 const commandOf = (module: string): string =>
   (module.split('/').pop() ?? module).replace(/\.[^.]+$/, '');
 
 /** Files that are programs by their own account (a shebang or a main-module check) start at their top level. */
-export const script: EntryDetector = {
+export const script: Plugin = {
   id: 'script',
-  appliesTo: () => true,
   detect({ graph, programs = [], found }) {
     const nodeIds = new Set(graph.nodes.map((node) => node.id));
     const known = new Set(found.map((entry) => entry.node));

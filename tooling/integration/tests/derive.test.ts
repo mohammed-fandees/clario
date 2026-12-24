@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assembleGraph, type DeriveOptions, derive, impact, type PackageInfo } from '@clario/core';
-import { detectEntries } from '@clario/detectors';
+import { runPlugins } from '@clario/detectors';
 import { jsAdapter } from '@clario/lang-js';
 import { type CgraphDocument, parseCgraph } from '@clario/schema';
 import { describe, expect, it } from 'vitest';
@@ -24,8 +24,11 @@ const documentOf = (name: string, options?: DeriveOptions): CgraphDocument => {
   const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageInfo;
   const files = listSources(root);
   const result = jsAdapter.analyze({ root, files });
-  const graph = assembleGraph(result);
-  const entries = detectEntries({ graph, calls: result.calls, packageJson });
+  const { graph, entries } = runPlugins({
+    graph: assembleGraph(result),
+    calls: result.calls,
+    packageJson,
+  });
   const derived = derive({ graph, entries, ...(options ? { options } : {}) });
 
   return {

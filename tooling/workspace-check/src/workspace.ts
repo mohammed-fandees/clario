@@ -139,6 +139,13 @@ export function findEdgeKindChecks(text: string): number[] {
   return text.split('\n').flatMap((line, i) => (EDGE_KIND_CHECK.test(line) ? [i + 1] : []));
 }
 
+/** Imports that tie one plugin to another; what they share belongs in `facts/`. */
+export function findPluginImports(text: string): string[] {
+  return [...text.matchAll(/from '(\.{1,2}\/[^']+)'/g)]
+    .map((match) => match[1] as string)
+    .filter((path) => !path.startsWith('../facts/'));
+}
+
 export function loadSources(packageName: string, root: string = REPO_ROOT): Map<string, string> {
   const folder = join(root, 'packages', packageName, 'src');
   const files = readdirSync(folder, { recursive: true, encoding: 'utf8' });

@@ -1,4 +1,4 @@
-import type { DetectedEntry, EntryDetector, Graph } from '@clario/core';
+import type { DetectedEntry, Graph, Plugin } from '@clario/core';
 
 /**
  * The first `<module>` node a file leads to: its own, else the one in the project files it imports,
@@ -26,9 +26,8 @@ function startOf(file: string, graph: Graph, nodeIds: ReadonlySet<string>): stri
 }
 
 /** Each `bin` in package.json starts at the top level of its file. */
-export const nodeBin: EntryDetector = {
+export const nodeBin: Plugin = {
   id: 'node-bin',
-  appliesTo: (packageJson) => packageJson?.bin !== undefined,
   detect({ graph, packageJson }) {
     const bin = packageJson?.bin;
     if (bin === undefined) return [];

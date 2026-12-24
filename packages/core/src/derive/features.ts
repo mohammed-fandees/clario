@@ -1,5 +1,5 @@
 import type { CgraphFeature } from '@clario/schema';
-import type { Trigger } from '../detector.ts';
+import type { Trigger } from '../plugin.ts';
 
 /** A config override: actions matching any pattern belong to the named feature. */
 export interface FeatureRule {

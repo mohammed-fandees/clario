@@ -236,28 +236,6 @@ describe('analyzeProject: promise chains', () => {
   });
 });
 
-describe('analyzeProject: events', () => {
-  const { edge, edgesFrom } = analyze('link-events');
-
-  it('pairs emit with on by event name: likely when both receivers have the same type', () => {
-    const event = edge('src/main.js#signup', 'src/listeners.js#onSignup', 'event');
-    expect(event).toMatchObject({ via: 'signup', confidence: 'likely' });
-  });
-
-  it('falls back to a guess when the emitter type is unknown', () => {
-    const event = edge('src/main.js#tick', 'src/listeners.js#onTick', 'event');
-    expect(event).toMatchObject({ via: 'tick', confidence: 'guess' });
-  });
-
-  it('never pairs emitters of two different known types', () => {
-    expect(edgesFrom('src/main.js#signup').filter((e) => e.kind === 'event')).toHaveLength(1);
-  });
-
-  it('never pairs different event names', () => {
-    expect(edgesFrom('src/main.js#tick').filter((e) => e.kind === 'event')).toHaveLength(1);
-  });
-});
-
 describe('analyzeProject: dynamic calls', () => {
   const { edge, node } = analyze('link-dynamic');
 
@@ -280,7 +258,7 @@ describe('analyzeProject: dynamic calls', () => {
 });
 
 describe('analyzeProject: functions handed to code outside the project', () => {
-  const { edge, edgesFrom, source } = analyze('link-handed-over');
+  const { edge, edgesFrom, source, result } = analyze('link-handed-over');
   const show = 'src/main.js#show';
   const invoked = (from: string) =>
     edgesFrom(`src/main.js#${from}`)
@@ -325,12 +303,13 @@ describe('analyzeProject: functions handed to code outside the project', () => {
     expect(edge('src/own.js#relay', show, 'invokes').confidence).toBe('likely');
   });
 
-  it('guesses that a listener runs when nothing in the project emits its event', () => {
-    expect(invoked('listening')).toEqual([[show, 'guess']]);
-  });
-
-  it('does not run a listener that is being removed', () => {
-    expect(invoked('cleanup')).toEqual([]);
+  it('reports what a call hands over, for a plugin that knows better than the guess', () => {
+    const removing = result.calls.find((site) => site.method === 'off');
+    expect(removing?.handed).toMatchObject([{ node: show, argument: 1 }]);
+    expect(invoked('cleanup')).toEqual([
+      [show, 'likely'],
+      [show, 'likely'],
+    ]);
   });
 });
 
