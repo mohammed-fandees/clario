@@ -1,0 +1,307 @@
+import type { EdgeDraft } from '@clario/core';
+import ts from 'typescript';
+import { unwrap } from './extract.ts';
+import { Implementations } from './implementations.ts';
+import { languageOf } from './languages.ts';
+import type { Project } from './project.ts';
+import {
+  calleeName,
+  importOrigin,
+  isConstObject,
+  MODULE_INIT,
+  position,
+  requiredModule,
+} from './syntax.ts';
+
+type Confidence = EdgeDraft['confidence'];
+
+export type Target =
+  | { kind: 'project'; id: string; confidence: Confidence }
+  | { kind: 'external'; module: string; path: string; confidence: Confidence };
+
+/** What the names in a project stand for: a function of its own, or something from a package. */
+export class Names {
+  readonly checker: ts.TypeChecker;
+  /** The syntax behind each function, by node id. */
+  readonly declarationsById = new Map<string, ts.Node>();
+  /** Module ids by file name, for the scanned files only. */
+  readonly moduleOfFile = new Map<string, string>();
+  private readonly typeNames = new Map<ts.Symbol, string>();
+  private readonly implementations: Implementations;
+
+  constructor(
+    private readonly project: Project,
+    readonly declarations: ReadonlyMap<ts.Node, string>,
+  ) {
+    this.checker = project.checker;
+    for (const [declaration, id] of declarations) this.declarationsById.set(id, declaration);
+    for (const id of project.ids) this.moduleOfFile.set(project.sourceFile(id).fileName, id);
+    this.implementations = new Implementations(this.checker, () =>
+      project.ids.map((id) => project.sourceFile(id)),
+    );
+  }
+
+  /** What a callee expression calls: a project function, a package export, or nothing known. */
+  resolveCallee(callee: ts.Expression, isNew: boolean, moduleId: string): Target | null {
+    const required = requiredModule(callee);
+    if (required) {
+      const exported = this.requiredSymbol(required);
+      const id = exported && this.functionOfSymbol(exported, isNew);
+      if (id) return { kind: 'project', id, confidence: 'certain' };
+      return this.externalModule(required, callee);
+    }
+    const nameNode = calleeName(callee);
+    if (!nameNode) return null;
+    const symbol = this.checker.getSymbolAtLocation(nameNode);
+    const id = symbol ? this.functionOfSymbol(symbol, isNew) : null;
+    if (id) return { kind: 'project', id, confidence: this.confidenceOf(callee, moduleId) };
+    return this.externalTarget(callee);
+  }
+
+  /**
+   * Where a call leads when its name alone doesn't say: the function its type was inferred from,
+   * the classes that implement a declared method, or the package that made the object.
+   */
+  indirectTargets(callee: ts.Expression, isNew: boolean): Target[] {
+    if (isNew || !calleeName(callee)) return [];
+    const declared = this.checker
+      .getTypeAtLocation(callee)
+      .getCallSignatures()
+      .flatMap((signature) => signature.declaration ?? []);
+    for (const declaration of declared) {
+      const id = this.declarations.get(declaration);
+      if (id) return [{ kind: 'project', id, confidence: 'likely' }];
+    }
+    const name = calleeName(callee);
+    const members = name ? (this.checker.getSymbolAtLocation(name)?.declarations ?? []) : [];
+    const ids = new Set(
+      [...members, ...declared].flatMap((member) =>
+        this.implementations
+          .of(member as ts.Declaration)
+          .flatMap((item) => this.functionOfDeclaration(item, false) ?? []),
+      ),
+    );
+    if (ids.size > 0) {
+      const confidence = ids.size === 1 ? 'likely' : 'guess';
+      return [...ids].map((id) => ({ kind: 'project', id, confidence }));
+    }
+    const made = this.instanceTarget(callee);
+    return made ? [made] : [];
+  }
+
+  /** A function given as a value: an inline function or a name that refers to one. */
+  functionTarget(expression: ts.Expression): string | null {
+    const value = unwrap(expression);
+    const inline = this.declarations.get(value);
+    if (inline) return inline;
+    const nameNode = calleeName(value);
+    if (!nameNode) return null;
+    const symbol = this.checker.getSymbolAtLocation(nameNode);
+    return symbol ? this.functionOfSymbol(symbol, false) : null;
+  }
+
+  /** The node id of the function a symbol stands for, following imports and object shorthand. */
+  functionOfSymbol(symbol: ts.Symbol, isNew: boolean): string | null {
+    const resolved =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    for (const declaration of resolved.declarations ?? []) {
+      const id = this.functionOfDeclaration(declaration, isNew);
+      if (id) return id;
+    }
+    return null;
+  }
+
+  private functionOfDeclaration(declaration: ts.Node, isNew: boolean): string | null {
+    const direct = this.declarations.get(declaration);
+    if (direct) return direct;
+    // A namespace import or `require` of a whole module resolves to the module itself.
+    if (ts.isSourceFile(declaration)) return null;
+    if (
+      (ts.isVariableDeclaration(declaration) ||
+        ts.isPropertyDeclaration(declaration) ||
+        ts.isPropertyAssignment(declaration)) &&
+      declaration.initializer
+    ) {
+      return this.declarations.get(unwrap(declaration.initializer)) ?? null;
+    }
+    if (ts.isShorthandPropertyAssignment(declaration)) {
+      const value = this.checker.getShorthandAssignmentValueSymbol(declaration);
+      return value ? this.functionOfSymbol(value, isNew) : null;
+    }
+    if (ts.isExportAssignment(declaration)) {
+      return this.declarations.get(unwrap(declaration.expression)) ?? null;
+    }
+    const assignment = ts.isBinaryExpression(declaration)
+      ? declaration
+      : ts.isBinaryExpression(declaration.parent) && declaration.parent.left === declaration
+        ? declaration.parent
+        : null;
+    if (assignment && assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      return this.declarations.get(unwrap(assignment.right)) ?? null;
+    }
+    if (ts.isClassLike(declaration)) {
+      const init = declaration.members.find(ts.isConstructorDeclaration);
+      return init ? (this.declarations.get(init) ?? null) : null;
+    }
+    return null;
+  }
+
+  /** Calls into a package: `bcrypt.compare` from `import bcrypt from 'bcrypt'` is `pkg:bcrypt#compare`. */
+  externalTarget(callee: ts.Expression): Target | null {
+    const chain: string[] = [];
+    let root = callee;
+    while (ts.isPropertyAccessExpression(root)) {
+      chain.unshift(root.name.text);
+      root = unwrap(root.expression);
+    }
+    if (!ts.isIdentifier(root)) return null;
+    const symbol = this.checker.getSymbolAtLocation(root);
+    const origin = symbol ? importOrigin(symbol) : null;
+    if (!origin) return null;
+    const module = this.project.resolveSpecifier(origin.specifier, root.getSourceFile().fileName);
+    if (!module.startsWith('pkg:') && !module.startsWith('unresolved:')) return null;
+    const path = origin.name === 'default' || origin.name === '*' ? chain : [origin.name, ...chain];
+    return {
+      kind: 'external',
+      module,
+      path: path.length > 0 ? path.join('.') : 'default',
+      confidence: 'certain',
+    };
+  }
+
+  /** `require('express')()`: the package itself is called. */
+  private externalModule(specifier: ts.StringLiteralLike, from: ts.Node): Target | null {
+    const module = this.project.resolveSpecifier(specifier.text, from.getSourceFile().fileName);
+    if (!module.startsWith('pkg:') && !module.startsWith('unresolved:')) return null;
+    return { kind: 'external', module, path: 'default', confidence: 'certain' };
+  }
+
+  /** What `require('./routes')` gives: the file's `module.exports`. */
+  requiredSymbol(specifier: ts.Expression): ts.Symbol | null {
+    const file = this.checker.getSymbolAtLocation(specifier);
+    return file?.exports?.get(ts.InternalSymbolName.ExportEquals) ?? null;
+  }
+
+  /**
+   * A call to something the project declares, whose code still wasn't found. Built-ins and values
+   * of unknown type are left out: there is nothing to say about them. So are plain parameters,
+   * which the callers that pass a function already account for.
+   */
+  isLostCall(callee: ts.Expression): boolean {
+    const name = calleeName(callee);
+    const symbol = name ? this.checker.getSymbolAtLocation(name) : undefined;
+    if (!symbol || symbol.flags & (ts.SymbolFlags.Alias | ts.SymbolFlags.Class)) return false;
+    const declaration = symbol.declarations?.[0];
+    if (!declaration || ts.isParameter(declaration)) return false;
+    if (!this.moduleOfFile.has(declaration.getSourceFile().fileName)) return false;
+    if (ts.isIdentifier(callee)) {
+      const variable = this.variableOf(callee);
+      if (variable && this.makerOf(variable)) return false;
+    }
+    return true;
+  }
+
+  /** The declared type of an expression, named by where it is declared so files agree. */
+  typeOf(expression: ts.Expression): string | null {
+    const symbol = this.checker.getTypeAtLocation(expression).getSymbol();
+    if (!symbol) return null;
+    const known = this.typeNames.get(symbol);
+    if (known !== undefined) return known;
+    const declaration = symbol.declarations?.[0];
+    const file = declaration?.getSourceFile();
+    const place = file ? (this.moduleOfFile.get(file.fileName) ?? file.fileName) : '';
+    const at = file && declaration ? position(file, declaration).join(':') : '';
+    const name = `${place}#${symbol.name}@${at}`;
+    this.typeNames.set(symbol, name);
+    return name;
+  }
+
+  /** The node whose code contains a syntax node: the nearest declared function, or `<module>`. */
+  ownerOf(node: ts.Node): string {
+    for (let current = node.parent; current; current = current.parent) {
+      const declared = this.declarations.get(current);
+      if (declared) return declared;
+    }
+    return `${this.moduleOf(node)}#${MODULE_INIT}`;
+  }
+
+  moduleOf(node: ts.Node): string {
+    return this.moduleOfFile.get(node.getSourceFile().fileName) as string;
+  }
+
+  /**
+   * `prisma.user.findMany()` on `const prisma = new PrismaClient()` is
+   * `pkg:@prisma/client#PrismaClient.user.findMany`.
+   */
+  private instanceTarget(callee: ts.Expression): Target | null {
+    const chain: string[] = [];
+    let root = callee;
+    while (ts.isPropertyAccessExpression(root)) {
+      chain.unshift(root.name.text);
+      root = unwrap(root.expression);
+    }
+    if (!ts.isIdentifier(root) || chain.length === 0) return null;
+    const declaration = this.variableOf(root);
+    const maker =
+      declaration && ts.isIdentifier(declaration.name) ? this.makerOf(declaration) : null;
+    if (maker?.kind !== 'external') return null;
+    const path = maker.path === 'default' ? chain : [maker.path, ...chain];
+    return { ...maker, path: path.join('.'), confidence: 'likely' };
+  }
+
+  private variableOf(identifier: ts.Identifier): ts.VariableDeclaration | null {
+    const symbol = this.checker.getSymbolAtLocation(identifier);
+    const resolved =
+      symbol && symbol.flags & ts.SymbolFlags.Alias
+        ? this.checker.getAliasedSymbol(symbol)
+        : symbol;
+    let declaration: ts.Node | undefined = resolved?.valueDeclaration;
+    while (
+      declaration &&
+      (ts.isBindingElement(declaration) ||
+        ts.isObjectBindingPattern(declaration) ||
+        ts.isArrayBindingPattern(declaration))
+    ) {
+      declaration = declaration.parent;
+    }
+    return declaration && ts.isVariableDeclaration(declaration) ? declaration : null;
+  }
+
+  /** The package call that made a variable's value: `express()`, `new Client()`, `await connect()`. */
+  private makerOf(declaration: ts.VariableDeclaration): Target | null {
+    let value = declaration.initializer && unwrap(declaration.initializer);
+    if (value && ts.isAwaitExpression(value)) value = unwrap(value.expression);
+    if (!value || !(ts.isCallExpression(value) || ts.isNewExpression(value))) return null;
+    return this.externalTarget(unwrap(value.expression));
+  }
+
+  /**
+   * Plain names, `this.x` and members of an import are what they say. A method
+   * found through an inferred receiver type is only likely in JavaScript, where
+   * nothing declares that type.
+   */
+  private confidenceOf(callee: ts.Expression, moduleId: string): Confidence {
+    if (!ts.isPropertyAccessExpression(callee) && !ts.isElementAccessExpression(callee)) {
+      return 'certain';
+    }
+    const receiver = unwrap(callee.expression);
+    if (
+      receiver.kind === ts.SyntaxKind.ThisKeyword ||
+      receiver.kind === ts.SyntaxKind.SuperKeyword
+    ) {
+      return 'certain';
+    }
+    if (ts.isIdentifier(receiver)) {
+      const symbol = this.checker.getSymbolAtLocation(receiver);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
+        const target = this.checker.getAliasedSymbol(symbol);
+        if (!(target.flags & ts.SymbolFlags.Variable)) return 'certain';
+      }
+      if (symbol && symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.ValueModule)) {
+        return 'certain';
+      }
+      if (symbol && isConstObject(symbol.valueDeclaration)) return 'certain';
+    }
+    return languageOf(moduleId) === 'typescript' ? 'certain' : 'likely';
+  }
+}

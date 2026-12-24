@@ -140,6 +140,8 @@ Rules behind the IDs:
 
 Implemented in `@clario/lang-js` (`analyzeProject`); `packages/lang-js/tests/link.test.ts` is the specification. The two rows about events come from the `events` plugin (4.4).
 
+The work is split by question: `names.ts` says what a name stands for (a project function or something from a package), `values.ts` describes each call as facts for plugins, and `link.ts` turns calls into edges. `names.ts` depends on neither of the others, and `values.ts` knows nothing of edges.
+
 | Pattern | Edge | Confidence |
 |---|---|---|
 | `add(x)`, `this.reset()`, `api.ping()`, `Clock.now()` | `call` to the declaration the checker finds, through imports, `require`, re-exports and object shorthand | certain |
