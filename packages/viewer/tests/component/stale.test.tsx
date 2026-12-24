@@ -82,6 +82,33 @@ describe('a new scan', () => {
     await expect.element(notice()).not.toBeInTheDocument();
   });
 
+  it('shows a bar while the new map loads, and takes it away after', async () => {
+    const memory = createMemoryBridge({ graph: null, sources: expressAuthSources });
+    let version = '1';
+    let release: (graph: unknown) => void = () => {};
+    await renderApp({
+      ...memory,
+      loadGraph: () =>
+        version === '1'
+          ? Promise.resolve(expressAuthGraph())
+          : new Promise((resolve) => {
+              release = resolve;
+            }),
+      mapStatus: async () => ({ ...FRESH, version }),
+    });
+    const bar = page.getByRole('progressbar', { name: 'Loading the new map' });
+    await expect
+      .element(page.getByRole('navigation', { name: 'Features' }).getByText('/auth/login'))
+      .toBeVisible();
+    await expect.element(bar).not.toBeInTheDocument();
+    version = '2';
+    comeBack();
+    await expect.element(bar).toBeInTheDocument();
+    release(rescanned());
+    await expect.element(page.getByText('after-the-scan')).toBeVisible();
+    await expect.element(bar).not.toBeInTheDocument();
+  });
+
   it('keeps the map it has when the new one is not finished, and tries again', async () => {
     const disk = await open();
     disk.graph = { half: 'written' };

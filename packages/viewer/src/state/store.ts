@@ -20,7 +20,8 @@ import { isTrail, pathOf, trailTo, type ViewMode } from '../data/views.ts';
 import { nextSpeed } from '../playback/speed.ts';
 
 export type LoadState =
-  | { status: 'loading' }
+  /** `percent` is how much of the map has arrived, when the host can tell. */
+  | { status: 'loading'; percent?: number }
   | { status: 'error'; error: LoadError }
   | { status: 'ready'; index: GraphIndex };
 
@@ -38,6 +39,8 @@ function savedMerge(): ArrowMerge {
 
 export interface ViewerState {
   load: LoadState;
+  /** A newer map is being loaded while this one stays on screen. */
+  refreshing: boolean;
   /** How the map compares with the code; null until the host has said. */
   mapStatus: MapStatus | null;
   /** The action or view whose path is shown. */
@@ -101,6 +104,9 @@ export interface ViewerState {
   requestSearchFocus: () => void;
 }
 
+/** Checking a large map holds the page up, so what it says meanwhile has to be on screen first. */
+const nextTask = () => new Promise<void>((done) => setTimeout(done));
+
 function selection(state: ViewerState) {
   const { load, selectedActionId } = state;
   if (load.status !== 'ready' || !selectedActionId) return undefined;
@@ -158,6 +164,7 @@ function reopened(state: ViewerState, open: Open): Partial<ViewerState> {
 export const createViewerStore = () =>
   createStore<ViewerState>()((set, get) => ({
     load: { status: 'loading' },
+    refreshing: false,
     mapStatus: null,
     selectedActionId: null,
     trail: NO_TRAIL,
@@ -177,7 +184,15 @@ export const createViewerStore = () =>
     async loadGraph(bridge) {
       set({ load: { status: 'loading' } });
       try {
-        const parsed = parseCgraph(await bridge.loadGraph());
+        const raw = await bridge.loadGraph((share) => {
+          const { load } = get();
+          const percent = Math.floor(share * 100);
+          if (load.status === 'loading' && load.percent !== percent) {
+            set({ load: { status: 'loading', percent } });
+          }
+        });
+        await nextTask();
+        const parsed = parseCgraph(raw);
         if (!parsed.ok) throw { issues: parsed.issues };
         const index = buildGraphIndex(parsed.document);
         const { selectedActionId, trail, viewMode } = get();
@@ -202,7 +217,12 @@ export const createViewerStore = () =>
         set({ mapStatus: status });
         return;
       }
-      const parsed = await bridge.loadGraph().then(parseCgraph, () => null);
+      set({ refreshing: true });
+      const parsed = await bridge
+        .loadGraph()
+        .then(parseCgraph)
+        .catch(() => null)
+        .finally(() => set({ refreshing: false }));
       if (!parsed?.ok) return;
       const index = buildGraphIndex(parsed.document);
       const { selectedActionId, selectedNodeId, trail, viewMode } = get();

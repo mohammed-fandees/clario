@@ -32,6 +32,8 @@ describe('startViewServer', () => {
     const server = await start();
     const res = await fetch(`${server.url}/api/graph`);
     expect(res.status).toBe(200);
+    // The viewer needs the size to say how much has arrived.
+    expect(Number(res.headers.get('content-length'))).toBeGreaterThan(0);
     expect((await readJson(res)).format).toBe('cgraph');
   });
 

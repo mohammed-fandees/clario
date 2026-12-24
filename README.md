@@ -83,6 +83,8 @@ Wrote project.cgraph: 18 functions, 2 actions, 1 feature.
 Paths reach 6 of 8 of your own functions (75%). 1 call couldn't be followed.
 ```
 
+A scan of a big project shows how far it is while it runs.
+
 Then ask about one feature:
 
 ```sh
@@ -119,7 +121,8 @@ Pick an action and its path lights up over the call graph, one call at a time, w
 each function receives. Step with <kbd>J</kbd> and <kbd>K</kbd> or the arrow keys, play it with
 <kbd>Space</kbd>, read each function's code beside the map, and press <kbd>O</kbd> to open it in
 your editor. A long path starts folded, a few levels deep: open a function with its `+` button, or a
-whole level at once. Press <kbd>/</kbd> to search: it finds
+whole level at once. A function that calls a great many shows the ten that do the most, and the rest
+behind `39 more`. Press <kbd>/</kbd> to search: it finds
 actions and any function by name, class or file, and opens the path that reaches it. When your code
 moves on after a scan, the viewer says which files changed, and it takes in a new scan by itself. Drag the edges of the side panels to make them wider or narrower. The viewer
 serves on `127.0.0.1` only, and only the files the map lists.

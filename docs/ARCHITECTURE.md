@@ -85,7 +85,7 @@ export interface LanguageAdapter {
   readonly extensions: readonly string[];    // [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]
   readonly layout: ProjectLayout;            // its manifest, the folders and files to skip, its entry module
   declarations(file: string, text: string): Declaration[];  // constants, classes… at the top of a file, for impact
-  analyze(input: ProjectInput): AnalysisResult;
+  analyze(input: ProjectInput): AnalysisResult;  // tells input.onProgress how far it is
 }
 
 export interface AnalysisResult {
@@ -349,7 +349,11 @@ viewer/
 
 **Views.** A view on a path is one card with a way in (`Open 328`), and the breadcrumb leads back out, to the step that went in. The switch on the canvas shows a path split into its views or combined, with all of them in place; the step stays on the same call. Views are listed under the page that is open, down to the one shown. Those most pages lead into, such as a dialog or a loading screen, come last under one line, `2 shared views` (`sharedViews`: on at least five of the actions that lead into views, and on a quarter of them). The address keeps the way in (`?a=view:WalkInSheet&in=act:/dashboard&in=view:QueueTodayPanel`) and the mode (`&v=combined`). A link without `in` takes the shortest way there.
 
-**Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read, and a long path opens at its start, at a size that can be read.
+**Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. A function on such a path that calls more than 12 others shows the 10 with the most calls behind them, in the order they run, and a button for the rest (`39 more`); a view counts with all it holds, and the last level brings them in. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read, and a long path opens at its start, at a size that can be read.
+
+**Layout** gives ELK the column and the order of every card, so it is told not to look for better ones (`thoroughness` 1, longest-path layering). On a real page of about 100 cards that is a fifth of the time for much the same drawing.
+
+**Waiting.** Whatever takes long enough to notice shows a bar (`shell/progress-bar.tsx`): the map being read, checked or replaced by a newer one, a path being laid out, code being loaded. It has a percentage only where one is known, which is how much of the map has arrived. ELK does not say how far it is, so there the bar just keeps moving. It appears after 300 ms.
 
 **Staleness.** On opening, on coming back to the tab and every 10 seconds while it is visible, the viewer asks the host how the map compares with the code (`mapStatus`). It lists edited, new and deleted files in the top bar, and marks code from an edited file. When the map file itself is newer, the viewer loads it and stays on the same action and step; a map that is still being written is tried again later.
 
@@ -361,6 +365,7 @@ viewer/
 
 ```ts
 export interface HostBridge {
+  loadGraph(onProgress?: (share: number) => void): Promise<unknown>;  // the raw map, telling how much has arrived
   readSource(span: SourceSpan): Promise<string>;
   mapStatus(): Promise<MapStatus>;                 // which files changed since the scan, and the map's version
   openInEditor(span: SourceSpan): Promise<void>;   // browser: vscode:// link or inline view; VS Code: reveal range
@@ -384,6 +389,8 @@ clario validate <file>       check a .cgraph file against the schema
 ```
 
 Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`, `clario <command> -h` and `clario help [command]` print the same text, with a description, examples, notes and the docs URL per command; `-v`/`--version` prints the version. Short options: `-o` (`scan --out`, `view --open`), `-p` (port), `-b` (base), `-j` (json), `-m` (markdown), `-f` (file). `clario --update` runs `npm install -g clario@latest` through an injected `Io.update` (so tests never touch npm), passes npm's output through and exits 0 on success, 1 otherwise, printing the command so the user can run it; it does not combine with other arguments. Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem, failed update), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
+
+`scan` and `impact` draw a progress bar on stderr once they have run for half a second (`packages/cli/src/progress.ts`): reading the code, following the calls, working out the paths. The analysis never yields, so the bar moves when the adapter reports (`onProgress`), not on a timer. It is wiped before anything else is printed, and it is not drawn when stderr is not a terminal, in CI, with `TERM=dumb` or with `--json`.
 
 `clario view` rules, each covered by tests in `packages/cli/tests/view`:
 

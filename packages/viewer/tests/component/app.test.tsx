@@ -21,6 +21,26 @@ describe('app shell', () => {
     await expect.element(page.getByLabelText('Features and actions')).toBeVisible();
   });
 
+  it('shows how much of the map has arrived, then that it is being checked', async () => {
+    let tell: (share: number) => void = () => {};
+    await renderApp({
+      ...bridgeFor(null),
+      loadGraph: (onProgress) => {
+        tell = onProgress ?? tell;
+        return new Promise(() => {});
+      },
+    });
+    const bar = page.getByRole('progressbar', { name: 'Reading the map' });
+    await expect.element(bar).toBeInTheDocument();
+    expect(bar.element().hasAttribute('aria-valuenow')).toBe(false);
+    tell(0.424);
+    await expect.element(bar).toHaveAttribute('aria-valuenow', '42');
+    tell(1);
+    await expect
+      .element(page.getByRole('progressbar', { name: 'Checking the map' }))
+      .toBeInTheDocument();
+  });
+
   it('lays out top bar, sidebar, canvas, timeline and inspector once loaded', async () => {
     await renderApp(bridgeFor(loginGraph()));
     await expect.element(page.getByRole('banner')).toBeVisible();

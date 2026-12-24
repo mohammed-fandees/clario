@@ -26,6 +26,35 @@ describe('createHttpBridge', () => {
     expect(calls[0]?.url).toBe('http://host:7000/api/graph');
   });
 
+  it('tells how much of the map has arrived, up to all of it', async () => {
+    const text = JSON.stringify({ filler: 'x'.repeat(5000) });
+    const body = new ReadableStream({
+      start(controller) {
+        for (const half of [text.slice(0, 1000), text.slice(1000)]) {
+          controller.enqueue(new TextEncoder().encode(half));
+        }
+        controller.close();
+      },
+    });
+    const { fetch } = recording(
+      respond(body, { headers: { 'content-length': String(text.length) } }),
+    );
+    const shares: number[] = [];
+    const graph = await createHttpBridge({ fetch }).loadGraph((share) => shares.push(share));
+    expect(graph).toEqual(JSON.parse(text));
+    expect(shares).toEqual([1000 / text.length, 1]);
+  });
+
+  it('says nothing of progress when the size is unknown, or is that of a compressed body', async () => {
+    const shares: number[] = [];
+    for (const headers of [{}, { 'content-length': '1', 'content-encoding': 'gzip' }]) {
+      const { fetch } = recording(respond('{"a":1}', { headers: headers as HeadersInit }));
+      const graph = await createHttpBridge({ fetch }).loadGraph((share) => shares.push(share));
+      expect(graph).toEqual({ a: 1 });
+    }
+    expect(shares).toEqual([]);
+  });
+
   it('asks how the map compares with the code', async () => {
     const status = { version: '1', changed: ['src/a.js'], added: [], removed: [] };
     const { calls, fetch } = recording(respond(JSON.stringify(status)));

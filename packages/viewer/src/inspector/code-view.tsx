@@ -1,4 +1,5 @@
 import type { SourceSpan } from '@clario/schema';
+import { ProgressBar } from '../shell/progress-bar.tsx';
 import { useCode } from './use-code.ts';
 
 interface CodeViewProps {
@@ -11,7 +12,14 @@ interface CodeViewProps {
 export function CodeView({ file, span, callLines }: CodeViewProps) {
   const code = useCode(file, span);
 
-  if (code.status === 'loading') return <p className="m-0 text-[13px] text-muted">Loading code…</p>;
+  if (code.status === 'loading') {
+    return (
+      <div className="flex flex-col gap-2 text-[13px] text-muted">
+        <p className="m-0">Loading code…</p>
+        <ProgressBar label="Loading code" className="appear-late w-40" />
+      </div>
+    );
+  }
   if (code.status === 'error') {
     return <p className="m-0 text-[13px] text-muted">Couldn't load this code.</p>;
   }

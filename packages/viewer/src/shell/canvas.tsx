@@ -14,6 +14,7 @@ import { allOf, OPEN_LIMIT } from '../data/folding.ts';
 import { pathSteps } from '../data/steps.ts';
 import { pathOf, viewsIn } from '../data/views.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
+import { ProgressBar } from './progress-bar.tsx';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -156,9 +157,10 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
         </p>
       )}
       {action && !ready && !failed && (
-        <p className="absolute inset-0 m-0 grid place-items-center px-6 text-center text-[13px] text-muted">
-          Laying out the path…
-        </p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted">
+          <p className="m-0">Laying out the path…</p>
+          <ProgressBar label="Laying out the path" className="appear-late w-40" />
+        </div>
       )}
       {ready && attempt?.key !== key && <Drawing />}
       {failed && (
@@ -289,12 +291,12 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
 
 /** Shown only when a drawing takes long enough to wonder about. */
 const Drawing = () => (
-  <p
-    role="status"
-    className="appear-late absolute bottom-3 left-1/2 m-0 -translate-x-1/2 rounded-full border border-line bg-surface px-3 py-1 text-[12px] text-muted"
-  >
-    Laying out the path…
-  </p>
+  <div className="appear-late absolute bottom-3 left-1/2 flex -translate-x-1/2 flex-col gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-[12px] text-muted">
+    <p role="status" className="m-0">
+      Laying out the path…
+    </p>
+    <ProgressBar label="Laying out the path" />
+  </div>
 );
 
 const PATH_BUTTON =

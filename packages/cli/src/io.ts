@@ -5,6 +5,8 @@ export interface Io {
   now: () => Date;
   out: (text: string) => void;
   err: (text: string) => void;
+  /** Set when a person is watching stderr: where a progress bar can be drawn and wiped. */
+  terminal?: { columns: number; write: (text: string) => void } | undefined;
   /** Aborted when the user stops a long-running command such as `view`. */
   signal?: AbortSignal | undefined;
   /** Installs the latest clario and resolves with the exit code, for `clario --update`. */
