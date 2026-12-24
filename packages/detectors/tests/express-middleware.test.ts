@@ -6,7 +6,7 @@ import { binding, call, fn, graphOf, node, str } from './helpers.ts';
 
 const app = binding('app', call({ callee: 'express', target: 'pkg:express#default' }));
 const router = (name: string) =>
-  binding(name, call({ callee: 'Router', target: 'pkg:express#Router' }));
+  binding(name, call({ callee: 'Router', module: `src/${name}.js`, target: 'pkg:express#Router' }));
 const list = (...items: ValueRef[]): ValueRef => ({ kind: 'list', items });
 const parameter = (id: string, index = 0): ValueRef => ({ kind: 'parameter', node: id, index });
 
