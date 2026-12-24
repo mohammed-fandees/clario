@@ -43,6 +43,26 @@ describe('groupFeatures: route prefix', () => {
     ]);
   });
 
+  it('looks past a parameter in front, such as a language or a tenant', () => {
+    const at = 'src/app/[locale]/dashboard/page.tsx';
+    const features = groupFeatures([
+      http('GET', '/:locale/dashboard/bookings', at),
+      http('GET', '/:locale/admin', at),
+    ]);
+    expect(features.map((feature) => feature.id)).toEqual(['feat:admin', 'feat:dashboard']);
+  });
+
+  it('never names a feature after a folder that stands for a parameter', () => {
+    const inFolder = (command: string, folder: string) =>
+      cli(command, `src/app/[locale]/${folder}/view.tsx`);
+    const actions = [inFolder('a', 'dashboard'), inFolder('b', 'admin'), cli('c', 'src/lib/db.ts')];
+    expect(groupFeatures(actions).map((feature) => feature.id)).toEqual([
+      'feat:admin',
+      'feat:dashboard',
+      'feat:db',
+    ]);
+  });
+
   it('falls back to the directory for a route with no usable prefix', () => {
     const features = groupFeatures([
       http('GET', '/', 'src/health/ping.js'),

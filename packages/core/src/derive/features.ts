@@ -95,8 +95,8 @@ function routePrefix(path: string | undefined): string | undefined {
   const segment = path
     ?.split('/')
     .filter(Boolean)
-    .find((part) => part !== 'api' && !/^v\d+$/.test(part));
-  return segment && !/^[:{*]/.test(segment) ? slug(segment) || undefined : undefined;
+    .find((part) => part !== 'api' && !/^(?:v\d+$|[:{*])/.test(part));
+  return segment ? slug(segment) || undefined : undefined;
 }
 
 const dirsOf = (module: string): string[] => module.split('/').slice(0, -1);
@@ -111,12 +111,13 @@ function commonDirs(actions: readonly ActionInfo[]): number {
 
 /**
  * The folder that tells this action's file apart from the others: skip the folders
- * every entry shares and generic ones (`src`, `routes`), and fall back to the file name.
+ * every entry shares, generic ones (`src`, `routes`) and those that stand for a parameter
+ * (`[locale]`), and fall back to the file name.
  */
 function directoryKey(module: string, shared: number): string {
   const dir = dirsOf(module)
     .slice(shared)
-    .find((part) => !GENERIC_DIRS.has(part));
+    .find((part) => !GENERIC_DIRS.has(part) && !part.startsWith('['));
   return dir ?? (module.split('/').at(-1) as string).replace(/\.[^.]+$/, '');
 }
 
