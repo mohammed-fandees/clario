@@ -68,12 +68,7 @@ export function viewCommand(io: Io) {
       });
       io.out(`Clario is running at ${server.url}\nPress Ctrl+C to stop.\n`);
       if (args.open) openBrowser(server.url);
-      const signal = io.signal;
-      if (signal && !signal.aborted) {
-        await new Promise<void>((done) =>
-          signal.addEventListener('abort', () => done(), { once: true }),
-        );
-      }
+      await io.untilStopped?.();
       await server.close();
     },
   });
