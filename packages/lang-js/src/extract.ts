@@ -1,6 +1,7 @@
 import type { CgraphNode } from '@clario/schema';
 import ts from 'typescript';
 import { scriptKindOf } from './languages.ts';
+import { ENDERS } from './syntax.ts';
 
 export interface SourceInput {
   /** Module id: project-relative path with forward slashes, e.g. "src/routes/auth.js". */
@@ -250,7 +251,8 @@ class Collector {
 
   /** `const requireUser = createMiddleware(async (c, next) => …)` names the function `requireUser`. */
   private visitWrapped(expression: ts.Expression, ctx: Context, name: string): void {
-    const wrapped = name === 'default' ? undefined : wrappedFunction(expression, this.packages);
+    const isName = name !== 'default' && !ENDERS.test(name);
+    const wrapped = isName ? wrappedFunction(expression, this.packages) : undefined;
     const options = name === 'default' ? undefined : this.optionsOf(expression);
     if (options) {
       this.visitObject(options, { scope: [...ctx.scope, name], exportRoot: null });

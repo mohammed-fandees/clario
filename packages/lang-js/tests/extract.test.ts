@@ -372,6 +372,7 @@ describe('extractModule — a function given to a wrapper', () => {
     ['const timer = setTimeout(() => {}, 5);', ['setTimeout()$0']],
     ['const both = wrap(() => {}, () => {});', ['wrap()$0', 'wrap()$1']],
     ['const off = wrap(target, () => {});', ['wrap()$0']],
+    ['const unsubscribe = wrap(() => {});', ['wrap()$0']],
     ['const done = new Promise((resolve) => {});', ['new Promise()$0']],
     ['const [value] = wrap(() => {});', ['wrap()$0']],
     ['export default wrap(() => {});', ['wrap()$0']],

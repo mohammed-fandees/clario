@@ -3,9 +3,11 @@ import ts from 'typescript';
 import { packageNames, unwrap, wrappedFunction } from './extract.ts';
 import { Implementations } from './implementations.ts';
 import { languageOf } from './languages.ts';
+import { MAKERS, Members } from './members.ts';
 import type { Project } from './project.ts';
 import {
   calleeName,
+  ENDERS,
   importOrigin,
   isConstObject,
   MODULE_INIT,
@@ -21,9 +23,6 @@ export type Target =
   | { kind: 'project'; id: string; confidence: Confidence; kept?: true }
   | { kind: 'external'; module: string; path: string; confidence: Confidence };
 
-/** These make something once from the function they get: calling that does not run the function. */
-const MAKERS = /^(?:create|define|make|build)/i;
-
 /** What the names in a project stand for: a function of its own, or something from a package. */
 export class Names {
   readonly checker: ts.TypeChecker;
@@ -34,6 +33,7 @@ export class Names {
   private readonly typeNames = new Map<ts.Symbol, string>();
   private readonly packages = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
   private readonly implementations: Implementations;
+  private readonly members: Members;
 
   constructor(
     private readonly project: Project,
@@ -42,9 +42,20 @@ export class Names {
     this.checker = project.checker;
     for (const [declaration, id] of declarations) this.declarationsById.set(id, declaration);
     for (const id of project.ids) this.moduleOfFile.set(project.sourceFile(id).fileName, id);
-    this.implementations = new Implementations(this.checker, () =>
-      project.ids.map((id) => project.sourceFile(id)),
-    );
+    const files = () => project.ids.map((id) => project.sourceFile(id));
+    this.implementations = new Implementations(this.checker, files);
+    this.members = new Members({
+      checker: this.checker,
+      declarations,
+      files,
+      packagesOf: (file) => this.packagesOf(file),
+    });
+  }
+
+  private packagesOf(file: ts.SourceFile): ReadonlySet<string> {
+    const packages = this.packages.get(file) ?? packageNames(file);
+    this.packages.set(file, packages);
+    return packages;
   }
 
   /** What a callee expression calls: a project function, a package export, or nothing known. */
@@ -83,21 +94,19 @@ export class Names {
       return null;
     }
     const value = unwrap(declaration.initializer);
-    if (!ts.isCallExpression(value)) return null;
+    if (!ts.isCallExpression(value) || ENDERS.test(resolved.name)) return null;
     const wrapper = unwrap(value.expression);
     const name = calleeName(wrapper);
     if (!name || this.externalTarget(wrapper)?.kind !== 'external') return null;
     const file = declaration.getSourceFile();
-    const packages = this.packages.get(file) ?? packageNames(file);
-    this.packages.set(file, packages);
-    const fn = wrappedFunction(value, packages)?.fn;
+    const fn = wrappedFunction(value, this.packagesOf(file))?.fn;
     const id = fn && !loadsOnly(fn) ? this.declarations.get(fn) : undefined;
     return id === undefined ? null : { id, wrapper: name.getText(file) };
   }
 
   /**
    * Where a call leads when its name alone doesn't say: the function its type was inferred from,
-   * the classes that implement a declared method, or the package that made the object.
+   * the one held by the object it is taken from, the classes that implement a declared method, or the package that made the object.
    */
   indirectTargets(callee: ts.Expression, isNew: boolean): Target[] {
     if (isNew || !calleeName(callee)) return [];
@@ -109,6 +118,8 @@ export class Names {
       const id = this.declarations.get(declaration);
       if (id) return [{ kind: 'project', id, confidence: 'likely' }];
     }
+    const held = this.members.functionBehind(callee);
+    if (held) return [{ kind: 'project', id: held, confidence: 'likely' }];
     const name = calleeName(callee);
     const members = name ? (this.checker.getSymbolAtLocation(name)?.declarations ?? []) : [];
     const ids = new Set(
