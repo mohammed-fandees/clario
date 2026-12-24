@@ -26,7 +26,7 @@ clario/
 │  ├─ schema/           @clario/schema      JSON Schema, TS types, validator, migrations
 │  ├─ core/             @clario/core        IR, linker, passes (entries, features, slicing, noise, impact), serializer
 │  ├─ lang-js/          @clario/lang-js     JS + TS adapter (TypeScript Compiler API)
-│  ├─ detectors/        @clario/detectors   plugins: what Clario knows about each library (express, commander, events, node-bin…)
+│  ├─ detectors/        @clario/detectors   plugins: what Clario knows about each library (express, hono, react, commander, events…)
 │  ├─ cli/              clario              binary: scan, view, query, impact, context, validate
 │  ├─ viewer/           @clario/viewer      React app, built to static assets; shipped inside the CLI
 │  ├─ host-bridge/      @clario/host-bridge viewer <-> host contract (browser server, VS Code webview)
@@ -238,12 +238,15 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 | `events` | always | no entries; the `event` edges between `emit` and `on` (4.2) | — |
 | `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
 | `express` | a file imports `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
+| `hono` | a file imports `hono` or `@hono/zod-openapi` | `app.METHOD(path, ...handlers)` and `app.on(methods, paths, ...handlers)`, chained or not, under the paths of `route(path, app)` and `basePath(path)`. The pattern of a parameter is left out of the name: `/items/:id{[0-9]+}` is `/items/:id`. `notFound` is `ALL /*` | `http`, `method`, `path`; for `onError` `event` with `event: "error"` |
 | `commander` | a file imports `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
 | `react` | a file imports `react` or `react-dom` | where an app is mounted, and the events that do something (see below) | `ui`, for an event with `event` |
 | `react-router` | a file imports `react-router` or `react-router-dom` | a page per route, from route objects and `<Route>` elements, and each layout | `ui`, for a page with `path` |
 | `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs` | `bin`, `command` = the file name without extension |
 | `start` | always, before `fallback` | the `<module>` node of each file that does something when it is loaded, that no scanned file imports, and that leads to functions nothing found before it does. So a project whose framework no plugin knows still has paths. The adapter reports such files as `active`: a call made for its effect at the top level (`render(…)`, `Deno.serve(…)`, `process.exitCode = await main()`), or a made thing or handlers as the default export (`export default app`, `export default { fetch }`). A constant made by a call (`const Tabs = forwardRef(…)`) is not one. An `index` or `main` is named with its folder: `send-notification/index` | `bin` |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found; a guess that top-level code runs one is not a caller | `export` |
+
+**Express and Hono** share `facts/routes.ts`, which knows apps, mounts, order and what runs first; each plugin only says how its framework spells them (`Dialect`): what makes an app, which methods register, how an argument list reads and when a middleware's path covers a route. In Express a path covers all below it; in Hono only with a star at the end (`/admin/*`). An app is named by where it is made, so a chain and the variable it ends up in are the same app.
 
 **Express.** Every registration is resolved to the app or router it is made on, through variables, class properties, factories and parameters: a call inside `addRoutes(router)` counts once for each caller, with what that caller passes. Handlers are read through lists, `bind` and wrappers; for `asyncHandler(list)` the function `asyncHandler` returns runs first, then `list`.
 

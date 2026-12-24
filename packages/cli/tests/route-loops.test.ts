@@ -25,6 +25,16 @@ const routesOf = async (source: string) =>
     .map((action) => action.name)
     .sort();
 
+describe('routes chained onto the router they are made on', () => {
+  it('go under the path the router is mounted on', async () => {
+    expect(
+      await routesOf(`const items = express.Router().get('/', list).post('/', create);
+app.use('/items', items);
+`),
+    ).toEqual(['GET /items', 'POST /items']);
+  });
+});
+
 describe('routes registered in a loop over a literal list', () => {
   it('array rows, destructured by the callback', async () => {
     expect(

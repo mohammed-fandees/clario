@@ -179,8 +179,9 @@ always looks like a guess.
 
 ### And the details
 
-- **Entry points, found for you.** Express routes, Commander commands, `bin` entries, scripts and
-  exported functions nothing else calls, in ESM or CommonJS, each become an action.
+- **Entry points, found for you.** Express and Hono routes, React Router pages, Commander commands,
+  `bin` entries, files that run by themselves and exported functions nothing else calls, in ESM or
+  CommonJS, each become an action.
 - **Express, the way projects write it.** Routers in other files, in classes or returned by functions,
   handlers wrapped in `asyncHandler`, chained `route()` and routes registered in a loop. The
   middleware a request passes through is on its path, so a change to `requireUser` lists the routes
@@ -292,7 +293,7 @@ packages/
 ├── schema/        # @clario/schema: the .cgraph format, its types, JSON Schema and validator
 ├── core/          # @clario/core: linking, entry points, features, noise, impact, serializer
 ├── lang-js/       # @clario/lang-js: the JavaScript and TypeScript adapter
-├── detectors/     # @clario/detectors: one plugin per library (Express, Commander, events…)
+├── detectors/     # @clario/detectors: one plugin per library (Express, Hono, React, Commander…)
 ├── viewer/        # @clario/viewer: the React app, shipped inside the CLI
 ├── host-bridge/   # @clario/host-bridge: the contract between the viewer and its host
 └── cli/           # clario: the command line, published to npm

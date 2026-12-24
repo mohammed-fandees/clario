@@ -5,15 +5,20 @@ import { binding, call, fn, graphOf, importer, node, str } from './helpers.ts';
 
 const expressApp = binding(
   'src/app.js#app@1:0',
-  call({ callee: 'express', target: 'pkg:express#default' }),
+  call({ callee: 'express', module: 'src/app.js', target: 'pkg:express#default' }),
 );
 const usersRouter = binding(
   'src/users.js#users@1:0',
-  call({ callee: 'express.Router', method: 'Router', target: 'pkg:express#Router' }),
+  call({
+    callee: 'express.Router',
+    module: 'src/users.js',
+    method: 'Router',
+    target: 'pkg:express#Router',
+  }),
 );
 const apiRouter = binding(
   'src/api.js#api@1:0',
-  call({ callee: 'Router', target: 'pkg:express#Router' }),
+  call({ callee: 'Router', module: 'src/api.js', target: 'pkg:express#Router' }),
 );
 
 describe('express', () => {
