@@ -18,6 +18,12 @@ const MOUNTS = new Set([
 ]);
 const ROOT = 'pkg:react-dom#createRoot';
 const CALLBACK = 'pkg:react#useCallback';
+/** React runs what these are given back, to clean up: `useEffect(() => () => stop())`. */
+const EFFECTS = new Set([
+  'pkg:react#useEffect',
+  'pkg:react#useLayoutEffect',
+  'pkg:react#useInsertionEffect',
+]);
 const HOOK = /^use[A-Z]/;
 const EVENT_PROP = /^on[A-Z]/;
 
@@ -45,6 +51,16 @@ export const react: Plugin = {
 
     for (const site of calls) {
       if (!site.element) {
+        const effect = settle(site.args[0]);
+        if (EFFECTS.has(site.target ?? '') && effect?.kind === 'function' && effect.returns) {
+          edges.push({
+            from: effect.node,
+            to: effect.returns,
+            kind: 'invokes',
+            at: site.at,
+            confidence: 'likely',
+          });
+        }
         run(site, site.callable, 'call', 'certain');
         const intoProject = site.target !== undefined && !site.target.startsWith('pkg:');
         for (const arg of site.args) run(site, arg, 'invokes', intoProject ? 'guess' : 'likely');

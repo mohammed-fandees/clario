@@ -51,6 +51,8 @@ export class Names {
       if (id) return { kind: 'project', id, confidence: 'certain' };
       return this.externalModule(required, callee);
     }
+    const inline = this.declarations.get(callee);
+    if (inline) return { kind: 'project', id: inline, confidence: 'certain' };
     const nameNode = calleeName(callee);
     if (!nameNode) return null;
     const symbol = this.checker.getSymbolAtLocation(nameNode);

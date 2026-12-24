@@ -162,3 +162,26 @@ describe('require used in place', () => {
     expect(calls.map((site) => site.target)).toContain('pkg:express#default');
   });
 });
+
+describe('functions that run or come back in place', () => {
+  it('links a function called where it is written to the code around it', () => {
+    const { edges } = analyze({
+      'a.js':
+        'export function page() { return (() => part())(); }\nfunction part() {}\n(async function () { page(); })();\n',
+    });
+    const calls = edges.filter((edge) => edge.kind === 'call');
+    expect(calls.map((edge) => `${edge.from} ${edge.to} ${edge.confidence}`).sort()).toEqual([
+      'a.js#<module> a.js#iife$0 certain',
+      'a.js#iife$0 a.js#page certain',
+      'a.js#page a.js#page.iife$0 certain',
+      'a.js#page.iife$0 a.js#part certain',
+    ]);
+  });
+
+  it('says which function an inline one gives back', () => {
+    const [value] = used({ 'a.js': 'use(() => { open(); return () => close(); });' });
+    expect(value).toMatchObject({ kind: 'function', returns: 'a.js#use()$0.fn$0' });
+    const [plain] = used({ 'a.js': 'use(() => 1);' });
+    expect(plain).toEqual({ kind: 'function', node: 'a.js#use()$0' });
+  });
+});
