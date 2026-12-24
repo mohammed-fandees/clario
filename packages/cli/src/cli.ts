@@ -3,8 +3,10 @@ import { EXIT_FAILURE } from './io.ts';
 import { run } from './run.ts';
 import { updateWithNpm } from './update.ts';
 
-const stop = new AbortController();
-for (const name of ['SIGINT', 'SIGTERM'] as const) process.once(name, () => stop.abort());
+const untilStopped = () =>
+  new Promise<void>((done) => {
+    for (const name of ['SIGINT', 'SIGTERM'] as const) process.once(name, () => done());
+  });
 
 /** Nobody watches a pipe, a CI log or a terminal that can't redraw a line. */
 function watchedTerminal() {
@@ -18,7 +20,7 @@ try {
     cwd: process.cwd(),
     env: process.env,
     now: () => new Date(),
-    signal: stop.signal,
+    untilStopped,
     update: updateWithNpm,
     terminal: watchedTerminal(),
     out: (text) => process.stdout.write(text),

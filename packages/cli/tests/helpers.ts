@@ -19,6 +19,12 @@ export interface Result {
 
 export const FIXED_NOW = new Date('2026-12-08T10:00:00Z');
 
+export const aborted = (signal: AbortSignal) =>
+  new Promise<void>((done) => {
+    if (signal.aborted) done();
+    else signal.addEventListener('abort', () => done(), { once: true });
+  });
+
 export async function clario(
   args: string[],
   options: {
@@ -31,11 +37,12 @@ export async function clario(
     terminal?: Io['terminal'];
   },
 ): Promise<Result> {
+  const { signal } = options;
   let stdout = '';
   let stderr = '';
   const code = await run(args, {
     cwd: options.cwd,
-    signal: options.signal,
+    untilStopped: signal && (() => aborted(signal)),
     env: options.env ?? {},
     now: options.clock ?? (() => options.now ?? FIXED_NOW),
     terminal: options.terminal,

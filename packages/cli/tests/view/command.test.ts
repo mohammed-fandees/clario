@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clario, copyFixture } from '../helpers.ts';
+import { aborted, clario, copyFixture } from '../helpers.ts';
 import { readJson } from './support.ts';
 
 async function until<T>(read: () => T | undefined): Promise<T> {
@@ -22,7 +22,7 @@ describe('clario view', () => {
       cwd: dir,
       env: {},
       now: () => new Date(),
-      signal: controller.signal,
+      untilStopped: () => aborted(controller.signal),
       out: (text) => {
         stdout += text;
       },

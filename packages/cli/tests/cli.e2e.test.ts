@@ -53,6 +53,20 @@ describe('clario binary: the whole flow', () => {
   const clarioIn = (cwd: string, args: string[]) =>
     execa('node', [binPath, ...args], { cwd, reject: false });
 
+  it('leaves Ctrl+C to the system during a scan, which could not answer it', async () => {
+    const dir = await inCopy();
+    const atExit =
+      "process.on('exit', () => console.log('held: ' + (process.listenerCount('SIGINT') + process.listenerCount('SIGTERM'))))";
+    const hook = `data:text/javascript,${encodeURIComponent(atExit)}`;
+    try {
+      const { stdout } = await execa('node', ['--import', hook, binPath, 'scan'], { cwd: dir });
+      expect(stdout).toContain('Wrote project.cgraph');
+      expect(stdout).toContain('held: 0');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('scans, validates and queries a project end to end, with exit codes', async () => {
     const dir = await inCopy();
     try {
