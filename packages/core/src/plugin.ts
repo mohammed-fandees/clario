@@ -31,6 +31,8 @@ export interface DetectInput {
   packageJson?: PackageInfo;
   /** Modules the adapter found to be programs: files meant to be started directly. */
   programs?: readonly string[];
+  /** Modules that do something when they are loaded, besides declaring things. */
+  active?: readonly string[];
   /** Entries earlier plugins found, so fallbacks can skip them. */
   found: readonly DetectedEntry[];
 }

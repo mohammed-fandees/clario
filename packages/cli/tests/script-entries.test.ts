@@ -37,7 +37,13 @@ describe('a file that is a program gets an action named after the file', () => {
     expect(actions[0]?.trigger).toMatchObject({ kind: 'bin', command: 'migrate' });
   });
 
-  it('is not guessed for a file with a top-level call and no sign of being a program', async () => {
-    expect(await actionsOf('scripts/migrate.js', `${BODY}main();\n`)).toEqual([]);
+  it('is found by what it does when nothing says it is a program', async () => {
+    const actions = await actionsOf('scripts/migrate.js', `${BODY}main();\n`);
+    expect(actions.map((action) => action.name)).toEqual(['migrate']);
+    expect(actions[0]?.trigger).toEqual({ kind: 'bin', detector: 'start' });
+  });
+
+  it('is not guessed for a file that only declares things', async () => {
+    expect(await actionsOf('src/table.js', `${BODY}const table = main();\n`)).toEqual([]);
   });
 });

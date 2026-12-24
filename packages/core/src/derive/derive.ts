@@ -212,8 +212,11 @@ function distinctNames(items: readonly { name: string; module: string }[]): stri
   }
   return items.map(({ name, module }) => {
     const at = placeOf.get(name);
+    if (at === undefined) return name;
     const parts = partsOf(module);
-    return at === undefined ? name : `${name} (${parts[at] ?? parts.at(-1)})`;
+    const place = parts[at] ?? parts.at(-1);
+    // An action named after its file: the file says nothing more, its whole path does.
+    return `${name} (${place === name ? parts.join('/') : place})`;
   });
 }
 

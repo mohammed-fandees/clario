@@ -82,7 +82,7 @@ describe('empty and error states', () => {
     await renderApp(bridgeFor(emptyGraph()));
     await expect.element(page.getByText('No entry points found yet.')).toBeVisible();
     await expect
-      .element(page.getByText(/Express routes, Commander commands, package bins and exports/))
+      .element(page.getByText(/routes, pages, commands, exports and files that run by themselves/))
       .toBeVisible();
     await expect.element(page.getByText('clario.config.json')).toBeVisible();
   });

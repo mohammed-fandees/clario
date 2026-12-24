@@ -21,6 +21,7 @@ export interface Analyzed {
   graph: Graph;
   calls: CallSite[];
   programs: string[];
+  active: string[];
 }
 
 /** Reads each file with the adapter of its language and puts the results in one graph. */
@@ -36,5 +37,6 @@ export function analyzeFiles(
     graph: assembleGraph(results),
     calls: results.flatMap((result) => result.calls),
     programs: results.flatMap((result) => result.programs ?? []),
+    active: results.flatMap((result) => result.active ?? []),
   };
 }

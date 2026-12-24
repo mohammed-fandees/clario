@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { unwrap } from './extract.ts';
 
 const isRequireMain = (node: ts.Node): boolean =>
   ts.isPropertyAccessExpression(node) &&
@@ -35,11 +36,57 @@ function hasMainGuard(node: ts.Node): boolean {
   return isMainGuard(node) || ts.forEachChild(node, hasMainGuard) === true;
 }
 
-/**
- * A file that runs as a program when started directly: it begins with a shebang or tests
- * whether it is the main module. Nothing else marks one, so a file that merely calls a function
- * at its top level is not guessed to be a program.
- */
+/** A file that runs as a program by its own account: a shebang, or a test for the main module. */
 export function isProgram(sourceFile: ts.SourceFile): boolean {
   return sourceFile.text.startsWith('#!') || hasMainGuard(sourceFile);
+}
+
+/** `run()`, `await run()`, `void run()`, `new Server()`. */
+function isCallMade(expression: ts.Expression): boolean {
+  const value = unwrap(expression);
+  if (ts.isAwaitExpression(value) || ts.isVoidExpression(value))
+    return isCallMade(value.expression);
+  return ts.isCallExpression(value) || ts.isNewExpression(value);
+}
+
+/** `{ fetch(request) {} }`: functions handed to whoever loads the file. */
+const holdsFunctions = (value: ts.Expression): boolean =>
+  ts.isObjectLiteralExpression(value) &&
+  value.properties.some(
+    (property) =>
+      ts.isMethodDeclaration(property) ||
+      (ts.isPropertyAssignment(property) && ts.isFunctionLike(unwrap(property.initializer))),
+  );
+
+/** The value a file declares under this name with `const app = …`. */
+function declaredValue(sourceFile: ts.SourceFile, name: string): ts.Expression | undefined {
+  return sourceFile.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find(({ name: declared }) => ts.isIdentifier(declared) && declared.text === name)?.initializer;
+}
+
+/**
+ * A file that does something when it is loaded: a call made for its effect at the top level, or a
+ * made thing or handlers as its default export, which is how a worker hands over its server. A constant made
+ * by a call is a declaration, as in every file of components.
+ */
+export function isActive(sourceFile: ts.SourceFile): boolean {
+  const acts = (node: ts.Node): boolean => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isVariableStatement(node)) {
+      return false;
+    }
+    if (ts.isExpressionStatement(node)) {
+      const { expression } = node;
+      // `process.exitCode = await main()`
+      return isCallMade(ts.isBinaryExpression(expression) ? expression.right : expression);
+    }
+    if (ts.isExportAssignment(node)) {
+      const value = unwrap(node.expression);
+      const made = ts.isIdentifier(value) ? declaredValue(sourceFile, value.text) : value;
+      return made !== undefined && (isCallMade(made) || holdsFunctions(unwrap(made)));
+    }
+    return ts.forEachChild(node, acts) === true;
+  };
+  return acts(sourceFile);
 }

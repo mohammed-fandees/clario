@@ -16,6 +16,7 @@ import { nodeBin } from './plugins/node-bin.ts';
 import { react } from './plugins/react.ts';
 import { reactRouter } from './plugins/react-router.ts';
 import { script } from './plugins/script.ts';
+import { start } from './plugins/start.ts';
 
 /** Specific plugins first; `fallback` last, so it only adds what they missed. */
 export const PLUGINS: readonly Plugin[] = [
@@ -26,6 +27,7 @@ export const PLUGINS: readonly Plugin[] = [
   react,
   reactRouter,
   script,
+  start,
   fallback,
 ];
 
@@ -34,6 +36,7 @@ export interface PluginInput {
   calls: readonly CallSite[];
   packageJson?: PackageInfo;
   programs?: readonly string[];
+  active?: readonly string[];
 }
 
 export interface PluginResult {
@@ -46,17 +49,17 @@ export interface PluginResult {
 
 /** Lets every plugin whose library the project uses add its edges, then its entries. */
 export function runPlugins(
-  { graph: linked, calls, packageJson, programs }: PluginInput,
+  { graph: linked, calls, packageJson, programs, active }: PluginInput,
   plugins: readonly Plugin[] = PLUGINS,
 ): PluginResult {
   const imported = new Set(
     linked.modules.flatMap((module) => module.imports.map((item) => item.from)),
   );
-  const active = plugins.filter(
+  const running = plugins.filter(
     ({ packages }) => packages?.some((name) => imported.has(`pkg:${name}`)) ?? true,
   );
 
-  const links = active.flatMap((plugin) => plugin.link?.({ graph: linked, calls }) ?? []);
+  const links = running.flatMap((plugin) => plugin.link?.({ graph: linked, calls }) ?? []);
   const graph = changeEdges(
     linked,
     links.flatMap(({ edges }) => edges),
@@ -67,12 +70,13 @@ export function runPlugins(
   );
 
   const found = new Map<string, DetectedEntry>();
-  for (const plugin of active) {
+  for (const plugin of running) {
     const detected = plugin.detect?.({
       graph,
       calls,
       found: [...found.values()],
       ...(programs ? { programs } : {}),
+      ...(active ? { active } : {}),
       ...(packageJson ? { packageJson } : {}),
     });
     for (const entry of detected ?? []) {
@@ -82,7 +86,7 @@ export function runPlugins(
   const entries = [...found.values()].sort(
     (a, b) => compare(a.node, b.node) || compare(a.name, b.name),
   );
-  const boundaries = active.flatMap((plugin) => plugin.boundaries?.({ graph, calls }) ?? []);
+  const boundaries = running.flatMap((plugin) => plugin.boundaries?.({ graph, calls }) ?? []);
   return { graph, entries, boundaries: [...new Set(boundaries)].sort() };
 }
 
