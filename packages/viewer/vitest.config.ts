@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
+    // The first test to need Shiki or ELK also loads it, which is slow on a busy machine.
+    testTimeout: 30_000,
     projects: [
       {
         extends: true,
