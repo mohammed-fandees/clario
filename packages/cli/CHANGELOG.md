@@ -1,5 +1,14 @@
 # clario
 
+## 0.18.0
+
+### Minor Changes
+
+- 5b1fb96: `clario impact` names copies left behind: when a function changes and another file still has what it was before, line for line, it says so, in the text, the pull request comment and the JSON (`copies`). Functions of six lines and more count, and removing a copy in favour of a shared function is not reported.
+- 5b1fb96: A function given to a wrapper goes by the name of the result: `const requireUser = createMiddleware(async …)` is `requireUser`, no longer `createMiddleware()$0`. The same for `useCallback`, `memo`, `forwardRef`, `debounce` and wrappers of your own, so paths, `clario context` and the names of actions say what a function is for.
+  
+  The name of an action no longer repeats itself: `ChangePassword · submit: handleSubmit` is `ChangePassword · submit`.
+
 ## 0.17.0
 
 ### Minor Changes
