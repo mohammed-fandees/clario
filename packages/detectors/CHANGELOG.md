@@ -1,5 +1,12 @@
 # @clario/detectors
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [b270ec1]
+  - @clario/core@0.9.0
+
 ## 0.5.0
 
 ### Minor Changes

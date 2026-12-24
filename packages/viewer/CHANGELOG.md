@@ -1,5 +1,17 @@
 # @clario/viewer
 
+## 0.10.0
+
+### Minor Changes
+
+- b270ec1: Slow work shows a progress bar. In the terminal, `clario scan` and `clario impact` say how far they are; nothing is drawn in CI, in a pipe or with `--json`. In the viewer, so do reading the map, laying out a path, loading code and taking in a new scan.
+- b270ec1: Big pages are readable at first glance. A function that calls a great many shows the ten that do the most, and the rest on a click (`39 more`). Laying out a path is several times faster, and switching between Split and Combined opens at a size that can be read.
+
+### Patch Changes
+
+- Updated dependencies [b270ec1]
+  - @clario/host-bridge@0.4.0
+
 ## 0.9.0
 
 ### Minor Changes
