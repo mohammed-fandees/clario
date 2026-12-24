@@ -1,5 +1,17 @@
 # @clario/lang-js
 
+## 0.12.0
+
+### Minor Changes
+
+- f141fd8: Calls to functions a package wraps are followed: `<Button />` on `const Button = forwardRef(…)` and `getUser(1)` on `const getUser = cache(…)`, from any file. In one app that is 559 links between its own functions that were missing. A function given as a prop says which prop runs it: `run by onClick`.
+
+### Patch Changes
+
+- Updated dependencies [f141fd8]
+  - @clario/schema@0.8.0
+  - @clario/core@0.13.1
+
 ## 0.11.2
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @clario/core
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [f141fd8]
+  - @clario/schema@0.8.0
+
 ## 0.13.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @clario/viewer
 
+## 0.10.2
+
+### Patch Changes
+
+- Updated dependencies [f141fd8]
+  - @clario/schema@0.8.0
+  - @clario/host-bridge@0.4.2
+
 ## 0.10.1
 
 ### Patch Changes
