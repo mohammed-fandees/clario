@@ -1,4 +1,5 @@
 import type { CgraphDocument } from '@clario/schema';
+import { sha1Hex } from '../../../schema/src/sha1.ts';
 import loginText from '../../../schema/tests/fixtures/login.cgraph?raw';
 
 /** The canonical `.cgraph` from @clario/schema, as parsed JSON. */
@@ -163,4 +164,64 @@ export function repeatedCallGraph(options: { separated?: boolean } = {}): Cgraph
     action.steps.splice(at, 0, first);
   }
   return doc;
+}
+
+export const LONG = {
+  action: 'act:main',
+  entry: 'src/big.js#main',
+  service: (i: number) => `src/big.js#service${i}`,
+  helper: (i: number, j: number) => `src/big.js#helper${i}x${j}`,
+  /** 5 calls from the entry, 10 from each service, one more from the first helper. */
+  steps: 56,
+} as const;
+
+/** One action whose path is too long to draw whole: main -> 5 services -> 10 helpers each. */
+export function longGraph(): CgraphDocument {
+  const base = emptyGraph();
+  const { entry, service, helper } = LONG;
+  const calls: { from: string; to: string; depth: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    calls.push({ from: entry, to: service(i), depth: 1 });
+    for (let j = 0; j < 10; j++) {
+      calls.push({ from: service(i), to: helper(i, j), depth: 2 });
+      if (i === 0 && j === 0) calls.push({ from: helper(0, 0), to: 'src/big.js#deep', depth: 3 });
+    }
+  }
+  const edges = calls.map(({ from, to }, i) => ({
+    id: `e:${sha1Hex(`${from}|${to}|call|${i + 1}:0`).slice(0, 10)}`,
+    from,
+    to,
+    kind: 'call' as const,
+    at: [i + 1, 0] as [number, number],
+    confidence: 'certain' as const,
+  }));
+  const ids = [entry, ...calls.map((call) => call.to)];
+  const nodes = ids.map((id) => ({
+    id,
+    kind: 'function' as const,
+    name: id.slice(id.indexOf('#') + 1),
+    module: 'src/big.js',
+    span: [1, 0, 99, 0] as [number, number, number, number],
+  }));
+  return {
+    ...base,
+    features: [{ id: 'feat:big', name: 'Big', source: 'directory', actions: [LONG.action] }],
+    actions: [
+      {
+        id: LONG.action,
+        name: 'main',
+        feature: 'feat:big',
+        trigger: { kind: 'export', detector: 'fallback' },
+        entry,
+        nodes: [...ids].sort(),
+        steps: calls.map(({ depth }, i) => ({ edge: edges[i]?.id as string, depth })),
+      },
+    ],
+    modules: [
+      { id: 'src/big.js', language: 'javascript', hash: 'sha1:0', imports: [], exports: [] },
+    ],
+    nodes,
+    edges,
+    stats: { modules: 1, nodes: nodes.length, edges: edges.length, actions: 1, features: 1 },
+  };
 }

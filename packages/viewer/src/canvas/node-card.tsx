@@ -5,6 +5,33 @@ import type { Box } from './layout.ts';
 import type { NodeState } from './path-state.ts';
 import type { ScopeNode } from './scope.ts';
 
+interface FoldButtonProps {
+  name: string;
+  callees: number;
+  open: boolean;
+  box: Box;
+  onToggle: () => void;
+}
+
+/** Sits on the lower edge of a card, where its calls leave from. */
+export function FoldButton({ name, callees, open, box, onToggle }: FoldButtonProps) {
+  const calls = `${callees} ${callees === 1 ? 'call' : 'calls'}`;
+  const label = open ? `Hide the calls from ${name}` : `Show ${calls} from ${name}`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-expanded={open}
+      title={label}
+      onClick={onToggle}
+      style={{ left: box.x + box.width - 44, top: box.y + box.height - 11 }}
+      className="absolute grid h-5.5 min-w-9 cursor-pointer place-items-center rounded-full border border-line bg-raised px-1.5 font-mono text-[11px] text-text transition-colors duration-(--dur-fast) hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
+    >
+      {open ? '−' : `+${callees}`}
+    </button>
+  );
+}
+
 interface NodeCardProps {
   scoped: ScopeNode;
   box: Box;

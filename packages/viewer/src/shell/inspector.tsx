@@ -21,12 +21,13 @@ export function Inspector() {
   const load = useViewer((state) => state.load);
   const actionId = useViewer((state) => state.selectedActionId);
   const step = useViewer((state) => state.step);
+  const open = useViewer((state) => state.open);
   const tab = useViewer((state) => state.tab);
   const picked = useViewer((state) => state.selectedNodeId);
 
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
-  const progress = index && action ? pathProgress(index, action, step) : undefined;
+  const progress = index && action ? pathProgress(index, action, step, open) : undefined;
   const tabRefs = useRef(new Map<InspectorTab, HTMLButtonElement>());
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -234,6 +235,7 @@ function PathPanel() {
   const load = useViewer((state) => state.load);
   const actionId = useViewer((state) => state.selectedActionId);
   const step = useViewer((state) => state.step);
+  const open = useViewer((state) => state.open);
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
   const currentRow = useRef<HTMLButtonElement>(null);
@@ -242,7 +244,7 @@ function PathPanel() {
     currentRow.current?.scrollIntoView({ block: 'nearest' });
   }, [step, actionId]);
   if (!index || !action) return null;
-  const progress = pathProgress(index, action, step);
+  const progress = pathProgress(index, action, step, open);
 
   const rows = [
     { name: action.name, args: entrySource(action), none: true, times: 1 },

@@ -1,4 +1,5 @@
 import type { CgraphAction } from '@clario/schema';
+import type { Open } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { type GraphLayout, type LayoutInput, layoutGraph } from './layout.ts';
 import { type ArrowMerge, actionScope, type Scope } from './scope.ts';
@@ -8,7 +9,9 @@ export interface LoadedLayout {
   layout: GraphLayout;
 }
 
-const cache = new WeakMap<GraphIndex, Map<string, Promise<LoadedLayout>>>();
+type Slots = Map<string, Promise<LoadedLayout>>;
+const cache = new WeakMap<GraphIndex, WeakMap<object, Slots>>();
+const WHOLE = {};
 
 /** Lays an action out once per loaded map; stepping through a path never re-runs ELK. A failure is not kept. */
 export function loadLayout(
@@ -16,16 +19,23 @@ export function loadLayout(
   action: CgraphAction,
   merge: ArrowMerge = 'runs',
   run: (input: LayoutInput) => Promise<GraphLayout> = layoutGraph,
+  open?: Open,
 ): Promise<LoadedLayout> {
   let perMap = cache.get(index);
   if (!perMap) {
-    perMap = new Map();
+    perMap = new WeakMap();
     cache.set(index, perMap);
   }
+  let slots = perMap.get(open ?? WHOLE);
+  if (!slots) {
+    slots = new Map();
+    perMap.set(open ?? WHOLE, slots);
+  }
+  const held = slots;
   const slot = `${action.id}|${merge}`;
-  let found = perMap.get(slot);
+  let found = held.get(slot);
   if (!found) {
-    const scope = actionScope(index, action, merge);
+    const scope = actionScope(index, action, merge, open);
     found = run({
       entry: scope.entry,
       nodes: scope.nodes.map(({ node }) => node),
@@ -33,9 +43,9 @@ export function loadLayout(
     }).then((layout) => ({ scope, layout }));
     const attempt = found;
     attempt.catch(() => {
-      if (perMap.get(slot) === attempt) perMap.delete(slot);
+      if (held.get(slot) === attempt) held.delete(slot);
     });
-    perMap.set(slot, attempt);
+    held.set(slot, attempt);
   }
   return found;
 }

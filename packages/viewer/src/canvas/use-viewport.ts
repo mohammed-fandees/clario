@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { GraphLayout } from './layout.ts';
+import type { Point } from './route.ts';
 import type { Size, View } from './viewport.ts';
-import { fitView, zoomAt } from './viewport.ts';
+import { bringIntoView, fitView, zoomAt } from './viewport.ts';
 
 const BUTTON_ZOOM = 1.25;
 const WHEEL_SENSITIVITY = 0.0015;
 
 /**
  * Pan and zoom for the canvas. The view refits whenever `content` changes (a new action),
- * and when the pane resizes until the user has moved it themselves.
+ * and when the pane resizes until the user has moved it themselves. A node named in `holdRef`
+ * stays where it is on screen through the next change instead, so a click doesn't lose its place.
  */
-export function useViewport(content: Size | null) {
+export function useViewport(content: GraphLayout | null, holdRef: React.RefObject<string | null>) {
   const paneRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const moved = useRef(false);
+  /** The node the view last moved to by itself, until the user moves the view. */
+  const target = useRef<(Point & Size) | null>(null);
+  const [gliding, setGliding] = useState(false);
   const contentRef = useRef(content);
   contentRef.current = content;
 
@@ -25,26 +31,56 @@ export function useViewport(content: Size | null) {
     const size = contentRef.current;
     if (!size) return;
     moved.current = false;
+    target.current = null;
+    setGliding(false);
     setView(fitView(size, paneSize()));
   }, [paneSize]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new content size is the cue to refit.
-  useLayoutEffect(fit, [content?.width, content?.height, fit]);
+  const drawn = useRef<GraphLayout | null>(null);
+  useLayoutEffect(() => {
+    if (!content) return;
+    const from = holdRef.current === null ? undefined : drawn.current?.nodes.get(holdRef.current);
+    const to = holdRef.current === null ? undefined : content.nodes.get(holdRef.current);
+    drawn.current = content;
+    holdRef.current = null;
+    if (!from || !to) return fit();
+    moved.current = true;
+    setGliding(false);
+    setView((current) => ({
+      ...current,
+      x: current.x + (from.x - to.x) * current.k,
+      y: current.y + (from.y - to.y) * current.k,
+    }));
+  }, [content, fit, holdRef]);
+
+  /** Moves the view to a node only when it is out of sight or too small to read. */
+  const follow = useCallback(
+    (box: Point & Size) => {
+      target.current = box;
+      setView((current) => bringIntoView(current, box, paneSize()));
+      setGliding(true);
+    },
+    [paneSize],
+  );
 
   useEffect(() => {
     const pane = paneRef.current;
     if (!pane) return;
     const observer = new ResizeObserver(() => {
-      if (!moved.current) fit();
+      if (moved.current) return;
+      const box = target.current;
+      fit();
+      if (box) follow(box);
     });
     observer.observe(pane);
     return () => observer.disconnect();
-  }, [fit]);
+  }, [fit, follow]);
 
   const zoomFrom = useCallback(
     (factor: number, anchor?: { x: number; y: number }) => {
       const size = paneSize();
       moved.current = true;
+      setGliding(false);
       setView((current) =>
         zoomAt(current, factor, anchor ?? { x: size.width / 2, y: size.height / 2 }),
       );
@@ -76,6 +112,7 @@ export function useViewport(content: Size | null) {
       const dy = e.clientY - last.y;
       last = { x: e.clientX, y: e.clientY };
       moved.current = true;
+      setGliding(false);
       setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
     };
     const up = () => {
@@ -91,6 +128,8 @@ export function useViewport(content: Size | null) {
   return {
     paneRef,
     view,
+    gliding,
+    follow,
     fit,
     zoomIn: () => zoomFrom(BUTTON_ZOOM),
     zoomOut: () => zoomFrom(1 / BUTTON_ZOOM),

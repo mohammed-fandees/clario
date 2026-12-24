@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasControls } from '../canvas/controls.tsx';
 import { type DrawnEdge, EdgeLayer, type Flight } from '../canvas/edge-layer.tsx';
+import { qualifiedName } from '../canvas/labels.ts';
 import { type LoadedLayout, loadLayout } from '../canvas/layout-cache.ts';
 import { Legend } from '../canvas/legend.tsx';
 import { MergeSwitch } from '../canvas/merge-switch.tsx';
-import { NodeCard } from '../canvas/node-card.tsx';
+import { FoldButton, NodeCard } from '../canvas/node-card.tsx';
 import { nodeState, pathProgress } from '../canvas/path-state.ts';
 import { useViewport } from '../canvas/use-viewport.ts';
+import { OPEN_LIMIT } from '../data/folding.ts';
+import { pathSteps } from '../data/steps.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,36 +26,48 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
   const step = useViewer((state) => state.step);
   const speed = useViewer((state) => state.speed);
   const merge = useViewer((state) => state.merge);
+  const open = useViewer((state) => state.open);
   const selectedNode = useViewer((state) => state.selectedNodeId);
 
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
 
   type Attempt =
-    | { key: string; status: 'ready'; value: LoadedLayout }
+    | { key: string; status: 'ready'; action: string; value: LoadedLayout }
     | { key: string; status: 'failed' };
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [retries, setRetries] = useState(0);
-  const key = action ? `${action.id}|${merge}#${retries}` : '';
+  // Every set of open functions is a new object, which numbers the layouts apart.
+  const version = useRef({ open, count: 0 });
+  if (version.current.open !== open) {
+    version.current = { open, count: version.current.count + 1 };
+  }
+  const { count } = version.current;
+  const key = action ? `${action.id}|${merge}|${count}#${retries}` : '';
   useEffect(() => {
     if (!index || !action) return;
     let live = true;
-    const done = `${action.id}|${merge}#${retries}`;
-    loader(index, action, merge).then(
-      (value) => live && setAttempt({ key: done, status: 'ready', value }),
+    const done = `${action.id}|${merge}|${count}#${retries}`;
+    loader(index, action, merge, undefined, open).then(
+      (value) => live && setAttempt({ key: done, status: 'ready', action: action.id, value }),
       () => live && setAttempt({ key: done, status: 'failed' }),
     );
     return () => {
       live = false;
     };
-  }, [index, action, loader, merge, retries]);
-  const current = attempt && attempt.key === key ? attempt : null;
+  }, [index, action, loader, merge, open, count, retries]);
+  // Folding redraws the same path, so the old drawing stays up until the new one is ready.
+  const sameAction = attempt?.status === 'ready' && attempt.action === action?.id;
+  const current = attempt && (attempt.key === key || sameAction) ? attempt : null;
   const failed = current?.status === 'failed';
   const loaded = current?.status === 'ready' ? current : null;
   const ready = loaded ? loaded.value : null;
 
-  const size = ready ? { width: ready.layout.width, height: ready.layout.height } : null;
-  const { paneRef, view, fit, zoomIn, zoomOut, onPointerDown } = useViewport(size);
+  const holdRef = useRef<string | null>(null);
+  const { paneRef, view, gliding, fit, follow, zoomIn, zoomOut, onPointerDown } = useViewport(
+    ready?.layout ?? null,
+    holdRef,
+  );
 
   const [flight, setFlight] = useState<Flight | null>(null);
   const trips = useRef(0);
@@ -64,16 +79,30 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     if (!index || !action || !ready) return;
     if (before.action !== actionId || step !== before.step + 1) return;
     if (prefersReducedMotion()) return;
-    const edge = pathProgress(index, action, step).currentEdge;
+    const edge = pathProgress(index, action, step, open).currentEdge;
     if (edge)
       setFlight({ key: ++trips.current, edgeId: ready.scope.arrowOf.get(edge.id) ?? edge.id });
-  }, [step, actionId, index, action, ready]);
+  }, [step, actionId, index, action, ready, open]);
+  const followed = useRef({ action: actionId, step: 0 });
+  useEffect(() => {
+    if (!index || !action || !ready) return;
+    const before = followed.current;
+    if (before.action === actionId && before.step === step) return;
+    const box = ready.layout.nodes.get(pathProgress(index, action, step, open).now);
+    // Not laid out yet: this runs again when it is.
+    if (!box) return;
+    followed.current = { action: actionId, step };
+    if (step > 0 || before.action === actionId) follow(box);
+  }, [index, action, actionId, ready, step, open, follow]);
   const landed = useCallback(
     (done: number) => setFlight((current) => (current?.key === done ? null : current)),
     [],
   );
 
-  const progress = index && action ? pathProgress(index, action, step) : null;
+  const progress = index && action ? pathProgress(index, action, step, open) : null;
+
+  const wholeLength = index && action ? pathSteps(index, action).length : 0;
+  const isLong = wholeLength > OPEN_LIMIT;
 
   let drawn: DrawnEdge[] = [];
   if (ready && progress) {
@@ -129,7 +158,7 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
       {ready && progress && (
         <div
           data-viewport
-          className="absolute left-0 top-0 origin-top-left"
+          className={`absolute left-0 top-0 origin-top-left ${gliding ? 'transition-transform duration-240 ease-out' : ''}`}
           style={{
             width: ready.layout.width,
             height: ready.layout.height,
@@ -166,11 +195,68 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
               />
             );
           })}
+          {isLong &&
+            ready.scope.nodes.map(({ node, callees }) => {
+              const box = ready.layout.nodes.get(node.id);
+              if (!box || callees === 0) return null;
+              return (
+                <FoldButton
+                  key={node.id}
+                  name={node.id === action?.entry ? action.name : qualifiedName(node)}
+                  callees={callees}
+                  open={open.has(node.id)}
+                  box={box}
+                  onToggle={() => {
+                    holdRef.current = node.id;
+                    store.getState().toggleNode(node.id);
+                  }}
+                />
+              );
+            })}
         </div>
+      )}
+      {ready && isLong && (
+        <PathSize
+          shown={progress?.stepEdges.length ?? 0}
+          whole={wholeLength}
+          onOpenLevel={() => {
+            holdRef.current = progress?.now ?? null;
+            store.getState().openLevel();
+          }}
+        />
       )}
       {action && <CanvasControls onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={fit} />}
       {action && <MergeSwitch />}
       {action && <Legend />}
     </main>
+  );
+}
+
+const PATH_BUTTON =
+  'cursor-pointer rounded-md px-2 py-1 text-muted transition-colors duration-(--dur-fast) enabled:hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--current) disabled:cursor-default disabled:opacity-45';
+
+/** How much of a long path is drawn, and the way to more or less of it. */
+function PathSize({
+  shown,
+  whole,
+  onOpenLevel,
+}: {
+  shown: number;
+  whole: number;
+  onOpenLevel: () => void;
+}) {
+  const store = useViewerStore();
+  return (
+    <div className="absolute left-3 top-3 flex items-center gap-1 rounded-lg border border-line bg-surface p-1 text-[12px]">
+      <span className="px-1.5 text-muted">
+        {shown} of {whole} steps
+      </span>
+      <button type="button" disabled={shown >= whole} onClick={onOpenLevel} className={PATH_BUTTON}>
+        Open a level
+      </button>
+      <button type="button" onClick={() => store.getState().foldAll()} className={PATH_BUTTON}>
+        Fold
+      </button>
+    </div>
   );
 }

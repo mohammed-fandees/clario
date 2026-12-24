@@ -2,6 +2,7 @@ import type { HostBridge } from '@clario/host-bridge';
 import { parseCgraph } from '@clario/schema';
 import { createStore } from 'zustand/vanilla';
 import type { ArrowMerge } from '../canvas/scope.ts';
+import { defaultOpen, nextLevel, type Open, openTo, visibleNodes } from '../data/folding.ts';
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
 import { pathSteps } from '../data/steps.ts';
@@ -33,6 +34,8 @@ export interface ViewerState {
   /** Which repeated calls share one arrow on the map. Remembered per browser. */
   merge: ArrowMerge;
   selectedNodeId: string | null;
+  /** Functions of the selected action whose calls are shown. */
+  open: Open;
   playing: boolean;
   /** Bumped when the O key asks for the editor, for the inspector to act on. */
   openEditorRequests: number;
@@ -58,14 +61,55 @@ export interface ViewerState {
   selectNode: (id: string | null) => void;
   setQuery: (query: string) => void;
   toggleFeature: (id: string) => void;
+  /** Shows or hides what one function calls. */
+  toggleNode: (id: string) => void;
+  openLevel: () => void;
+  foldAll: () => void;
+  /** The current step counted on the whole path, so a link means the same however it is folded. */
+  wholeStep: () => number;
+  /** Goes to a step of the whole path, opening what hides it. */
+  goToWholeStep: (step: number) => void;
   requestSearchFocus: () => void;
 }
 
-function lastStep(state: ViewerState): number {
+function selection(state: ViewerState) {
   const { load, selectedActionId } = state;
-  if (load.status !== 'ready' || !selectedActionId) return 0;
+  if (load.status !== 'ready' || !selectedActionId) return undefined;
   const action = load.index.actionsById.get(selectedActionId);
-  return action ? pathSteps(load.index, action).length : 0;
+  return action && { index: load.index, action };
+}
+
+function lastStep(state: ViewerState): number {
+  const found = selection(state);
+  return found ? pathSteps(found.index, found.action, state.open).length : 0;
+}
+
+const NOTHING_OPEN: Open = new Set();
+
+/** The state after a change of what is open: still on the same call, or on the last one before it that shows. */
+function reopened(state: ViewerState, open: Open): Partial<ViewerState> {
+  const found = selection(state);
+  if (!found) return {};
+  const { index, action } = found;
+  const current = pathSteps(index, action, state.open)[state.step - 1]?.edge.id;
+  const stepOf = new Map(
+    pathSteps(index, action, open).flatMap((step, i) =>
+      step.edges.map((edge) => [edge.id, i + 1] as const),
+    ),
+  );
+  let step = 0;
+  if (current !== undefined) {
+    for (const { edge } of action.steps) {
+      step = stepOf.get(edge) ?? step;
+      if (edge === current) break;
+    }
+  }
+  const { selectedNodeId } = state;
+  const lost =
+    selectedNodeId !== null &&
+    action.nodes.includes(selectedNodeId) &&
+    !visibleNodes(index, action, open).has(selectedNodeId);
+  return { open, step, ...(lost ? { selectedNodeId: null } : {}) };
 }
 
 export const createViewerStore = () =>
@@ -76,6 +120,7 @@ export const createViewerStore = () =>
     speed: 1,
     merge: savedMerge(),
     selectedNodeId: null,
+    open: NOTHING_OPEN,
     playing: false,
     openEditorRequests: 0,
     tab: 'step',
@@ -90,10 +135,11 @@ export const createViewerStore = () =>
         if (!parsed.ok) throw { issues: parsed.issues };
         const index = buildGraphIndex(parsed.document);
         const { selectedActionId } = get();
+        const action = selectedActionId ? index.actionsById.get(selectedActionId) : undefined;
         set({
           load: { status: 'ready', index },
-          selectedActionId:
-            selectedActionId && index.actionsById.has(selectedActionId) ? selectedActionId : null,
+          selectedActionId: action?.id ?? null,
+          open: action ? defaultOpen(index, action) : NOTHING_OPEN,
         });
       } catch (cause) {
         set({ load: { status: 'error', error: describeLoadError(cause) } });
@@ -104,7 +150,9 @@ export const createViewerStore = () =>
       const { load } = get();
       if (id !== null && (load.status !== 'ready' || !load.index.actionsById.has(id))) return;
       if (id === get().selectedActionId) return;
-      set({ selectedActionId: id, step: 0, selectedNodeId: null, playing: false });
+      const action = id !== null && load.status === 'ready' && load.index.actionsById.get(id);
+      const open = action ? defaultOpen(load.index, action) : NOTHING_OPEN;
+      set({ selectedActionId: id, step: 0, selectedNodeId: null, playing: false, open });
     },
 
     setStep(step) {
@@ -156,6 +204,13 @@ export const createViewerStore = () =>
     selectNode(id) {
       const { load } = get();
       if (id !== null && (load.status !== 'ready' || !load.index.nodesById.has(id))) return;
+      const found = selection(get());
+      if (id !== null && found?.action.nodes.includes(id)) {
+        const { open } = get();
+        if (!visibleNodes(found.index, found.action, open).has(id)) {
+          set(reopened(get(), openTo(found.index, found.action, open, id)));
+        }
+      }
       set({ selectedNodeId: id });
     },
 
@@ -165,6 +220,51 @@ export const createViewerStore = () =>
       const collapsed = new Set(get().collapsed);
       if (!collapsed.delete(id)) collapsed.add(id);
       set({ collapsed });
+    },
+
+    toggleNode(id) {
+      const open = new Set(get().open);
+      if (!open.delete(id)) open.add(id);
+      set(reopened(get(), open));
+    },
+
+    openLevel() {
+      const found = selection(get());
+      if (found) set(reopened(get(), nextLevel(found.index, found.action, get().open)));
+    },
+
+    foldAll() {
+      const found = selection(get());
+      if (found) set(reopened(get(), defaultOpen(found.index, found.action)));
+    },
+
+    wholeStep() {
+      const { open, step } = get();
+      const found = selection(get());
+      if (!found || step === 0) return 0;
+      const current = pathSteps(found.index, found.action, open)[step - 1]?.edge;
+      return (
+        pathSteps(found.index, found.action).findIndex((item) =>
+          item.edges.some((edge) => edge.id === current?.id),
+        ) + 1
+      );
+    },
+
+    goToWholeStep(step) {
+      const found = selection(get());
+      if (!found) return;
+      const { index, action } = found;
+      const whole = pathSteps(index, action);
+      const target = whole[Math.min(step, whole.length) - 1]?.edge;
+      if (!target) return get().goToStep(0);
+      let { open } = get();
+      if (!open.has(target.from) || !visibleNodes(index, action, open).has(target.from)) {
+        open = new Set([...openTo(index, action, open, target.from), target.from]);
+      }
+      const at = pathSteps(index, action, open).findIndex((item) =>
+        item.edges.some((edge) => edge.id === target.id),
+      );
+      set({ open, step: at + 1, playing: false, selectedNodeId: null });
     },
 
     requestSearchFocus: () =>

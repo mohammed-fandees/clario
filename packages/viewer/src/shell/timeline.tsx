@@ -15,17 +15,21 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
+/** Past this many, ticks are too close together to hit, so a slider takes over. */
+const MAX_TICKS = 40;
+
 export function Timeline() {
   const store = useViewerStore();
   const load = useViewer((state) => state.load);
   const actionId = useViewer((state) => state.selectedActionId);
   const step = useViewer((state) => state.step);
+  const open = useViewer((state) => state.open);
   const playing = useViewer((state) => state.playing);
   const speed = useViewer((state) => state.speed);
 
   const index = load.status === 'ready' ? load.index : undefined;
   const action = index && actionId ? index.actionsById.get(actionId) : undefined;
-  const progress = index && action ? pathProgress(index, action, step) : undefined;
+  const progress = index && action ? pathProgress(index, action, step, open) : undefined;
   const last = progress?.stepEdges.length ?? 0;
   const { stepBy, goToStep, togglePlay, cycleSpeed } = store.getState();
 
@@ -83,14 +87,27 @@ export function Timeline() {
       </span>
       <div className="relative flex h-9 flex-1 items-center">
         <div className="absolute inset-x-0 h-0.5 rounded-sm bg-line" />
-        {progress && last > 0 && (
+        {progress && last > 0 && last <= MAX_TICKS && (
           <div
             data-fill
             className="absolute left-0 h-0.5 rounded-sm bg-filament transition-[width] duration-240 ease-out"
             style={{ width: `${(progress.step / last) * 100}%` }}
           />
         )}
-        {progress && (
+        {progress && last > MAX_TICKS && (
+          <input
+            type="range"
+            min={0}
+            max={last}
+            value={progress.step}
+            onChange={(event) => goToStep(Number(event.target.value))}
+            aria-label="Step"
+            aria-valuetext={tickName(progress.step)}
+            title={tickName(progress.step)}
+            className="relative h-9 w-full cursor-pointer accent-(--filament)"
+          />
+        )}
+        {progress && last <= MAX_TICKS && (
           <div className="relative flex w-full justify-between">
             {Array.from({ length: last + 1 }, (_, i) => {
               const state = i < progress.step ? 'done' : i === progress.step ? 'current' : 'ahead';

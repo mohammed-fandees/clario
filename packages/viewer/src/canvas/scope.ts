@@ -1,4 +1,5 @@
 import type { CgraphAction, CgraphEdge, CgraphNode } from '@clario/schema';
+import { callsOnPath, type Open, visibleNodes } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
 import { pathSteps } from '../data/steps.ts';
 
@@ -11,6 +12,10 @@ export interface ScopeNode {
   inAction: boolean;
   /** Tagged as a utility: Clario leaves it out of paths. */
   noise: boolean;
+  /** How many functions it calls on the path. */
+  callees: number;
+  /** Whether those calls are drawn. */
+  open: boolean;
 }
 
 export interface Scope {
@@ -56,8 +61,11 @@ export function actionScope(
   index: GraphIndex,
   action: CgraphAction,
   merge: ArrowMerge = 'runs',
+  open?: Open,
 ): Scope {
-  const onPath = new Set(action.nodes);
+  const onPath = open ? visibleNodes(index, action, open) : new Set(action.nodes);
+  const isOpen = (id: string) => open?.has(id) ?? true;
+  const byCaller = callsOnPath(index, action);
 
   const found = index.document.edges.filter(
     (edge) =>
@@ -65,12 +73,13 @@ export function actionScope(
       !registersEntry(index, edge) &&
       edge.from !== edge.to &&
       onPath.has(edge.from) &&
+      isOpen(edge.from) &&
       index.nodesById.has(edge.to),
   );
 
   const runHead = new Map<string, string>();
   if (merge === 'runs') {
-    for (const step of pathSteps(index, action)) {
+    for (const step of pathSteps(index, action, open)) {
       if (step.count > 1) for (const call of step.edges) runHead.set(call.id, step.edge.id);
     }
   }
@@ -101,13 +110,23 @@ export function actionScope(
     for (const edge of group) arrowOf.set(edge.id, head.id);
   }
 
-  const order = [action.entry, ...edges.map((edge) => edge.to), ...action.nodes];
+  const order = [action.entry, ...edges.map((edge) => edge.to), ...onPath];
   const ids = [...new Set(order)];
 
   const nodes = ids.flatMap((id) => {
     const node = index.nodesById.get(id);
     if (!node) return [];
-    return [{ node, inAction: onPath.has(id), noise: node.tags?.includes('utility') ?? false }];
+    const inAction = onPath.has(id);
+    const targets = inAction ? (byCaller.get(id) ?? []).map((edge) => edge.to) : [];
+    return [
+      {
+        node,
+        inAction,
+        noise: node.tags?.includes('utility') ?? false,
+        callees: new Set(targets).size,
+        open: isOpen(id),
+      },
+    ];
   });
 
   return { entry: action.entry, nodes, edges, calls, arrowOf };
