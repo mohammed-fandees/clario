@@ -59,6 +59,8 @@ export interface ViewerState {
   setTab: (tab: InspectorTab) => void;
   requestOpenEditor: () => void;
   selectNode: (id: string | null) => void;
+  /** Lights the path to a function: on this action if it runs it, else on the shortest that does. */
+  openFunction: (id: string) => void;
   setQuery: (query: string) => void;
   toggleFeature: (id: string) => void;
   /** Shows or hides what one function calls. */
@@ -212,6 +214,27 @@ export const createViewerStore = () =>
         }
       }
       set({ selectedNodeId: id });
+    },
+
+    openFunction(id) {
+      const { load, selectedActionId } = get();
+      if (load.status !== 'ready' || !load.index.nodesById.has(id)) return;
+      const { index } = load;
+      const running = index.actionsByNode.get(id) ?? [];
+      const actionId =
+        selectedActionId && running.includes(selectedActionId)
+          ? selectedActionId
+          : running.reduce<string | undefined>((best, candidate) => {
+              const length = (key: string) => index.actionsById.get(key)?.steps.length ?? 0;
+              return best === undefined || length(candidate) < length(best) ? candidate : best;
+            }, undefined);
+      const action = actionId ? index.actionsById.get(actionId) : undefined;
+      set({ tab: 'step' });
+      if (!action) return get().selectNode(id);
+      get().selectAction(action.id);
+      const at = pathSteps(index, action).findIndex((step) => step.edge.to === id);
+      get().goToWholeStep(id === action.entry ? 0 : at + 1);
+      set({ selectedNodeId: null });
     },
 
     setQuery: (query) => set({ query }),

@@ -218,7 +218,7 @@ describe('keys', () => {
 
   it('does not step while typing in search', async () => {
     await open();
-    await page.getByRole('searchbox', { name: 'Find an action' }).fill('jk o');
+    await page.getByRole('searchbox', { name: 'Find an action or function' }).fill('jk o');
     await expect.element(count()).toHaveTextContent('step 0 / 5');
   });
 });

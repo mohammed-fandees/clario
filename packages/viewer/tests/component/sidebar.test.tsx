@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { loginGraph, multiFeatureGraph, noisyGraph } from '../fixtures/graphs.ts';
+import { expressAuthGraph, loginGraph, multiFeatureGraph, noisyGraph } from '../fixtures/graphs.ts';
 import { bridgeFor, renderApp } from './support.tsx';
 
 const sidebar = () => page.getByRole('complementary', { name: 'Features and actions' });
-const search = () => page.getByRole('searchbox', { name: 'Find an action' });
+const search = () => page.getByRole('searchbox', { name: 'Find an action or function' });
 const action = (name: string | RegExp) => sidebar().getByRole('button', { name });
 const feature = (name: string) => sidebar().getByRole('button', { name: new RegExp(`^${name}`) });
 
@@ -134,7 +134,7 @@ describe('search', () => {
   it('says so when nothing matches', async () => {
     await renderApp(bridgeFor(multiFeatureGraph()));
     await search().fill('zzz');
-    await expect.element(sidebar().getByText('No action matches "zzz".')).toBeVisible();
+    await expect.element(sidebar().getByText('Nothing matches "zzz".')).toBeVisible();
   });
 
   it('is reached with / and with Ctrl+K', async () => {
@@ -206,5 +206,44 @@ describe('noise line', () => {
     await renderApp(bridgeFor(loginGraph()));
     await expect.element(sidebar().getByText(/Hidden as noise/)).toBeVisible();
     await expect.element(sidebar().getByText('log', { exact: true })).toBeVisible();
+  });
+});
+
+describe('finding a function', () => {
+  const inspector = () => page.getByRole('complementary', { name: 'Inspector' });
+  const title = () => inspector().getByRole('heading', { level: 2 });
+  const found = () => sidebar().getByRole('list', { name: 'Functions' });
+
+  it('lists functions under the actions, and lights the path to the one picked', async () => {
+    await renderApp(bridgeFor(expressAuthGraph()));
+    await search().fill('findByEmail');
+    await found()
+      .getByRole('button', { name: /findByEmail/ })
+      .click();
+    await expect.element(title()).toHaveTextContent('findByEmail');
+    await expect.element(page.getByText('step 2 / 5')).toBeVisible();
+  });
+
+  it('opens the first result with Enter, and walks the results with the arrows', async () => {
+    await renderApp(bridgeFor(expressAuthGraph()));
+    await search().fill('token');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await expect.poll(() => document.activeElement?.textContent).toMatch(/^verifyToken/);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    await expect.poll(() => document.activeElement?.tagName).toBe('INPUT');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(title()).toHaveTextContent('signToken');
+  });
+
+  it('shows a function no action is known to run, and says so', async () => {
+    await renderApp(bridgeFor(expressAuthGraph()));
+    await search().fill('verifyToken');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(title()).toHaveTextContent('verifyToken');
+    await expect.element(page.getByText('No action is known to run verifyToken.')).toBeVisible();
+    await expect.element(inspector().getByRole('list', { name: 'Called by' })).toBeVisible();
+    (search().element() as HTMLElement).blur();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByText('Pick an action to light its path.')).toBeVisible();
   });
 });
