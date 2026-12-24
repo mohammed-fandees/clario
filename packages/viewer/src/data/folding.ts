@@ -1,4 +1,4 @@
-import type { CgraphAction, CgraphEdge } from '@clario/schema';
+import { type CgraphAction, type CgraphEdge, edgeBehavior } from '@clario/schema';
 import { chainOnPath } from './chain.ts';
 import type { GraphIndex } from './graph.ts';
 import { pathSteps } from './steps.ts';
@@ -21,7 +21,7 @@ export function callsOnPath(
   const byCaller = new Map<string, CgraphEdge[]>();
   for (const step of action.steps) {
     const edge = index.edgesById.get(step.edge);
-    if (!edge || edge.kind === 'next') continue;
+    if (!edge || edgeBehavior(edge.kind).chains) continue;
     const list = byCaller.get(edge.from);
     if (list) list.push(edge);
     else byCaller.set(edge.from, [edge]);

@@ -14,7 +14,6 @@ export { type ActionInfo, type FeatureRule, groupFeatures } from './derive/featu
 export { type ChangedSpan, type ImpactResult, impact } from './derive/impact.ts';
 export { type ActionSlice, findUtilities, type NoiseOptions } from './derive/noise.ts';
 export {
-  FOLLOWED_EDGE_KINDS,
   indexForSlicing,
   type Slice,
   type SliceIndex,

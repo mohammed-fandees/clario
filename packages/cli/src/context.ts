@@ -5,6 +5,7 @@ import {
   type CgraphFeature,
   type CgraphNode,
   chainOf,
+  edgeBehavior,
 } from '@clario/schema';
 import { escapeStrings, escapeText } from './escape.ts';
 import { functionDigest, lookUpFunction } from './function-context.ts';
@@ -35,9 +36,7 @@ function actionDigest(doc: CgraphDocument, action: CgraphAction): string[] {
     const edge = edges.get(step.edge) as CgraphEdge;
     const target = nodes.get(edge.to);
     const flags = [
-      ...(edge.kind === 'call' || edge.kind === 'new'
-        ? []
-        : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
+      ...(edgeBehavior(edge.kind).direct ? [] : [[edge.kind, edge.via].filter(Boolean).join(' ')]),
       ...(edge.await ? ['await'] : []),
       ...(target?.kind === 'external' ? ['external'] : []),
     ];

@@ -1,3 +1,4 @@
+import { edgeBehavior } from './edges.ts';
 import type { CgraphAction, CgraphEdge } from './schema.ts';
 
 /**
@@ -10,7 +11,7 @@ export function chainOf(
 ): string[] {
   const handovers = action.steps.flatMap(({ edge }) => {
     const found = edges.get(edge);
-    return found?.kind === 'next' ? [found] : [];
+    return found && edgeBehavior(found.kind).chains ? [found] : [];
   });
   const first = handovers[0];
   return first ? [first.from, ...handovers.map((edge) => edge.to)] : [action.entry];

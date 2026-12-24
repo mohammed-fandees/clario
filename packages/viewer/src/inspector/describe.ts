@@ -1,4 +1,10 @@
-import type { CgraphAction, CgraphEdge, CgraphNode, SourceSpan } from '@clario/schema';
+import {
+  type CgraphAction,
+  type CgraphEdge,
+  type CgraphNode,
+  edgeBehavior,
+  type SourceSpan,
+} from '@clario/schema';
 import { qualifiedName } from '../canvas/labels.ts';
 import { chainOnPath } from '../data/chain.ts';
 import type { GraphIndex } from '../data/graph.ts';
@@ -39,22 +45,9 @@ const PACKAGE_PREFIX = /^(pkg|unresolved):/;
 
 /** What a step hands over, or why there is nothing to show. */
 export function describeCall(edge: CgraphEdge): { args?: string; note?: string } {
-  switch (edge.kind) {
-    case 'invokes':
-      return { note: 'run as a callback' };
-    case 'then':
-      return { note: 'run when the promise settles' };
-    case 'event':
-      return { note: `run on the ${edge.via ?? 'same'} event` };
-    case 'next':
-      return { note: 'runs next' };
-    case 'dynamic':
-      return { note: "can't tell what this runs" };
-    default: {
-      const args = (edge.args ?? []).map((arg) => arg.expr).join(', ');
-      return args ? { args } : { note: 'no arguments' };
-    }
-  }
+  const { direct, note } = edgeBehavior(edge.kind);
+  const args = direct ? (edge.args ?? []).map((arg) => arg.expr).join(', ') : '';
+  return args ? { args } : { note: note(edge.via) };
 }
 
 /** The same function called from several lines is one entry. */
@@ -90,7 +83,7 @@ export function nameOnPath(index: GraphIndex, action: CgraphAction, id: string):
 /** A stand-in path for a function no action runs: the function itself and the calls it makes. */
 export function looseAction(index: GraphIndex, node: CgraphNode): CgraphAction {
   const calls = (index.callees.get(node.id) ?? []).filter(
-    (edge) => edge.kind !== 'passes' && edge.kind !== 'next',
+    (edge) => edgeBehavior(edge.kind).follow === 'always',
   );
   return {
     id: '',
@@ -131,7 +124,7 @@ export function describeNode(
 
   const calls = pathEdges.filter((edge) => edge.from === nodeId).map((e) => related(e, e.to));
   const callers = (index.callers.get(nodeId) ?? [])
-    .filter((edge) => edge.kind !== 'passes')
+    .filter((edge) => edgeBehavior(edge.kind).follow !== 'never')
     .map((e) => related(e, e.from));
 
   const external = PACKAGE_PREFIX.test(node.module);
@@ -160,7 +153,7 @@ export function describeNode(
       rows,
       missing: getsRequest
         ? entrySource(action)
-        : inEdge && inEdge.kind !== 'call' && inEdge.kind !== 'new'
+        : inEdge && !edgeBehavior(inEdge.kind).direct
           ? 'set by the code that runs it'
           : 'not passed',
     },

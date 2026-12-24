@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_INTERNAL_DEPS,
+  EDGE_READERS,
   findBoundaryViolations,
   findConventionViolations,
+  findEdgeKindChecks,
+  loadSources,
   loadWorkspacePackages,
   type WorkspacePackage,
 } from '../src/workspace.ts';
@@ -132,12 +135,42 @@ describe('findBoundaryViolations', () => {
   });
 });
 
+describe('findEdgeKindChecks', () => {
+  it('finds comparisons and switches on an edge kind', () => {
+    const text = [
+      "if (edge.kind === 'dynamic') lost();",
+      "return item.kind !== 'invokes';",
+      "case 'next':",
+      "if (edge?.kind === 'call') direct();",
+    ].join('\n');
+    expect(findEdgeKindChecks(text)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('leaves the kinds of nodes and values alone, and writing an edge', () => {
+    const text = [
+      "if (node.kind === 'dynamic') skip();",
+      "if (ref.kind === 'call') follow();",
+      "add({ from, to, kind: 'next' });",
+    ].join('\n');
+    expect(findEdgeKindChecks(text)).toEqual([]);
+  });
+});
+
 describe('this repository', () => {
   const packages = loadWorkspacePackages();
   const published = packages.filter((pkg) => pkg.dir.startsWith('packages/'));
 
   it('contains the clario CLI package', () => {
     expect(published.map((pkg) => pkg.manifest.name)).toContain('clario');
+  });
+
+  it.each(EDGE_READERS)('%s asks edgeBehavior what an edge means, not its kind', (name) => {
+    const sources = loadSources(name);
+    expect(sources.size).toBeGreaterThan(0);
+    const found = [...sources].flatMap(([file, text]) =>
+      findEdgeKindChecks(text).map((line) => `${file}:${line}`),
+    );
+    expect(found).toEqual([]);
   });
 
   it('maps every package under packages/ in the architecture', () => {

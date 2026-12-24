@@ -1,4 +1,4 @@
-import type { CgraphDocument, CgraphNode } from '@clario/schema';
+import { type CgraphDocument, type CgraphNode, edgeBehavior } from '@clario/schema';
 
 export interface Coverage {
   /** The project's own functions, without the helpers tagged as noise. */
@@ -24,6 +24,6 @@ export function coverage(doc: Pick<CgraphDocument, 'nodes' | 'edges' | 'actions'
   return {
     functions: functions.length,
     reached: functions.filter((node) => onPath.has(node.id)).length,
-    unknownCalls: doc.edges.filter((edge) => edge.kind === 'dynamic').length,
+    unknownCalls: doc.edges.filter((edge) => edgeBehavior(edge.kind).lost).length,
   };
 }

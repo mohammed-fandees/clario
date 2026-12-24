@@ -1,5 +1,4 @@
-import { FOLLOWED_EDGE_KINDS } from '@clario/core';
-import { type CgraphDocument, type CgraphNode, chainOf } from '@clario/schema';
+import { type CgraphDocument, type CgraphNode, chainOf, edgeBehavior } from '@clario/schema';
 import { Failure } from './io.ts';
 import { label, shortName } from './names.ts';
 import { type Related, related, where } from './query.ts';
@@ -54,10 +53,9 @@ function neighbours(
   }
   return [...found.values()].map((item) => {
     const other = nodes.get(item.id);
-    const kind =
-      item.kind === 'call' || item.kind === 'new'
-        ? ''
-        : ` [${[item.kind, item.via].filter(Boolean).join(' ')}]`;
+    const kind = edgeBehavior(item.kind).direct
+      ? ''
+      : ` [${[item.kind, item.via].filter(Boolean).join(' ')}]`;
     const place =
       direction === 'callers' && item.at ? `${other?.module}:${item.at[0]}` : where(other);
     const shown = other?.kind === 'external' || other?.kind === 'dynamic' ? '' : ` (${place})`;
@@ -76,7 +74,7 @@ function reachedFrom(
   for (const edge of doc.edges) {
     const target = aliases.get(edge.to);
     if (target) calledByPackage.add(target);
-    if (!FOLLOWED_EDGE_KINDS.has(edge.kind)) continue;
+    if (edgeBehavior(edge.kind).follow !== 'always') continue;
     const to = target ?? edge.to;
     const list = callers.get(to);
     if (list) list.push(edge.from);

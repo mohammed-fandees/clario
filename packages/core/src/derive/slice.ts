@@ -1,19 +1,5 @@
-import type { CgraphAction, CgraphEdge, CgraphNode } from '@clario/schema';
+import { type CgraphAction, type CgraphEdge, type CgraphNode, edgeBehavior } from '@clario/schema';
 import type { Graph } from '../graph.ts';
-
-/**
- * Edges along which execution moves. `passes` only hands a function over; the
- * `invokes` edge from the function that runs it is what carries the step. `next` is left out:
- * a middleware hands over to every route behind it, and only the action says which one is meant.
- */
-export const FOLLOWED_EDGE_KINDS: ReadonlySet<CgraphEdge['kind']> = new Set([
-  'call',
-  'new',
-  'invokes',
-  'then',
-  'event',
-  'dynamic',
-]);
 
 const LEAF_KINDS: ReadonlySet<CgraphNode['kind']> = new Set(['external', 'dynamic']);
 
@@ -40,7 +26,7 @@ const byCallSite = (a: CgraphEdge, b: CgraphEdge): number =>
 
 /** `app.post('/login', handler)`: the handler runs in its own action, not in the one that sets it up. */
 export const registersEntry = (edge: CgraphEdge, isEntry: (id: string) => boolean): boolean =>
-  edge.kind === 'invokes' && isEntry(edge.to);
+  edgeBehavior(edge.kind).registers === true && isEntry(edge.to);
 
 /** Everything code registers for others to run: what starts an action, and what a `next` edge joins. */
 export const registeredNodes = (
@@ -49,14 +35,14 @@ export const registeredNodes = (
 ): Set<string> =>
   new Set([
     ...entries,
-    ...edges.flatMap((edge) => (edge.kind === 'next' ? [edge.from, edge.to] : [])),
+    ...edges.flatMap((edge) => (edgeBehavior(edge.kind).chains ? [edge.from, edge.to] : [])),
   ]);
 
 /** Followed edges by source node, in call-site order. */
 export function outgoing(graph: Graph): Map<string, CgraphEdge[]> {
   const byFrom = new Map<string, CgraphEdge[]>();
   for (const edge of graph.edges) {
-    if (!FOLLOWED_EDGE_KINDS.has(edge.kind)) continue;
+    if (edgeBehavior(edge.kind).follow !== 'always') continue;
     const list = byFrom.get(edge.from);
     if (list) list.push(edge);
     else byFrom.set(edge.from, [edge]);
@@ -78,7 +64,7 @@ export interface SliceIndex {
 export function indexForSlicing(graph: Graph): SliceIndex {
   const handovers: SliceIndex['handovers'] = new Map();
   for (const edge of graph.edges) {
-    if (edge.kind !== 'next') continue;
+    if (!edgeBehavior(edge.kind).chains) continue;
     const from = handovers.get(edge.from) ?? new Map<string, CgraphEdge>();
     handovers.set(edge.from, from.set(edge.to, edge));
   }

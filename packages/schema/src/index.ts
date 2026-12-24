@@ -1,3 +1,4 @@
+export { type EdgeBehavior, edgeBehavior } from './edges.ts';
 export type { CgraphIssue, CgraphIssueKind } from './issues.ts';
 export { type CgraphCompatibility, type CgraphParseResult, parseCgraph } from './parse.ts';
 export { chainOf } from './path.ts';

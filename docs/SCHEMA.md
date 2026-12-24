@@ -102,6 +102,16 @@ Here `e:9c01` is a call `requireUser` makes, `e:8645` is `requireUser` → `logo
 
 Type-only imports and exports are left out: they don't exist at runtime. `module.exports` lists runtime names only; `module.exports = value` and `export = value` appear as `default`.
 
+## What an edge means
+
+`edgeBehavior(kind)` in `@clario/schema` answers this for readers:
+
+| `follow` | Kinds | Meaning |
+|---|---|---|
+| `always` | `call`, `new`, `invokes`, `then`, `event`, `dynamic` | execution moves along it wherever it is |
+| `on-path` | `next`, and any kind this version doesn't know | follow it only where an action's `steps` list it |
+| `never` | `passes` | a function is handed over, nothing runs |
+
 ## Edge ID
 
 `e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs. `at` is `line:col`, or empty when the edge has no call site. `parseCgraph` recomputes the hash and rejects an id that is not a prefix of it.

@@ -1,4 +1,4 @@
-import type { CgraphAction, CgraphEdge, CgraphNode } from '@clario/schema';
+import { type CgraphAction, type CgraphEdge, type CgraphNode, edgeBehavior } from '@clario/schema';
 import { chainOnPath, startOf } from '../data/chain.ts';
 import { callsOnPath, type Open, visibleNodes } from '../data/folding.ts';
 import type { GraphIndex } from '../data/graph.ts';
@@ -50,7 +50,7 @@ function headOf(group: readonly CgraphEdge[], onPath: ReadonlySet<string>): Cgra
 
 /** A handler or a middleware is drawn on the paths it runs on, not beside the code that registers it. */
 const registers = (index: GraphIndex, edge: CgraphEdge): boolean =>
-  edge.kind === 'invokes' && index.registered.has(edge.to);
+  edgeBehavior(edge.kind).registers === true && index.registered.has(edge.to);
 
 /**
  * What the canvas draws for an action: its path, plus whatever the path nodes
@@ -70,14 +70,19 @@ export function actionScope(
   const byCaller = callsOnPath(index, action);
   const stepEdges = new Set(action.steps.map((step) => step.edge));
 
+  const isDrawn = (edge: CgraphEdge): boolean => {
+    const { follow, chains } = edgeBehavior(edge.kind);
+    if (follow === 'never' || !(chains || isOpen(edge.from))) return false;
+    // A middleware hands over to every route behind it; only this action's is on the path.
+    return follow === 'always' || stepEdges.has(edge.id);
+  };
+
   const found = index.document.edges.filter(
     (edge) =>
-      edge.kind !== 'passes' &&
+      isDrawn(edge) &&
       !registers(index, edge) &&
       edge.from !== edge.to &&
       onPath.has(edge.from) &&
-      // A middleware hands over to every route behind it; only this action's is on the path.
-      (edge.kind === 'next' ? stepEdges.has(edge.id) : isOpen(edge.from)) &&
       index.nodesById.has(edge.to),
   );
 
