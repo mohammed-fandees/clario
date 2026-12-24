@@ -172,6 +172,15 @@ describe('actions that share a name', () => {
     ]);
   });
 
+  it('say the whole path when the file is what they are named after', () => {
+    expect(
+      named(at('site/journey.js', 'journey'), at('site/src/deep/journey.js', 'journey')),
+    ).toEqual([
+      'act:journey (deep) | journey (deep)',
+      'act:journey (site/journey) | journey (site/journey)',
+    ]);
+  });
+
   it('are numbered when nothing tells them apart, on top of what tells some', () => {
     const same = { ...at('src/a.ts'), node: 'src/a.ts#other' };
     expect(named(at('src/a.ts'), same)).toEqual(['act:/login | /login', 'act:/login~2 | /login']);

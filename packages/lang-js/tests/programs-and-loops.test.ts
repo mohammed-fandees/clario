@@ -40,6 +40,32 @@ describe('programs', () => {
   });
 });
 
+describe('files that do something when they are loaded', () => {
+  const FN = 'function run() {}\n';
+  it.each([
+    ['a call', `run();\n${FN}`, true],
+    ['an awaited call', `await run();\n${FN}`, true],
+    ['a call whose promise is dropped', `void run();\n${FN}`, true],
+    ['a function called on the spot', '(async () => {})();\n', true],
+    ['a call with a handler for its failure', `run().catch(() => {});\n${FN}`, true],
+    ['a call inside a condition', `if (globalThis.x) { run(); }\n${FN}`, true],
+    ['a call inside try', `try { run(); } catch {}\n${FN}`, true],
+    ['what a call gives, as the default export', 'export default serve(() => {});\n', true],
+    ['a server object as the default export', 'const app = make();\nexport default app;\n', true],
+    ['an exit code from a call', `process.exitCode = await run();\n${FN}`, true],
+    ['handlers as the default export', 'export default { fetch: () => run() };\n', true],
+    ['a method as the default export', 'export default { fetch() {} } satisfies X;\n', true],
+    ['plain settings as the default export', "export default { mode: 'dark' };\n", false],
+    ['constants, even made by calls', 'export const Tabs = forwardRef(() => null);\n', false],
+    ['a name given to a component', "const A = make();\nA.displayName = 'A';\n", false],
+    ['a call only inside a function', 'export function run() { other(); }\n', false],
+    ['a function as the default export', 'export default function run() { other(); }\n', false],
+    ['a component by name as the default export', `export default run;\n${FN}`, false],
+  ])('%s', (_name, source, expected) => {
+    expect(analyze({ 'src/a.mjs': source }).active).toEqual(expected ? ['src/a.mjs'] : []);
+  });
+});
+
 describe('calls in a forEach over a literal list', () => {
   const methods = (source: string) =>
     analyze({ 'src/a.js': source })

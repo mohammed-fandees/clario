@@ -42,6 +42,7 @@ const toy: LanguageAdapter = {
       at: [2, 0],
     })),
     programs: [...files],
+    active: [...files],
   }),
 };
 const both = [...LANGUAGES, toy];
@@ -86,7 +87,7 @@ describe('a second language', () => {
   });
 
   it('shares one graph with the others, each file read by its own adapter', () => {
-    const { graph, calls, programs } = analyzeFiles(
+    const { graph, calls, programs, active } = analyzeFiles(
       { root: project(), files: ['game/main.toy', 'src/app.js'] },
       both,
     );
@@ -97,6 +98,7 @@ describe('a second language', () => {
     expect(graph.edges.map((edge) => edge.to)).toEqual(['src/app.js#help']);
     expect(calls.map((site) => site.callee).sort()).toEqual(['help', 'roll']);
     expect(programs).toEqual(['game/main.toy']);
+    expect(active).toEqual(['game/main.toy']);
   });
 
   it('is not asked when it has no files', () => {

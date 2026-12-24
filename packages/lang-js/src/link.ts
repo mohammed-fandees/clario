@@ -15,7 +15,7 @@ import { SCRIPT_KINDS } from './languages.ts';
 import { layout } from './layout.ts';
 import { isElement, Markup } from './markup.ts';
 import { Names, type Target } from './names.ts';
-import { isProgram } from './programs.ts';
+import { isActive, isProgram } from './programs.ts';
 import { createProject } from './project.ts';
 import { moduleLinks } from './resolve.ts';
 import {
@@ -85,6 +85,7 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
     edges: linked.edges,
     calls: linked.calls,
     programs: project.ids.filter((id) => isProgram(project.sourceFile(id))),
+    active: project.ids.filter((id) => isActive(project.sourceFile(id))),
   };
 }
 

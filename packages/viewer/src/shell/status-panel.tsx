@@ -62,7 +62,7 @@ export function EmptyPanel() {
       <Title>No entry points found yet.</Title>
       <Body>
         {withCode(
-          'Clario looks for Express routes, Commander commands, package bins and exports. Check `include` in `clario.config.json` if your entry files are left out.',
+          'Clario looks for routes, pages, commands, exports and files that run by themselves. Check `include` in `clario.config.json` if your entry files are left out.',
         )}
       </Body>
     </Frame>

@@ -102,6 +102,8 @@ export interface AnalysisResult {
   calls: CallSite[];
   /** Modules that run as a program when started directly (a shebang, or a main-module check). */
   programs?: string[];
+  /** Modules that do something when they are loaded, besides declaring things. */
+  active?: string[];
 }
 
 /** Something declared at the top of a file that is no function: a constant, a class, an enum. */

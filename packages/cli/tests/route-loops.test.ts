@@ -9,15 +9,21 @@ function list() { return 1; }
 function create() { return 2; }
 `;
 
-const routesOf = async (source: string) => {
+const actionsOf = async (source: string) => {
   const dir = writeProject({
     'package.json': '{"name":"api","dependencies":{"express":"^5"}}',
     'src/app.js': HEAD + source,
   });
   expect((await clario(['scan'], { cwd: dir })).code).toBe(0);
   const doc = JSON.parse(readFileSync(join(dir, 'project.cgraph'), 'utf8'));
-  return doc.actions.map((a: { name: string }) => a.name).sort();
+  return doc.actions as { name: string; trigger: { kind: string } }[];
 };
+
+const routesOf = async (source: string) =>
+  (await actionsOf(source))
+    .filter((action) => action.trigger.kind === 'http')
+    .map((action) => action.name)
+    .sort();
 
 describe('routes registered in a loop over a literal list', () => {
   it('array rows, destructured by the callback', async () => {
@@ -43,11 +49,10 @@ routes.forEach(({ method, path, handler }) => { app[method](path, handler); });
     ).toEqual(['GET /x', 'GET /y']);
   });
 
-  it('a list it cannot read statically gives no routes and no failure', async () => {
-    expect(
-      await routesOf(`const routes = loadRoutes();
+  it('a list it cannot read statically gives no routes, only the file that runs the loop', async () => {
+    const actions = await actionsOf(`const routes = loadRoutes();
 routes.forEach(([method, path, handler]) => app[method](path, handler));
-`),
-    ).toEqual([]);
+`);
+    expect(actions.map(({ name, trigger }) => [name, trigger.kind])).toEqual([['app', 'bin']]);
   });
 });
