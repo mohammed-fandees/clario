@@ -1,5 +1,12 @@
 # @clario/lang-js
 
+## 0.11.2
+
+### Patch Changes
+
+- Updated dependencies [fc15e63]
+  - @clario/core@0.13.0
+
 ## 0.11.1
 
 ### Patch Changes

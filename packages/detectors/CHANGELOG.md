@@ -1,5 +1,12 @@
 # @clario/detectors
 
+## 0.9.1
+
+### Patch Changes
+
+- Updated dependencies [fc15e63]
+  - @clario/core@0.13.0
+
 ## 0.9.0
 
 ### Minor Changes
