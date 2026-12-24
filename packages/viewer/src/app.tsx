@@ -41,8 +41,13 @@ function Shell({ bridge }: { bridge: HostBridge }) {
   const ready = load.status === 'ready';
   const hasFeatures = ready && load.index.document.features.length > 0;
   const selected = useViewer((state) => state.selectedActionId);
-  const action = ready && selected ? load.index.actionsById.get(selected) : undefined;
-  const feature = action && ready ? load.index.featuresById.get(action.feature) : undefined;
+  const trail = useViewer((state) => state.trail);
+  const leaveTo = useViewer((state) => state.leaveTo);
+  const path = ready && selected ? load.index.pathsById.get(selected) : undefined;
+  const above = ready ? trail.flatMap((id) => load.index.pathsById.get(id) ?? []) : [];
+  const feature = ready
+    ? load.index.featuresById.get((above[0] ?? path)?.feature ?? '')
+    : undefined;
 
   return (
     <div
@@ -57,7 +62,9 @@ function Shell({ bridge }: { bridge: HostBridge }) {
       <TopBar
         project={ready ? load.index.document.project.name : undefined}
         feature={feature?.name}
-        action={action?.name}
+        action={path?.name}
+        above={above}
+        onLeave={leaveTo}
       />
       {load.status === 'loading' && <LoadingPanel />}
       {load.status === 'error' && <ErrorPanel error={load.error} onRetry={reload} />}

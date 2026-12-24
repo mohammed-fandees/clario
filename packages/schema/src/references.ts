@@ -108,6 +108,12 @@ export function findReferenceIssues(doc: CgraphDocument): CgraphIssue[] {
   for (const [a, action] of doc.actions.entries()) {
     const base = `/actions/${a}`;
     checkPath(base, action, 'action');
+    for (const [i, id] of (action.also ?? []).entries()) {
+      if (!nodes.has(id)) checkNode(`${base}/also/${i}`, id);
+      else if (!action.nodes.includes(id)) {
+        add(`${base}/also/${i}`, `"${id}" must be listed in the action's nodes`);
+      }
+    }
 
     const feature = features.get(action.feature);
     if (!feature) {

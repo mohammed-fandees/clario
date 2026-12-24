@@ -166,6 +166,7 @@ const ActionSchema = Type.Object(
     feature: FeatureId,
     trigger: TriggerSchema,
     entry: NodeId,
+    also: Type.Optional(Type.Array(NodeId)),
     nodes: Type.Array(NodeId),
     steps: Type.Array(StepSchema),
   },

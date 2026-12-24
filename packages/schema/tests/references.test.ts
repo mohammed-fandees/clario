@@ -35,6 +35,16 @@ describe('parseCgraph — references between sections', () => {
     ]);
   });
 
+  it('checks the other ways into an action', () => {
+    const issues = referenceIssues((d) => {
+      d.actions[0].also = ['pkg:bcrypt#compare', 'src/lib/logger.js#log', 'gone'];
+    });
+    expect(issues.map(({ path, message }) => `${path} ${message}`)).toEqual([
+      '/actions/0/also/1 "src/lib/logger.js#log" must be listed in the action\'s nodes',
+      '/actions/0/also/2 points to unknown node "gone"',
+    ]);
+  });
+
   it('reports nodes in unknown modules, but accepts pkg: and unresolved: modules', () => {
     expect(
       referenceIssues((d) => {

@@ -7,6 +7,7 @@ import { defaultOpen, nextLevel, type Open, openTo, visibleNodes } from '../data
 import { buildGraphIndex, type GraphIndex } from '../data/graph.ts';
 import { describeLoadError, type LoadError } from '../data/load-error.ts';
 import { pathSteps } from '../data/steps.ts';
+import { isTrail, pathOf, trailTo, type ViewMode } from '../data/views.ts';
 import { nextSpeed } from '../playback/speed.ts';
 
 export type LoadState =
@@ -30,7 +31,11 @@ export interface ViewerState {
   load: LoadState;
   /** How the map compares with the code; null until the host has said. */
   mapStatus: MapStatus | null;
+  /** The action or view whose path is shown. */
   selectedActionId: string | null;
+  /** For a view: the paths it was entered through, the action first. */
+  trail: readonly string[];
+  viewMode: ViewMode;
   /** The path step the timeline is on; 0 is the entry, before any call. */
   step: number;
   speed: number;
@@ -51,7 +56,13 @@ export interface ViewerState {
   loadGraph: (bridge: HostBridge) => Promise<void>;
   /** Asks how the map compares with the code, and takes in a newer map without losing the place. */
   checkMap: (bridge: HostBridge) => Promise<void>;
-  selectAction: (id: string | null) => void;
+  /** Shows an action, or a view as reached through `trail`: by default the shortest way there. */
+  selectAction: (id: string | null, trail?: readonly string[]) => void;
+  /** Goes into the view a node starts, from the path shown now. */
+  enterView: (entry: string) => void;
+  /** Goes back to a path of the trail, at the step that led out of it. */
+  leaveTo: (id: string) => void;
+  setViewMode: (mode: ViewMode) => void;
   setStep: (step: number) => void;
   /** A step the user chose: pauses Play, then moves. */
   goToStep: (step: number) => void;
@@ -82,13 +93,27 @@ export interface ViewerState {
 function selection(state: ViewerState) {
   const { load, selectedActionId } = state;
   if (load.status !== 'ready' || !selectedActionId) return undefined;
-  const action = load.index.actionsById.get(selectedActionId);
+  const action = pathOf(load.index, selectedActionId, state.viewMode);
   return action && { index: load.index, action };
 }
 
 function lastStep(state: ViewerState): number {
   const found = selection(state);
   return found ? pathSteps(found.index, found.action, state.open).length : 0;
+}
+
+/** One object, so that having no trail is never taken for a change of it. */
+const NO_TRAIL: readonly string[] = [];
+
+/** `trail` when it still leads to a path, else the shortest way there. */
+function validTrail(
+  index: GraphIndex,
+  id: string,
+  trail: readonly string[],
+  root: string | null | undefined = trail[0],
+): readonly string[] {
+  if (index.actionsById.has(id)) return NO_TRAIL;
+  return isTrail(index, trail, id) ? trail : trailTo(index, id, root);
 }
 
 const NOTHING_OPEN: Open = new Set();
@@ -124,6 +149,8 @@ export const createViewerStore = () =>
     load: { status: 'loading' },
     mapStatus: null,
     selectedActionId: null,
+    trail: NO_TRAIL,
+    viewMode: 'split',
     step: 0,
     speed: 1,
     merge: savedMerge(),
@@ -142,11 +169,12 @@ export const createViewerStore = () =>
         const parsed = parseCgraph(await bridge.loadGraph());
         if (!parsed.ok) throw { issues: parsed.issues };
         const index = buildGraphIndex(parsed.document);
-        const { selectedActionId } = get();
-        const action = selectedActionId ? index.actionsById.get(selectedActionId) : undefined;
+        const { selectedActionId, trail, viewMode } = get();
+        const action = pathOf(index, selectedActionId, viewMode);
         set({
           load: { status: 'ready', index },
           selectedActionId: action?.id ?? null,
+          trail: action ? validTrail(index, action.id, trail) : NO_TRAIL,
           open: action ? defaultOpen(index, action) : NOTHING_OPEN,
         });
       } catch (cause) {
@@ -166,10 +194,11 @@ export const createViewerStore = () =>
       const parsed = await bridge.loadGraph().then(parseCgraph, () => null);
       if (!parsed?.ok) return;
       const index = buildGraphIndex(parsed.document);
-      const { selectedActionId, selectedNodeId } = get();
+      const { selectedActionId, selectedNodeId, trail, viewMode } = get();
       const step = get().wholeStep();
-      const action = selectedActionId ? index.actionsById.get(selectedActionId) : undefined;
+      const action = pathOf(index, selectedActionId, viewMode);
       set({
+        trail: action ? validTrail(index, action.id, trail) : NO_TRAIL,
         load: { status: 'ready', index },
         mapStatus: status,
         selectedActionId: action?.id ?? null,
@@ -182,13 +211,67 @@ export const createViewerStore = () =>
       if (selectedNodeId) get().selectNode(selectedNodeId);
     },
 
-    selectAction(id) {
-      const { load } = get();
-      if (id !== null && (load.status !== 'ready' || !load.index.actionsById.has(id))) return;
-      if (id === get().selectedActionId) return;
-      const action = id !== null && load.status === 'ready' && load.index.actionsById.get(id);
-      const open = action ? defaultOpen(load.index, action) : NOTHING_OPEN;
-      set({ selectedActionId: id, step: 0, selectedNodeId: null, playing: false, open });
+    selectAction(id, trail) {
+      const { load, viewMode, selectedActionId } = get();
+      if (id !== null && (load.status !== 'ready' || !load.index.pathsById.has(id))) return;
+      if (id === selectedActionId && !trail) return;
+      const index = load.status === 'ready' ? load.index : undefined;
+      const action = index && pathOf(index, id, viewMode);
+      const root = get().trail[0] ?? selectedActionId;
+      set({
+        selectedActionId: id,
+        trail: index && action ? validTrail(index, action.id, trail ?? [], root) : NO_TRAIL,
+        step: 0,
+        selectedNodeId: null,
+        playing: false,
+        open: index && action ? defaultOpen(index, action) : NOTHING_OPEN,
+      });
+    },
+
+    enterView(entry) {
+      const { load, selectedActionId, trail } = get();
+      const view = load.status === 'ready' ? load.index.viewsByEntry.get(entry) : undefined;
+      if (!view || !selectedActionId || view.id === selectedActionId) return;
+      // Views can lead back into each other; coming round again is a way back, not further in.
+      const at = trail.indexOf(view.id);
+      if (at >= 0) get().selectAction(view.id, trail.slice(0, at));
+      else get().selectAction(view.id, [...trail, selectedActionId]);
+    },
+
+    leaveTo(id) {
+      const { load, trail, selectedActionId } = get();
+      const at = trail.indexOf(id);
+      if (at < 0 || load.status !== 'ready') return;
+      const { index } = load;
+      const next = index.pathsById.get(trail[at + 1] ?? selectedActionId ?? '');
+      get().selectAction(id, trail.slice(0, at));
+      const found = selection(get());
+      if (!found || !next) return;
+      const steps = pathSteps(found.index, found.action);
+      get().goToWholeStep(steps.findIndex((step) => step.edge.to === next.entry) + 1);
+    },
+
+    setViewMode(viewMode) {
+      const before = selection(get());
+      if (viewMode === get().viewMode) return;
+      const current = before
+        ? pathSteps(before.index, before.action, get().open)[get().step - 1]?.edge.id
+        : undefined;
+      set({ viewMode, playing: false, selectedNodeId: null });
+      const after = selection(get());
+      if (!before || !after) return;
+      set({ open: defaultOpen(after.index, after.action), step: 0 });
+      // The same call, or for one that is inside a view now, the last step before it that shows.
+      const steps = pathSteps(after.index, after.action);
+      const stepOf = new Map(
+        steps.flatMap((step, i) => step.edges.map((edge) => [edge.id, i + 1] as const)),
+      );
+      let at = 0;
+      for (const { edge } of current === undefined ? [] : before.action.steps) {
+        at = stepOf.get(edge) ?? at;
+        if (edge === current) break;
+      }
+      get().goToWholeStep(at);
     },
 
     setStep(step) {
@@ -254,18 +337,19 @@ export const createViewerStore = () =>
       const { load, selectedActionId } = get();
       if (load.status !== 'ready' || !load.index.nodesById.has(id)) return;
       const { index } = load;
-      const running = index.actionsByNode.get(id) ?? [];
+      const running = index.pathsByNode.get(id) ?? [];
+      const isShown = selection(get())?.action.nodes.includes(id) ?? false;
       const actionId =
-        selectedActionId && running.includes(selectedActionId)
+        selectedActionId && isShown
           ? selectedActionId
           : running.reduce<string | undefined>((best, candidate) => {
-              const length = (key: string) => index.actionsById.get(key)?.steps.length ?? 0;
+              const length = (key: string) => index.pathsById.get(key)?.steps.length ?? 0;
               return best === undefined || length(candidate) < length(best) ? candidate : best;
             }, undefined);
-      const action = actionId ? index.actionsById.get(actionId) : undefined;
       set({ tab: 'step' });
+      const action = pathOf(index, actionId ?? null, get().viewMode);
       if (!action) return get().selectNode(id);
-      get().selectAction(action.id);
+      if (action.id !== selectedActionId) get().selectAction(action.id, undefined);
       const at = pathSteps(index, action).findIndex((step) => step.edge.to === id);
       get().goToWholeStep(id === startOf(index, action) ? 0 : at + 1);
       set({ selectedNodeId: null });

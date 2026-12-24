@@ -19,6 +19,8 @@ export interface DetectedEntry {
   /** Human label: `POST /auth/login`, `add`, `format`. */
   name: string;
   trigger: Trigger;
+  /** Other functions that start the same thing: ten fields whose `onChange` all call `patch`. */
+  also?: readonly string[];
   /** Functions that run before `node` and hand over to it, in order: a route's middleware. */
   before?: readonly string[];
 }

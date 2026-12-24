@@ -1,6 +1,14 @@
 import { useEffect } from 'react';
 import { useViewerStore } from './context.tsx';
-import { actionFromSearch, searchWithAction, searchWithStep, stepFromSearch } from './url.ts';
+import {
+  actionFromSearch,
+  modeFromSearch,
+  searchWithAction,
+  searchWithStep,
+  searchWithViews,
+  stepFromSearch,
+  trailFromSearch,
+} from './url.ts';
 
 /**
  * Keeps the selected action and step in the address bar, and restores them when the map first
@@ -14,10 +22,12 @@ export function useUrlSync(): void {
     let applying = false;
 
     const apply = () => {
-      const { selectAction, goToWholeStep } = store.getState();
+      const { selectAction, setViewMode, goToWholeStep } = store.getState();
       const step = stepFromSearch(location.search);
       applying = true;
-      selectAction(actionFromSearch(location.search));
+      const trail = trailFromSearch(location.search);
+      setViewMode(modeFromSearch(location.search));
+      selectAction(actionFromSearch(location.search), trail.length > 0 ? trail : undefined);
       goToWholeStep(step);
       applying = false;
     };
@@ -33,13 +43,16 @@ export function useUrlSync(): void {
       if (!restored || applying) return;
       if (
         state.selectedActionId === previous.selectedActionId &&
+        state.trail === previous.trail &&
+        state.viewMode === previous.viewMode &&
         state.step === previous.step &&
         state.open === previous.open
       ) {
         return;
       }
       const withAction = searchWithAction(location.search, state.selectedActionId);
-      const search = searchWithStep(withAction, state.wholeStep());
+      const withViews = searchWithViews(withAction, state.trail, state.viewMode);
+      const search = searchWithStep(withViews, state.wholeStep());
       const url = `${location.pathname}${search}${location.hash}`;
       if (state.selectedActionId === previous.selectedActionId) history.replaceState(null, '', url);
       else history.pushState(null, '', url);

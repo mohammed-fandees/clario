@@ -67,7 +67,7 @@ export function resolutions(
     cache: ts.createModuleResolutionCache(root, (name) => host.getCanonicalFileName(name), options),
   });
   const top = resolve(root);
-  const byFolder = new Map<string, Resolution>([[top, make(base)]]);
+  const byFolder = new Map<string, Resolution>();
   const inFolder = (folder: string): Resolution => {
     const known = byFolder.get(folder);
     if (known) return known;
@@ -83,7 +83,7 @@ export function resolutions(
         ...(baseUrl === undefined ? {} : { baseUrl }),
         ...(pathsBasePath === undefined ? {} : { pathsBasePath }),
       });
-    } else found = above === folder ? make(base) : inFolder(above);
+    } else found = folder === top || above === folder ? make(base) : inFolder(above);
     byFolder.set(folder, found);
     return found;
   };

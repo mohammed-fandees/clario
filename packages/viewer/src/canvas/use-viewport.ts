@@ -55,9 +55,9 @@ export function useViewport(content: GraphLayout | null, holdRef: React.RefObjec
 
   /** Moves the view to a node only when it is out of sight or too small to read. */
   const follow = useCallback(
-    (box: Point & Size, glide: boolean) => {
+    (box: Point & Size, glide: boolean, across?: number) => {
       target.current = box;
-      setView((current) => bringIntoView(current, box, paneSize()));
+      setView((current) => bringIntoView(current, box, paneSize(), across));
       setGliding(glide);
     },
     [paneSize],

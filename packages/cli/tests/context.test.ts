@@ -94,16 +94,16 @@ Ask for one with: clario context <feature or action>
     await clario(['scan'], { cwd: dir });
 
     const overview = await clario(['context'], { cwd: dir });
-    expect(overview.stdout).toContain('- run (src/jobs/run.js:1)\n');
-    expect(overview.stdout).toContain('- run (src/tasks/run.js:1)\n');
+    expect(overview.stdout).toContain('- run (jobs)\n');
+    expect(overview.stdout).toContain('- run (tasks)\n');
 
     const ambiguous = await clario(['context', 'run'], { cwd: dir });
     expect(ambiguous.code).toBe(1);
     expect(ambiguous.stderr).toBe(
-      '"run" matches 2 actions. Pick one by id:\n  act:run  src/jobs/run.js:1\n  act:run~2  src/tasks/run.js:1\n',
+      '"run" matches 2 actions. Pick one by id:\n  act:run (jobs)  src/jobs/run.js:1\n  act:run (tasks)  src/tasks/run.js:1\n',
     );
 
-    const picked = await clario(['context', 'act:run~2'], { cwd: dir });
+    const picked = await clario(['context', 'run (tasks)'], { cwd: dir });
     expect(picked.code).toBe(0);
     expect(picked.stdout).toContain('Starts at run (src/tasks/run.js:1)');
   });
@@ -219,5 +219,25 @@ not reached from any detected entry point
     expect(shared.stderr).toContain('"same" matches 6 functions');
     expect(shared.stderr).toContain('src/e.js#same  src/e.js:1\n+1 more\n');
     expect(shared.stderr).not.toContain('src/f.js');
+  });
+});
+
+describe('an action started from more than one place', () => {
+  it('says so, and where each one is', async () => {
+    const fields = ['a', 'b', 'c'].map(
+      (name) => `      <input onChange={(e) => patch({ ${name}: e.target.value })} />`,
+    );
+    const dir = writeProject({
+      'package.json': '{"name":"form"}',
+      'src/form.jsx': `import { useState } from 'react';\nexport function Form() {\n  const [draft, setDraft] = useState({});\n  const patch = (part) => send({ ...draft, ...part });\n  return (\n    <>\n${fields.join('\n')}\n    </>\n  );\n}\nfunction send() {}\n`,
+    });
+    await clario(['scan'], { cwd: dir });
+    const { stdout } = await clario(['context', 'Form · change: patch'], { cwd: dir });
+    expect(stdout).toContain(
+      'Also started by 2 more that do the same: src/form.jsx:8, src/form.jsx:9\n',
+    );
+    expect((await clario(['context'], { cwd: dir })).stdout).toContain(
+      '- Form · change: patch ×3\n',
+    );
   });
 });

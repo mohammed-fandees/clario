@@ -51,3 +51,35 @@ export function combined(
   add(path.steps, 0);
   return { nodes: [...nodes].sort(), steps };
 }
+
+const SHARED_PATHS = 5;
+const SHARED_PART = 0.25;
+
+/**
+ * Views that belong to the app more than to any page: a dialog, a loading screen. They are on at
+ * least five of the actions that lead into views, and on a quarter of them. Readers list them apart.
+ */
+export function sharedViews(doc: {
+  actions: readonly Pick<CgraphAction, 'nodes'>[];
+  views?: readonly CgraphView[];
+}): Set<string> {
+  const byEntry = new Map((doc.views ?? []).map((view) => [view.entry, view]));
+  const uses = new Map<string, number>();
+  let split = 0;
+  for (const action of doc.actions) {
+    const seen = new Set<CgraphView>();
+    const paths: Pick<Path, 'nodes'>[] = [action];
+    for (const path of paths) {
+      for (const id of path.nodes) {
+        const view = byEntry.get(id);
+        if (!view || seen.has(view)) continue;
+        seen.add(view);
+        paths.push(view);
+      }
+    }
+    if (seen.size > 0) split += 1;
+    for (const { id } of seen) uses.set(id, (uses.get(id) ?? 0) + 1);
+  }
+  const least = Math.max(SHARED_PATHS, split * SHARED_PART);
+  return new Set([...uses].flatMap(([id, count]) => (count >= least ? [id] : [])));
+}

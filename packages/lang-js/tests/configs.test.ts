@@ -69,6 +69,16 @@ describe('aliases declared inside a monorepo', () => {
     ]);
   });
 
+  it('are found through the root config too, when it only refers to others', () => {
+    const { calls } = analyze({
+      'tsconfig.json': '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }',
+      'tsconfig.app.json': paths({ '@/*': ['./src/*'] }),
+      'src/app.ts': app,
+      'src/help.ts': help,
+    });
+    expect(calls).toEqual(['src/app.ts#run -> src/help.ts#help']);
+  });
+
   it('fall back to those of a folder above when the nearest config has none', () => {
     const { calls } = analyze({
       'tsconfig.json': paths({ '@/*': ['./shared/*'] }),
