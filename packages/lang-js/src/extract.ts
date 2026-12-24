@@ -225,6 +225,11 @@ class Collector {
   /** `const requireUser = createMiddleware(async (c, next) => …)` names the function `requireUser`. */
   private visitWrapped(expression: ts.Expression, ctx: Context, name: string): void {
     const wrapped = name === 'default' ? undefined : this.wrappedFunction(expression);
+    const options = name === 'default' ? undefined : this.optionsOf(expression);
+    if (options) {
+      this.visitObject(options, { scope: [...ctx.scope, name], exportRoot: null });
+      return;
+    }
     if (!wrapped) {
       this.visit(expression, inBody(ctx));
       return;
@@ -235,6 +240,15 @@ class Collector {
       }
     }
     this.emit(ctx, name, wrapped.fn, 'callback', { exportRoot: null });
+  }
+
+  /** The only argument of a plain call, when that is an object: `useMutation({ mutationFn })`. */
+  private optionsOf(value: ts.Expression): ts.ObjectLiteralExpression | undefined {
+    const call = unwrap(value);
+    if (!ts.isCallExpression(call) || !ts.isIdentifier(unwrap(call.expression))) return undefined;
+    const [only] = call.arguments;
+    const options = only && call.arguments.length === 1 ? unwrap(only) : undefined;
+    return options && ts.isObjectLiteralExpression(options) ? options : undefined;
   }
 
   /**

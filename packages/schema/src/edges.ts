@@ -15,6 +15,8 @@ export interface EdgeBehavior {
   registers?: true;
   /** Joins what runs before an action's entry to the function after it. */
   chains?: true;
+  /** Runs once the promise of the call at the same place settles. */
+  settles?: true;
   /** Nobody could tell what it runs. */
   lost?: true;
   /** What the step says when there are no arguments to show. */
@@ -31,7 +33,7 @@ const BEHAVIOR: Readonly<Record<CgraphEdge['kind'], EdgeBehavior>> = {
   passes: { follow: 'never', note: () => 'handed over, not run here' },
   invokes: { follow: 'always', registers: true, note: () => 'run as a callback' },
   // biome-ignore lint/suspicious/noThenProperty: an edge kind, never awaited.
-  then: { follow: 'always', note: () => 'run when the promise settles' },
+  then: { follow: 'always', settles: true, note: () => 'run when the promise settles' },
   event: { follow: 'always', note: (via) => `run on the ${via ?? 'same'} event` },
   next: { follow: 'on-path', chains: true, note: () => 'runs next' },
   renders: { follow: 'always', registers: true, args: 'by-name', note: () => 'rendered, no props' },

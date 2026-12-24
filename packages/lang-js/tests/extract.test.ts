@@ -386,6 +386,18 @@ describe('extractModule — a function given to a wrapper', () => {
     ]);
   });
 
+  it('names functions in the options of a call after what the call is kept in', () => {
+    expect(named('const remove = wrap({ mutationFn: () => {}, onSuccess() {} });')).toEqual([
+      'remove.mutationFn',
+      'remove.onSuccess',
+    ]);
+    expect(named('const make = () => wrap({ run: () => {} });')).toEqual([
+      'make',
+      'make.wrap().run',
+    ]);
+    expect(named('const { data } = wrap({ run: () => {} });')).toEqual(['wrap().run']);
+  });
+
   it('does not take an object of the project for a package', () => {
     const line = 'const rows = db.transaction(() => {});';
     expect(ids(`import db from './db';\n${line}`)).toEqual(['db.transaction()$0']);

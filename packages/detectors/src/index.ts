@@ -5,6 +5,7 @@ export { fallback } from './plugins/fallback.ts';
 export { hono } from './plugins/hono.ts';
 export { nodeBin } from './plugins/node-bin.ts';
 export { react } from './plugins/react.ts';
+export { reactQuery } from './plugins/react-query.ts';
 export { reactRouter } from './plugins/react-router.ts';
 export { script } from './plugins/script.ts';
 export { start } from './plugins/start.ts';

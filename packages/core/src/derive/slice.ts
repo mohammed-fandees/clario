@@ -23,10 +23,17 @@ export interface Slice {
 }
 
 /** Edges without a call site (rare) come first; ids keep ties stable. */
+/** At one place a function is called, runs what it was given, and settles, in that order. */
+const turnOf = ({ kind }: CgraphEdge): number => {
+  const { plain, settles } = edgeBehavior(kind);
+  return plain ? 0 : settles ? 2 : 1;
+};
+
 const byCallSite = (a: CgraphEdge, b: CgraphEdge): number =>
   (a.at?.[0] ?? 0) - (b.at?.[0] ?? 0) ||
   (a.at?.[1] ?? 0) - (b.at?.[1] ?? 0) ||
-  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  turnOf(a) - turnOf(b) ||
+  (a.to < b.to ? -1 : a.to > b.to ? 1 : 0);
 
 /** `app.post('/login', handler)`: the handler runs in its own action, not in the one that sets it up. */
 export const registersEntry = (edge: CgraphEdge, isEntry: (id: string) => boolean): boolean =>
