@@ -8,6 +8,8 @@ export interface PathStep {
   /** Every call the step stands for, in order; more than one when the same call repeats. */
   edges: CgraphEdge[];
   count: number;
+  /** How many calls deep it is: 1 for a call the entry makes. */
+  depth: number;
 }
 
 const sameCall = (a: CgraphEdge, b: CgraphEdge) =>
@@ -49,7 +51,7 @@ function collect(index: GraphIndex, action: CgraphAction, open: Open | undefined
       last.edges.push(edge);
       last.count += 1;
     } else {
-      steps.push({ edge, edges: [edge], count: 1 });
+      steps.push({ edge, edges: [edge], count: 1, depth: step.depth });
     }
     depth = step.depth;
   }

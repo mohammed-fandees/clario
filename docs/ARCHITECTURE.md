@@ -294,6 +294,8 @@ viewer/
 
 **Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read.
 
+**Side panels** resize by dragging their edge or with the arrow keys, and a double click resets them. Widths are kept per browser, between 240px and half the window, and always leave the map 320px.
+
 `HostBridge` is the seam that makes phase 2 cheap:
 
 ```ts

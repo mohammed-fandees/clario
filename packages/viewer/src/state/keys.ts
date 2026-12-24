@@ -45,7 +45,7 @@ export function keyCommand(event: KeyLike): KeyCommand | undefined {
   if (key === 'k') return 'previous';
   if (key === 'o') return 'open-editor';
   if (key === 'arrowright' || key === 'arrowleft') {
-    return inside(event.target, '[role=tablist]')
+    return inside(event.target, '[role=tablist], [role=separator]')
       ? undefined
       : key === 'arrowright'
         ? 'next'

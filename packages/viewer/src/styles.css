@@ -125,6 +125,45 @@
     border-radius: 6px;
   }
 
+  /* The thumb is drawn 4px wide inside a 10px strip, so it looks slim and is still easy to grab. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--tree) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+    background-color: var(--muted);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 2px;
+    background-color: var(--filament);
+  }
+
+  /* Firefox has no parts to style. Chromium would drop the rules above if it saw these. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--tree) transparent;
+    }
+  }
+
   @media (max-width: 900px) {
     body {
       overflow: auto;

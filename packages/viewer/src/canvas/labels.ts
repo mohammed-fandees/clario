@@ -28,6 +28,11 @@ export function nodeLabel(node: CgraphNode, entryOf?: CgraphAction): NodeLabel {
 
 /** The name a reader would say: `AuthService.login` for a method, `login` for a function. */
 export function qualifiedName(node: CgraphNode): string {
+  if (node.kind === 'dynamic') return 'Unknown call';
+  // `items.map()$0` is the first function given to `items.map()`; it has no name of its own.
+  if (node.kind === 'callback' && /\$\d+$/.test(node.name)) {
+    return `callback of ${node.name.replace(/(?:\(\))?\$\d+$/, '')}`;
+  }
   const { name, owner } = nodeLabel(node);
   return node.kind === 'method' ? `${owner}.${name}` : name;
 }

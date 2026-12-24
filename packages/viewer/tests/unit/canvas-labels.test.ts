@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeLabel } from '../../src/canvas/labels.ts';
+import { nodeLabel, qualifiedName } from '../../src/canvas/labels.ts';
 import { buildGraphIndex } from '../../src/data/graph.ts';
 import { expressAuthGraph } from '../fixtures/graphs.ts';
 
@@ -50,5 +50,21 @@ describe('nodeLabel', () => {
       owner: 'src/routes/auth.js',
     });
     expect(nodeLabel(node('src/lib/logger.js#<dynamic>')).name).toBe('<dynamic>');
+  });
+});
+
+describe('qualifiedName of what has no name of its own', () => {
+  const base = { module: 'src/a.js', span: [1, 0, 2, 0] as [number, number, number, number] };
+
+  it('says what a callback belongs to', () => {
+    const callback = { ...base, id: 'src/a.js#f.items.map()$0', kind: 'callback' as const };
+    expect(qualifiedName({ ...callback, name: 'items.map()$0' })).toBe('callback of items.map');
+    expect(qualifiedName({ ...callback, name: "app.on('x')$1" })).toBe("callback of app.on('x')");
+    expect(qualifiedName({ ...callback, name: 'onDone' })).toBe('onDone');
+  });
+
+  it('calls the placeholder for lost calls what it is', () => {
+    const node = { id: 'src/a.js#<dynamic>', kind: 'dynamic' as const, name: '<dynamic>' };
+    expect(qualifiedName({ ...node, module: 'src/a.js' })).toBe('Unknown call');
   });
 });
