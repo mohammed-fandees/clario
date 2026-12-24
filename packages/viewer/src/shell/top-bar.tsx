@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Mark } from '../brand/mark.tsx';
 import { useTheme } from '../state/use-theme.ts';
 import { StaleNotice } from './stale-notice.tsx';
@@ -38,9 +39,12 @@ interface TopBarProps {
   project?: string | undefined;
   feature?: string | undefined;
   action?: string | undefined;
+  /** The paths a view was entered through, outermost first. */
+  above?: readonly { id: string; name: string }[];
+  onLeave?: (id: string) => void;
 }
 
-export function TopBar({ project, feature, action }: TopBarProps) {
+export function TopBar({ project, feature, action, above = [], onLeave }: TopBarProps) {
   const { theme, toggle } = useTheme();
 
   return (
@@ -57,6 +61,18 @@ export function TopBar({ project, feature, action }: TopBarProps) {
             <span>{feature}</span>
           </>
         )}
+        {above.map(({ id, name }) => (
+          <Fragment key={id}>
+            <span aria-hidden="true">/</span>
+            <button
+              type="button"
+              onClick={() => onLeave?.(id)}
+              className="min-w-0 cursor-pointer truncate rounded font-mono underline decoration-line underline-offset-3 transition-colors duration-(--dur-fast) hover:text-text hover:decoration-muted focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-(--current)"
+            >
+              {name}
+            </button>
+          </Fragment>
+        ))}
         {action && (
           <>
             <span aria-hidden="true">/</span>

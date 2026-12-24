@@ -3,6 +3,7 @@ import { featureIconName } from '../data/feature-icon.ts';
 import { buildFeatureTree, noiseSummary } from '../data/feature-tree.ts';
 import { searchFunctions } from '../data/function-search.ts';
 import type { GraphIndex } from '../data/graph.ts';
+import { viewsIn } from '../data/views.ts';
 import { useViewer } from '../state/context.tsx';
 import { FeatureIcon } from './feature-icon.tsx';
 
@@ -83,11 +84,56 @@ function SearchField() {
   );
 }
 
+interface ViewTreeProps {
+  index: GraphIndex;
+  /** The path whose views are listed, and the way to it. */
+  id: string;
+  above: readonly string[];
+  /** The paths from the action down to the one shown. */
+  line: readonly string[];
+}
+
+/** The views of a path, with those of the one the reader is in opened below it. */
+function ViewTree({ index, id, above, line }: ViewTreeProps) {
+  const selectAction = useViewer((state) => state.selectAction);
+  const path = index.pathsById.get(id);
+  const trail = [...above, id];
+  const views = path ? viewsIn(index, path).filter((view) => !above.includes(view.id)) : [];
+  if (views.length === 0) return null;
+  const selected = line.at(-1);
+  return (
+    <ul aria-label={`Views of ${path?.name}`} className="tree tree-views list-none">
+      {views.map((view) => (
+        <li key={view.id} className="leaf">
+          <button
+            type="button"
+            data-result
+            title={`${view.name}, ${view.steps.length} steps`}
+            aria-current={view.id === selected ? 'true' : 'false'}
+            onClick={() => selectAction(view.id, trail)}
+            className="flex min-h-7.5 w-full items-center gap-2 rounded-[7px] px-2 py-1 text-left text-muted transition-colors duration-[var(--dur-fast)] aria-[current=false]:hover:bg-raised aria-[current=false]:hover:text-text aria-[current=true]:bg-filament-soft aria-[current=true]:text-filament-text"
+          >
+            <span className="flex-1 truncate font-mono text-[12.5px]">{view.name}</span>
+            <span className="flex-none font-mono text-[10.5px] opacity-75">
+              {view.steps.length}
+            </span>
+          </button>
+          {line[trail.length] === view.id && (
+            <ViewTree index={index} id={view.id} above={trail} line={line} />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Sidebar({ index }: { index: GraphIndex }) {
   const { stats } = index.document;
   const query = useViewer((state) => state.query);
   const collapsed = useViewer((state) => state.collapsed);
   const selected = useViewer((state) => state.selectedActionId);
+  const trail = useViewer((state) => state.trail);
+  const line = selected ? [...trail, selected] : [];
   const toggleFeature = useViewer((state) => state.toggleFeature);
   const selectAction = useViewer((state) => state.selectAction);
 
@@ -98,6 +144,14 @@ export function Sidebar({ index }: { index: GraphIndex }) {
   const functions = searchFunctions(index, query);
   const searching = query.trim() !== '';
   const noise = noiseSummary(index);
+
+  const tree = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another path is the cue to scroll.
+  useEffect(() => {
+    const row = tree.current?.querySelector('[aria-current="true"]');
+    // The whole leaf, so the views listed below a page come into sight with it.
+    row?.closest('.leaf')?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
 
   const onArrow = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -120,6 +174,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
       </div>
       <SearchField />
       <nav
+        ref={tree}
         className="flex-1 overflow-auto px-2 pt-1 pb-3 max-[900px]:max-h-44"
         aria-label="Features"
         onKeyDown={onArrow}
@@ -129,7 +184,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
         )}
         {rows.map(({ feature, actions }) => {
           const open = searching || !collapsed.has(feature.id);
-          const hasSelection = actions.some((leaf) => leaf.action.id === selected);
+          const hasSelection = actions.some((leaf) => leaf.action.id === line[0]);
           return (
             <div key={feature.id}>
               <button
@@ -172,6 +227,9 @@ export function Sidebar({ index }: { index: GraphIndex }) {
                           </span>
                         )}
                       </button>
+                      {action.id === line[0] && (
+                        <ViewTree index={index} id={action.id} above={[]} line={line} />
+                      )}
                     </li>
                   ))}
                 </ul>

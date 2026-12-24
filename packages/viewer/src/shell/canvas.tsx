@@ -6,14 +6,19 @@ import { qualifiedName } from '../canvas/labels.ts';
 import { type LoadedLayout, loadLayout } from '../canvas/layout-cache.ts';
 import { Legend } from '../canvas/legend.tsx';
 import { MergeSwitch } from '../canvas/merge-switch.tsx';
-import { FoldButton, NodeCard } from '../canvas/node-card.tsx';
+import { EnterButton, FoldButton, NodeCard } from '../canvas/node-card.tsx';
 import { nodeState, pathProgress } from '../canvas/path-state.ts';
 import { useViewport } from '../canvas/use-viewport.ts';
+import { ViewSwitch } from '../canvas/view-switch.tsx';
 import { OPEN_LIMIT } from '../data/folding.ts';
 import { pathSteps } from '../data/steps.ts';
+import { pathOf, viewsIn } from '../data/views.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Where the start of a path too big to fit goes: near the left, since the rest is to its right. */
+const START_ACROSS = 0.15;
 
 interface CanvasProps {
   /** Lays an action out. Only tests swap it. */
@@ -31,7 +36,8 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
   const selectedNode = useViewer((state) => state.selectedNodeId);
 
   const index = load.status === 'ready' ? load.index : undefined;
-  const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const viewMode = useViewer((state) => state.viewMode);
+  const action = index && pathOf(index, actionId, viewMode);
 
   type Attempt =
     | { key: string; status: 'ready'; action: string; value: LoadedLayout }
@@ -93,7 +99,10 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
     // Not laid out yet: this runs again when it is.
     if (!box) return;
     followed.current = { action: actionId, step };
-    if (step > 0 || before.action === actionId) follow(box, before.action === actionId);
+    // A short path is shown whole to begin with; a long one would be too small to read.
+    const isStart = step === 0 && before.action !== actionId;
+    if (isStart && pathSteps(index, action).length <= OPEN_LIMIT) return;
+    follow(box, before.action === actionId, isStart ? START_ACROSS : undefined);
   }, [index, action, actionId, ready, step, open, follow]);
   const landed = useCallback(
     (done: number) => setFlight((current) => (current?.key === done ? null : current)),
@@ -104,6 +113,8 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
 
   const wholeLength = index && action ? pathSteps(index, action).length : 0;
   const isLong = wholeLength > OPEN_LIMIT;
+  const shown = index && actionId ? index.pathsById.get(actionId) : undefined;
+  const views = index && shown ? viewsIn(index, shown).length : 0;
 
   let drawn: DrawnEdge[] = [];
   if (ready && progress) {
@@ -198,6 +209,21 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
               />
             );
           })}
+          {viewMode === 'split' &&
+            ready.scope.nodes.map(({ node, inAction }) => {
+              const box = ready.layout.nodes.get(node.id);
+              const view = index?.viewsByEntry.get(node.id);
+              if (!box || !view || !inAction || node.id === action?.entry) return null;
+              return (
+                <EnterButton
+                  key={node.id}
+                  name={view.name}
+                  steps={view.steps.length}
+                  box={box}
+                  onEnter={() => store.getState().enterView(node.id)}
+                />
+              );
+            })}
           {isLong &&
             ready.scope.nodes.map(({ node, callees }) => {
               const box = ready.layout.nodes.get(node.id);
@@ -229,7 +255,12 @@ export function Canvas({ loader = loadLayout }: CanvasProps) {
         />
       )}
       {action && <CanvasControls onZoomIn={zoomIn} onZoomOut={zoomOut} onFit={fit} />}
-      {action && <MergeSwitch />}
+      {action && (
+        <div className="absolute right-3 top-3 flex flex-col items-end gap-2">
+          <MergeSwitch />
+          {views > 0 && <ViewSwitch count={views} />}
+        </div>
+      )}
       {action && <Legend />}
     </main>
   );

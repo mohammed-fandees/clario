@@ -40,8 +40,11 @@ const READABLE_ZOOM = 0.45;
 const FOLLOW_ZOOM = 0.85;
 const FOLLOW_MARGIN = 24;
 
-/** The view that shows `box` at a readable size: the same one when it already does. */
-export function bringIntoView(view: View, box: Point & Size, pane: Size): View {
+/**
+ * The view that shows `box` at a readable size: the same one when it already does. `across` says
+ * where in the pane it goes, from the left; a path starts at the side, with room for what follows.
+ */
+export function bringIntoView(view: View, box: Point & Size, pane: Size, across = 0.5): View {
   const left = view.x + box.x * view.k;
   const top = view.y + box.y * view.k;
   const inSight =
@@ -53,7 +56,7 @@ export function bringIntoView(view: View, box: Point & Size, pane: Size): View {
   const k = view.k < READABLE_ZOOM ? FOLLOW_ZOOM : view.k;
   return {
     k,
-    x: pane.width / 2 - (box.x + box.width / 2) * k,
+    x: Math.max(FOLLOW_MARGIN - box.x * k, pane.width * across - (box.x + box.width / 2) * k),
     y: pane.height / 2 - (box.y + box.height / 2) * k,
   };
 }

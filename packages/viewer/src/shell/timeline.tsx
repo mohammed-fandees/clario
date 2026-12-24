@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { pathProgress } from '../canvas/path-state.ts';
+import { pathOf } from '../data/views.ts';
 import { nameOnPath } from '../inspector/describe.ts';
 import { speedLabel } from '../playback/speed.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
@@ -28,7 +29,8 @@ export function Timeline() {
   const speed = useViewer((state) => state.speed);
 
   const index = load.status === 'ready' ? load.index : undefined;
-  const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const viewMode = useViewer((state) => state.viewMode);
+  const action = index && pathOf(index, actionId, viewMode);
   const progress = index && action ? pathProgress(index, action, step, open) : undefined;
   const last = progress?.stepEdges.length ?? 0;
   const { stepBy, goToStep, togglePlay, cycleSpeed } = store.getState();

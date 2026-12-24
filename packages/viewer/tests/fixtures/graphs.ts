@@ -239,3 +239,79 @@ export function longGraph(): CgraphDocument {
     stats: { modules: 1, nodes: nodes.length, edges: edges.length, actions: 1, features: 1 },
   };
 }
+
+export const VIEWS = {
+  home: 'act:/home',
+  about: 'act:/about',
+  panel: 'view:Panel',
+  sheet: 'view:Sheet',
+  node: (name: string) => `src/app.jsx#${name}`,
+} as const;
+
+/**
+ * Two pages that share a view with another inside it: /home -> load, Panel, save; /about -> Panel;
+ * Panel -> list, Sheet; Sheet -> submit, and back to Panel.
+ */
+export function viewsGraph(): CgraphDocument {
+  const base = emptyGraph();
+  const { node } = VIEWS;
+  const links: [from: string, to: string, kind: 'call' | 'renders'][] = [
+    ['Home', 'load', 'call'],
+    ['Home', 'Panel', 'renders'],
+    ['Home', 'save', 'call'],
+    ['About', 'Panel', 'renders'],
+    ['Panel', 'list', 'call'],
+    ['Panel', 'Sheet', 'renders'],
+    ['Sheet', 'submit', 'call'],
+    ['Sheet', 'Panel', 'renders'],
+  ];
+  const edges = links.map(([from, to, kind], i) => ({
+    id: `e:${sha1Hex(`${node(from)}|${node(to)}|${kind}|${i + 1}:0`).slice(0, 10)}`,
+    from: node(from),
+    to: node(to),
+    kind,
+    at: [i + 1, 0] as [number, number],
+    confidence: 'certain' as const,
+  }));
+  const path = (name: string) => {
+    const own = edges.filter((edge) => edge.from === node(name));
+    return {
+      entry: node(name),
+      nodes: [...new Set([node(name), ...own.map((edge) => edge.to)])].sort(),
+      steps: own.map((edge) => ({ edge: edge.id, depth: 1 })),
+    };
+  };
+  const names = [...new Set(links.flatMap((link) => link.slice(0, 2)))];
+  const actions = ['Home', 'About'].map((name) => ({
+    id: `act:/${name.toLowerCase()}`,
+    name: `/${name.toLowerCase()}`,
+    feature: 'feat:pages',
+    trigger: { kind: 'ui' as const, detector: 'react-router', path: `/${name.toLowerCase()}` },
+    ...path(name),
+  }));
+  return {
+    ...base,
+    features: [
+      {
+        id: 'feat:pages',
+        name: 'Pages',
+        source: 'directory',
+        actions: actions.map(({ id }) => id),
+      },
+    ],
+    actions,
+    views: ['Panel', 'Sheet'].map((name) => ({ id: `view:${name}`, name, ...path(name) })),
+    modules: [
+      { id: 'src/app.jsx', language: 'javascript', hash: 'sha1:0', imports: [], exports: [] },
+    ],
+    nodes: names.map((name) => ({
+      id: node(name),
+      kind: 'function' as const,
+      name,
+      module: 'src/app.jsx',
+      span: [1, 0, 99, 0] as [number, number, number, number],
+    })),
+    edges,
+    stats: { modules: 1, nodes: names.length, edges: edges.length, actions: 2, features: 1 },
+  };
+}

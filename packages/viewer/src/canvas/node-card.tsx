@@ -36,6 +36,30 @@ export function FoldButton({ name, callees, open, box, onToggle }: FoldButtonPro
   );
 }
 
+interface EnterButtonProps {
+  name: string;
+  steps: number;
+  box: Box;
+  onEnter: () => void;
+}
+
+/** On a card that stands for a view: the way in. */
+export function EnterButton({ name, steps, box, onEnter }: EnterButtonProps) {
+  const label = `Open ${name}, ${steps} steps`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onEnter}
+      style={{ left: box.x + box.width - 74, top: box.y + box.height - 11, width: 66 }}
+      className="absolute flex h-5.5 cursor-pointer items-center justify-center gap-1 rounded-full border border-filament bg-raised font-mono text-[11px] text-filament-text transition-colors duration-(--dur-fast) hover:bg-filament-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
+    >
+      Open {steps > 999 ? '999+' : steps}
+    </button>
+  );
+}
+
 interface NodeCardProps {
   scoped: ScopeNode;
   box: Box;

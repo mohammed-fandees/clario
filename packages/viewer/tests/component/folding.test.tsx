@@ -30,6 +30,13 @@ describe('a long path', () => {
     await expect.element(page.getByText('step 0 / 5')).toBeVisible();
   });
 
+  it('opens at a size that can be read, with the start in sight', async () => {
+    await open();
+    const start = () => nodeEl(LONG.entry)?.getBoundingClientRect();
+    await expect.poll(() => start()?.width ?? 0).toBeGreaterThan(75);
+    expect(start()?.left ?? 0).toBeGreaterThanOrEqual(248);
+  });
+
   it('opens and folds a function where it stands', async () => {
     await open();
     const top = () => Math.round(nodeEl(service(1))?.getBoundingClientRect().top ?? 0);

@@ -62,8 +62,20 @@
 
 @layer components {
   .tree {
+    /* How far a leaf sits from the trunk, how long its arm is, and how far down its row's middle. */
+    --tree-gap: 20px;
+    --tree-arm: 14px;
+    --tree-row: 24px;
     margin: 0 0 6px 13px;
-    padding: 0 0 0 20px;
+    padding: 0 0 0 var(--tree-gap);
+  }
+
+  /* Views inside a page: the same tree, tighter, since each level takes width from the names. */
+  .tree-views {
+    --tree-gap: 15px;
+    --tree-arm: 10px;
+    --tree-row: 20px;
+    margin: 0 0 2px 12px;
   }
 
   .leaf {
@@ -75,10 +87,10 @@
   .leaf::before {
     content: "";
     position: absolute;
-    left: -20px;
+    left: calc(-1 * var(--tree-gap));
     top: -4px;
-    width: 14px;
-    height: calc(50% + 4px);
+    width: var(--tree-arm);
+    height: var(--tree-row);
     border: solid var(--tree);
     border-width: 0 0 1.5px 1.5px;
     border-bottom-left-radius: 8px;
@@ -87,7 +99,7 @@
   .leaf:not(:last-child)::after {
     content: "";
     position: absolute;
-    left: -20px;
+    left: calc(-1 * var(--tree-gap));
     top: -4px;
     bottom: -4px;
     border-left: 1.5px solid var(--tree);

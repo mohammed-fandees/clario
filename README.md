@@ -187,7 +187,8 @@ always looks like a guess.
   one too, behind its layouts and guards.
 - **Long pages, split.** A page of a thousand steps becomes a short path that leads into views, one per
   big component or hook. `clario context /dashboard` prints the page, `clario context view:WalkInSheet`
-  one part of it, and `--whole` all of it in place.
+  one part of it, and `--whole` all of it in place. In the viewer you go into a view and back, or switch
+  the page to combined.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
   Clario lists what it left out.

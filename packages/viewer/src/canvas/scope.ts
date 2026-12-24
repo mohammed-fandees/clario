@@ -73,6 +73,14 @@ export function actionScope(
   const isDrawn = (edge: CgraphEdge): boolean => {
     const { follow, chains } = edgeBehavior(edge.kind);
     if (follow === 'never' || !(chains || isOpen(edge.from))) return false;
+    // What a view calls is drawn inside it.
+    if (
+      index.viewsByEntry.has(edge.from) &&
+      edge.from !== action.entry &&
+      !byCaller.has(edge.from)
+    ) {
+      return false;
+    }
     // A middleware hands over to every route behind it; only this action's is on the path.
     return follow === 'always' || stepEdges.has(edge.id);
   };

@@ -1,10 +1,11 @@
-import { type CgraphAction, edgeBehavior } from '@clario/schema';
+import { type CgraphAction, type CgraphView, edgeBehavior } from '@clario/schema';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { foldLabel } from '../canvas/node-card.tsx';
 import { pathProgress } from '../canvas/path-state.ts';
 import { startOf } from '../data/chain.ts';
 import { callsOnPath, OPEN_LIMIT } from '../data/folding.ts';
 import { pathSteps } from '../data/steps.ts';
+import { pathOf } from '../data/views.ts';
 import { useBridge } from '../host/bridge-context.tsx';
 import { CodeView } from '../inspector/code-view.tsx';
 import {
@@ -33,7 +34,8 @@ export function Inspector() {
   const picked = useViewer((state) => state.selectedNodeId);
 
   const index = load.status === 'ready' ? load.index : undefined;
-  const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const viewMode = useViewer((state) => state.viewMode);
+  const action = index && pathOf(index, actionId, viewMode);
   const progress = index && action ? pathProgress(index, action, step, open) : undefined;
   const node = !action && picked ? index?.nodesById.get(picked) : undefined;
   const loose = index && node && describeNode(index, looseAction(index, node), node.id);
@@ -55,7 +57,7 @@ export function Inspector() {
     >
       {!index || !action || !progress ? (
         loose ? (
-          <StepPanel details={loose} backTo={null} elsewhere={null} />
+          <StepPanel details={loose} backTo={null} elsewhere={null} view={undefined} />
         ) : (
           <p className="m-0 px-4 py-4 text-[13px] text-muted">{EMPTY}</p>
         )
@@ -91,11 +93,16 @@ export function Inspector() {
           {tab === 'step' ? (
             <StepPanel
               details={describeNode(index, action, picked ?? progress.now, progress.currentEdge)}
+              view={
+                viewMode === 'split' && (picked ?? progress.now) !== action.entry
+                  ? index.viewsByEntry.get(picked ?? progress.now)
+                  : undefined
+              }
               backTo={picked && picked !== progress.now ? progress.step : null}
               elsewhere={
                 picked && !action.nodes.includes(picked)
-                  ? (index.actionsByNode.get(picked) ?? []).flatMap(
-                      (id) => index.actionsById.get(id) ?? [],
+                  ? (index.pathsByNode.get(picked) ?? []).flatMap(
+                      (id) => index.pathsById.get(id) ?? [],
                     )
                   : null
               }
@@ -118,6 +125,8 @@ interface StepPanelProps {
   backTo: number | null;
   /** For a function that is not on this path: the actions that do run it. */
   elsewhere: CgraphAction[] | null;
+  /** The view this function starts, when the path stops at it. */
+  view: CgraphView | undefined;
 }
 
 const LINK =
@@ -133,12 +142,12 @@ const CHIP_HINT: Record<string, string> = {
   utility: 'A small shared helper, left out of paths',
 };
 
-function StepPanel({ details, backTo, elsewhere }: StepPanelProps) {
+function StepPanel({ details, backTo, elsewhere, view }: StepPanelProps) {
   const status = useViewer((state) => state.mapStatus);
   const store = useViewerStore();
   if (!details) return null;
   const { received, calls, callers, from } = details;
-  const { selectNode, selectAction } = store.getState();
+  const { selectNode, selectAction, enterView } = store.getState();
 
   return (
     <div role="tabpanel" aria-label="Step">
@@ -201,6 +210,19 @@ function StepPanel({ details, backTo, elsewhere }: StepPanelProps) {
           ))}
         </div>
       </div>
+
+      {view && (
+        <div className={`${SECTION} flex items-center justify-between gap-3 text-[13px]`}>
+          <span className="text-muted">A view of its own, {view.steps.length} steps.</span>
+          <button
+            type="button"
+            onClick={() => enterView(view.entry)}
+            className="flex-none cursor-pointer rounded-lg border border-filament bg-raised px-2.5 py-1 text-[12px] text-filament-text transition-colors duration-(--dur-fast) hover:bg-filament-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--current)"
+          >
+            Open view
+          </button>
+        </div>
+      )}
 
       {received.rows.length > 0 && (
         <section className={SECTION}>
@@ -357,7 +379,8 @@ function PathPanel() {
   const step = useViewer((state) => state.step);
   const open = useViewer((state) => state.open);
   const index = load.status === 'ready' ? load.index : undefined;
-  const action = index && actionId ? index.actionsById.get(actionId) : undefined;
+  const viewMode = useViewer((state) => state.viewMode);
+  const action = index && pathOf(index, actionId, viewMode);
   const currentRow = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new step is the cue to scroll.
   useEffect(() => {

@@ -15,7 +15,7 @@ export function MergeSwitch() {
     <div
       role="radiogroup"
       aria-label="Merge repeated calls"
-      className="absolute right-3 top-3 flex items-center gap-1 rounded-lg border border-line bg-surface p-1 text-[12px]"
+      className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1 text-[12px]"
     >
       <span aria-hidden="true" className="px-1.5 text-muted">
         Merge calls
