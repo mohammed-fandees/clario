@@ -1,5 +1,13 @@
 # @clario/lang-js
 
+## 0.5.2
+
+### Patch Changes
+
+- 0d1ce7e: An app inside a monorepo is read when you scan from the root: Express and Commander are recognised by what the code imports, not by the root `package.json`. Before, such a scan found no routes and no commands. Listeners registered in a loop over a literal list are now linked to their events. Inside, everything Clario knows about a library is one plugin, which can now add links between functions as well as entry points.
+- Updated dependencies [0d1ce7e]
+  - @clario/core@0.6.0
+
 ## 0.5.1
 
 ### Patch Changes
