@@ -154,6 +154,7 @@ export function derive({
         feature: featureOf.get(info.id) as string,
         trigger: entry.trigger,
         entry: entry.node,
+        ...(entry.also ? { also: [...entry.also].sort() } : {}),
         nodes: slice.nodes,
         steps: slice.steps,
       };

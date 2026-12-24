@@ -6,6 +6,7 @@ import {
   type CgraphNode,
   type CgraphView,
   edgeBehavior,
+  sharedViews,
 } from '@clario/schema';
 
 import { viewPath } from './views.ts';
@@ -19,6 +20,8 @@ export interface GraphIndex {
   /** Actions and views alike: everything that can be selected. */
   pathsById: ReadonlyMap<string, CgraphAction>;
   viewsByEntry: ReadonlyMap<string, CgraphView>;
+  /** Views most pages lead into, such as a dialog: listed apart from a page's own. */
+  sharedViews: ReadonlySet<string>;
   /** The paths a node is on itself, views included. */
   pathsByNode: ReadonlyMap<string, readonly string[]>;
   /** Edges that end at a node, in document order. */
@@ -85,6 +88,7 @@ export function buildGraphIndex(document: CgraphDocument): GraphIndex {
     actionsById: byId(actions),
     pathsById: byId(paths),
     viewsByEntry: new Map(views.map((view) => [view.entry, view])),
+    sharedViews: sharedViews(document),
     pathsByNode,
     callers: group(edges.map((edge) => [edge.to, edge] as const)),
     callees: group(edges.map((edge) => [edge.from, edge] as const)),

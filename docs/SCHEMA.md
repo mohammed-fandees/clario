@@ -81,6 +81,11 @@ A long path is split into views (since 1.5): parts with a name of their own, suc
 - `entry` is listed in the `nodes` of every path that leads into it. To find what runs a function, look in the views too, then for the paths that lead into them.
 - `combined(path, views, edges)` in `@clario/schema` puts the views back in place, all or some of them, and gives the path as it would be without any.
 - The field is left out when no path is long enough to be split.
+- `sharedViews(doc)` names the views that belong to the app more than to a page, for readers to list apart.
+
+## More than one way in
+
+`action.also` (since 1.5) lists the other functions that start the same action, such as ten fields whose `onChange` all call `patch`. The steps are told from `entry`; the functions in `also`, and what they run, are in `nodes`.
 
 ## Middleware
 

@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import type { CgraphView } from '@clario/schema';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { featureIconName } from '../data/feature-icon.ts';
 import { buildFeatureTree, noiseSummary } from '../data/feature-tree.ts';
 import { searchFunctions } from '../data/function-search.ts';
@@ -95,35 +96,68 @@ interface ViewTreeProps {
 
 /** The views of a path, with those of the one the reader is in opened below it. */
 function ViewTree({ index, id, above, line }: ViewTreeProps) {
-  const selectAction = useViewer((state) => state.selectAction);
+  const [showsShared, setShowsShared] = useState(false);
   const path = index.pathsById.get(id);
   const trail = [...above, id];
   const views = path ? viewsIn(index, path).filter((view) => !above.includes(view.id)) : [];
   if (views.length === 0) return null;
-  const selected = line.at(-1);
+  const own = views.filter((view) => !index.sharedViews.has(view.id));
+  const shared = views.filter((view) => index.sharedViews.has(view.id));
+  const isOpen = showsShared || shared.some((view) => view.id === line[trail.length]);
+  const rowOf = (view: CgraphView) => (
+    <ViewRow key={view.id} index={index} view={view} trail={trail} line={line} />
+  );
   return (
     <ul aria-label={`Views of ${path?.name}`} className="tree tree-views list-none">
-      {views.map((view) => (
-        <li key={view.id} className="leaf">
+      {own.map(rowOf)}
+      {shared.length > 0 && !isOpen && (
+        <li className="leaf">
           <button
             type="button"
-            data-result
-            title={`${view.name}, ${view.steps.length} steps`}
-            aria-current={view.id === selected ? 'true' : 'false'}
-            onClick={() => selectAction(view.id, trail)}
-            className="flex min-h-7.5 w-full items-center gap-2 rounded-[7px] px-2 py-1 text-left text-muted transition-colors duration-[var(--dur-fast)] aria-[current=false]:hover:bg-raised aria-[current=false]:hover:text-text aria-[current=true]:bg-filament-soft aria-[current=true]:text-filament-text"
+            title="Parts many pages have in common, such as dialogs"
+            onClick={() => setShowsShared(true)}
+            className={`${VIEW_ROW} text-[12px] hover:bg-raised hover:text-text`}
           >
-            <span className="flex-1 truncate font-mono text-[12.5px]">{view.name}</span>
-            <span className="flex-none font-mono text-[10.5px] opacity-75">
-              {view.steps.length}
-            </span>
+            {shared.length} shared {shared.length === 1 ? 'view' : 'views'}
           </button>
-          {line[trail.length] === view.id && (
-            <ViewTree index={index} id={view.id} above={trail} line={line} />
-          )}
         </li>
-      ))}
+      )}
+      {isOpen && shared.map(rowOf)}
     </ul>
+  );
+}
+
+const VIEW_ROW =
+  'flex min-h-7.5 w-full items-center gap-2 rounded-[7px] px-2 py-1 text-left text-muted transition-colors duration-[var(--dur-fast)]';
+
+interface ViewRowProps {
+  index: GraphIndex;
+  view: CgraphView;
+  /** The way to it, the path that lists it last. */
+  trail: readonly string[];
+  line: readonly string[];
+}
+
+function ViewRow({ index, view, trail, line }: ViewRowProps) {
+  const selectAction = useViewer((state) => state.selectAction);
+  // The same view can be listed under two paths; the reader is in it through one of them.
+  const isOnLine = line[trail.length] === view.id;
+  const isShown = isOnLine && line.length === trail.length + 1;
+  return (
+    <li className="leaf">
+      <button
+        type="button"
+        data-result
+        title={`${view.name}, ${view.steps.length} steps`}
+        aria-current={isShown ? 'true' : 'false'}
+        onClick={() => selectAction(view.id, trail)}
+        className={`${VIEW_ROW} aria-[current=false]:hover:bg-raised aria-[current=false]:hover:text-text aria-[current=true]:bg-filament-soft aria-[current=true]:text-filament-text`}
+      >
+        <span className="flex-1 truncate font-mono text-[12.5px]">{view.name}</span>
+        <span className="flex-none font-mono text-[10.5px] opacity-75">{view.steps.length}</span>
+      </button>
+      {isOnLine && <ViewTree index={index} id={view.id} above={trail} line={line} />}
+    </li>
   );
 }
 
@@ -212,7 +246,11 @@ export function Sidebar({ index }: { index: GraphIndex }) {
                         type="button"
                         data-result
                         onClick={() => selectAction(action.id)}
-                        title={action.name}
+                        title={
+                          action.also
+                            ? `${action.name}, started from ${action.also.length + 1} places`
+                            : action.name
+                        }
                         aria-current={action.id === selected ? 'true' : 'false'}
                         className="group flex min-h-9 w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[7px] text-left text-muted transition-colors duration-[var(--dur-fast)] aria-[current=false]:hover:bg-raised aria-[current=false]:hover:text-text aria-[current=true]:bg-filament-soft aria-[current=true]:text-filament-text"
                       >
@@ -221,6 +259,11 @@ export function Sidebar({ index }: { index: GraphIndex }) {
                           className="size-[5px] flex-none rounded-full bg-current opacity-60 group-aria-[current=true]:opacity-100"
                         />
                         <span className="flex-1 truncate font-mono text-[13px]">{label}</span>
+                        {action.also && (
+                          <span className="flex-none font-mono text-[10.5px] opacity-75">
+                            ×{action.also.length + 1}
+                          </span>
+                        )}
                         {verb && (
                           <span className="flex-none font-mono text-[10.5px] font-medium opacity-75">
                             {verb}

@@ -7,6 +7,7 @@ import {
   chainOf,
   combined,
   edgeBehavior,
+  sharedViews,
 } from '@clario/schema';
 import { escapeStrings, escapeText } from './escape.ts';
 import { functionDigest, lookUpFunction } from './function-context.ts';
@@ -82,7 +83,15 @@ function pathDigest(
     ),
   ];
   if (inViews.length > 0) {
-    const parts = inViews.map((view) => `- ${view.id} (${plural(view.steps.length, 'step')})`);
+    const shared = sharedViews(doc);
+    const own = inViews.filter((view) => !shared.has(view.id));
+    const common = inViews.filter((view) => shared.has(view.id));
+    const parts = [
+      ...own.map((view) => `- ${view.id} (${plural(view.steps.length, 'step')})`),
+      ...(common.length > 0
+        ? [`- shared with many pages: ${common.map((view) => view.id).join(', ')}`]
+        : []),
+    ];
     lines.push(
       'Views, each with a path of its own. Ask for one by its id, or add --whole for all in place:',
       ...parts,
@@ -94,6 +103,14 @@ function pathDigest(
     );
   }
   return lines;
+}
+
+/** Merged handlers stay visible: how many there are, and where. */
+function alsoStarts(doc: CgraphDocument, { also = [] }: CgraphAction): string[] {
+  if (also.length === 0) return [];
+  const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
+  const places = listed(also.map((id) => where(nodes.get(id))));
+  return [`Also started by ${also.length} more that do the same: ${places}`];
 }
 
 function overview(doc: CgraphDocument): string {
@@ -115,7 +132,8 @@ function overview(doc: CgraphDocument): string {
       }
       // Repeated names get their place, so each line points at one action.
       const place = (seen.get(action.name) ?? 0) > 1 ? ` (${where(nodes.get(action.entry))})` : '';
-      lines.push(`- ${action.name}${place}`);
+      const times = action.also ? ` ×${action.also.length + 1}` : '';
+      lines.push(`- ${action.name}${times}${place}`);
     }
   }
   lines.push('', 'Ask for one with: clario context <feature or action>');
@@ -152,7 +170,12 @@ export function renderContext(
       `Feature · ${plural(actions.length, 'action')} · ${SOURCE_LABEL[feature.source]}`,
     ];
     for (const action of actions)
-      lines.push('', `## ${action.name}`, ...pathDigest(doc, action, isWhole));
+      lines.push(
+        '',
+        `## ${action.name}`,
+        ...alsoStarts(doc, action),
+        ...pathDigest(doc, action, isWhole),
+      );
     return `${lines.join('\n')}\n`;
   }
 
@@ -177,7 +200,7 @@ export function renderContext(
   const action = matches[0];
   if (action) {
     const owner = doc.features.find((f) => f.id === action.feature);
-    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...pathDigest(doc, action, isWhole)].join('\n')}\n`;
+    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...alsoStarts(doc, action), ...pathDigest(doc, action, isWhole)].join('\n')}\n`;
   }
 
   const view = doc.views?.find((item) => item.id.toLowerCase() === wanted);

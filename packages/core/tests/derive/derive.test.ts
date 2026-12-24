@@ -202,6 +202,7 @@ describe('an action with more than one way in', () => {
     const derived = derive(both);
     expect(derived.actions[0]?.nodes).toEqual([first, second, L1, SVC]);
     expect(derived.actions[0]?.steps).toHaveLength(1);
+    expect(derived.actions[0]?.also).toEqual([second]);
     expect(derived.nodes.find((item) => item.id === second)?.tags).toEqual(['entry']);
     expect(impact(derived, [{ file: 'src/form.js' }]).actions).toEqual(['act:change']);
   });

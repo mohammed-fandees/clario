@@ -91,3 +91,73 @@ describe('a page with views', () => {
     await expect.element(page.getByRole('radio', { name: 'Combined' })).not.toBeInTheDocument();
   });
 });
+
+describe('an action with more than one way in', () => {
+  const many = () => {
+    const graph = viewsGraph();
+    const [action] = graph.actions;
+    if (!action) throw new Error('fixture changed');
+    action.also = [node('load'), node('save')];
+    return graph;
+  };
+
+  it('says how many there are in the list, and names the others at its start', async () => {
+    history.replaceState(null, '', `?a=${encodeURIComponent(home)}`);
+    await renderApp(bridgeFor(many()));
+    await expect
+      .element(page.getByTitle('/home, started from 3 places'))
+      .toHaveTextContent('/home×3');
+    const others = page.getByRole('list', { name: 'Also started by' });
+    await expect.element(others.getByRole('button', { name: /load/ })).toBeVisible();
+    await others.getByRole('button', { name: /save/ }).click();
+    await expect.element(page.getByRole('heading', { level: 2 })).toHaveTextContent('save');
+  });
+});
+
+describe('the list of views', () => {
+  /** /home -> Panel and Sheet; Panel -> Sheet. Four more pages lead into Sheet. */
+  const shared = () => {
+    const graph = viewsGraph();
+    const [first] = graph.actions;
+    const step = graph.views?.[0]?.steps[1];
+    if (!first || !step) throw new Error('fixture changed');
+    const into = (action: typeof first) => ({
+      ...action,
+      nodes: [...new Set([...action.nodes, node('Panel'), node('Sheet')])].sort(),
+      steps: [...action.steps, step],
+    });
+    const more = [1, 2, 3, 4].map((i) => into({ ...first, id: `act:/p${i}`, name: `/p${i}` }));
+    const actions = [into(first), ...graph.actions.slice(1), ...more];
+    const [feature] = graph.features;
+    if (!feature) throw new Error('fixture changed');
+    return {
+      ...graph,
+      actions,
+      features: [{ ...feature, actions: actions.map(({ id }) => id) }],
+      stats: { ...graph.stats, actions: actions.length },
+    };
+  };
+  const current = () =>
+    [...document.querySelectorAll<HTMLElement>('nav [aria-current="true"]')].map((el) => el.title);
+
+  it('marks a view only where it was entered, though it is listed in two places', async () => {
+    const trail = [home, VIEWS.panel].map((id) => `&in=${encodeURIComponent(id)}`).join('');
+    history.replaceState(null, '', `?a=${encodeURIComponent(sheet)}${trail}`);
+    await renderApp(bridgeFor(shared()));
+    await expect.element(page.getByRole('list', { name: 'Views of Panel' })).toBeVisible();
+    expect(current()).toEqual(['Sheet, 2 steps']);
+    const marked = document.querySelector('nav [aria-current="true"]');
+    expect(marked?.closest('ul')?.getAttribute('aria-label')).toBe('Views of Panel');
+  });
+
+  it('keeps what most pages share out of the way, one click from sight', async () => {
+    history.replaceState(null, '', `?a=${encodeURIComponent(home)}`);
+    await renderApp(bridgeFor(shared()));
+    const views = page.getByRole('list', { name: 'Views of /home' });
+    const more = views.getByRole('button', { name: '2 shared views' });
+    await expect.element(more).toBeVisible();
+    await expect.element(views.getByTitle('Sheet, 2 steps')).not.toBeInTheDocument();
+    await more.click();
+    await expect.element(views.getByTitle('Sheet, 2 steps')).toBeVisible();
+  });
+});

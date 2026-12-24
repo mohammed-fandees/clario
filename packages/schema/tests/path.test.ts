@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CgraphEdge, chainOf, combined } from '../src/index.ts';
+import { type CgraphEdge, chainOf, combined, sharedViews } from '../src/index.ts';
 
 const edge = (id: string, from: string, to: string, kind: CgraphEdge['kind']): CgraphEdge => ({
   id,
@@ -97,5 +97,40 @@ describe('combined', () => {
 
   it('is the path itself in a map without views', () => {
     expect(combined(page, [], links).steps).toEqual(page.steps);
+  });
+});
+
+describe('sharedViews', () => {
+  const path = (id: string, ...nodes: string[]) => ({
+    id,
+    entry: id,
+    nodes: [id, ...nodes],
+    steps: [],
+  });
+  const view = (name: string, ...nodes: string[]) => ({
+    ...path(name, ...nodes),
+    id: `view:${name}`,
+    name,
+  });
+  const pages = (count: number, ...nodes: string[]) =>
+    Array.from({ length: count }, (_, i) => path(`page${i}`, ...nodes));
+
+  it('are those on a good part of the paths that lead into any view, also through others', () => {
+    const views = [view('Dialog'), view('Panel', 'Dialog'), view('Own')];
+    const actions = [...pages(5, 'Panel'), path('a', 'Own'), path('b', 'Own'), path('c')];
+    expect(sharedViews({ actions, views })).toEqual(new Set(['view:Dialog', 'view:Panel']));
+  });
+
+  it('need several paths, and a share of them', () => {
+    expect(sharedViews({ actions: pages(4, 'Dialog'), views: [view('Dialog')] }).size).toBe(0);
+    const views = [view('Dialog'), view('Own')];
+    const many = Array.from({ length: 16 }, (_, i) => path(`own${i}`, 'Own'));
+    expect(sharedViews({ actions: [...pages(5, 'Dialog'), ...many], views })).toEqual(
+      new Set(['view:Own']),
+    );
+  });
+
+  it('are none in a map without views', () => {
+    expect(sharedViews({ actions: pages(9) }).size).toBe(0);
   });
 });

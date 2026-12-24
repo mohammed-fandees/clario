@@ -1,5 +1,6 @@
 import { type CgraphAction, type CgraphView, edgeBehavior } from '@clario/schema';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { qualifiedName } from '../canvas/labels.ts';
 import { foldLabel } from '../canvas/node-card.tsx';
 import { pathProgress } from '../canvas/path-state.ts';
 import { startOf } from '../data/chain.ts';
@@ -19,6 +20,8 @@ import {
 } from '../inspector/describe.ts';
 import { useViewer, useViewerStore } from '../state/context.tsx';
 import type { InspectorTab } from '../state/store.ts';
+
+const MAX_ALSO = 5;
 
 const EMPTY = 'Pick an action to inspect each step: what it received, what it calls, and its code.';
 
@@ -57,7 +60,7 @@ export function Inspector() {
     >
       {!index || !action || !progress ? (
         loose ? (
-          <StepPanel details={loose} backTo={null} elsewhere={null} view={undefined} />
+          <StepPanel details={loose} backTo={null} elsewhere={null} view={undefined} also={[]} />
         ) : (
           <p className="m-0 px-4 py-4 text-[13px] text-muted">{EMPTY}</p>
         )
@@ -93,6 +96,7 @@ export function Inspector() {
           {tab === 'step' ? (
             <StepPanel
               details={describeNode(index, action, picked ?? progress.now, progress.currentEdge)}
+              also={(picked ?? progress.now) === action.entry ? (action.also ?? []) : []}
               view={
                 viewMode === 'split' && (picked ?? progress.now) !== action.entry
                   ? index.viewsByEntry.get(picked ?? progress.now)
@@ -127,6 +131,8 @@ interface StepPanelProps {
   elsewhere: CgraphAction[] | null;
   /** The view this function starts, when the path stops at it. */
   view: CgraphView | undefined;
+  /** Other functions that start the same action. */
+  also: readonly string[];
 }
 
 const LINK =
@@ -142,7 +148,45 @@ const CHIP_HINT: Record<string, string> = {
   utility: 'A small shared helper, left out of paths',
 };
 
-function StepPanel({ details, backTo, elsewhere, view }: StepPanelProps) {
+/** Handlers that do the same are one action, so the list says which they are. */
+function AlsoStarts({ ids }: { ids: readonly string[] }) {
+  const load = useViewer((state) => state.load);
+  const selectNode = useViewer((state) => state.selectNode);
+  const [all, setAll] = useState(false);
+  if (load.status !== 'ready') return null;
+  const nodes = ids.flatMap((id) => load.index.nodesById.get(id) ?? []);
+  const shown = all ? nodes : nodes.slice(0, MAX_ALSO);
+  return (
+    <section className={SECTION}>
+      <h3 className={HEADING}>
+        Also started by {ids.length} {ids.length === 1 ? 'other' : 'others'} that do the same
+      </h3>
+      <ul aria-label="Also started by" className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {shown.map((node) => (
+          <li key={node.id} className="flex items-baseline justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => selectNode(node.id)}
+              className={`${LINK} min-w-0 truncate font-mono text-[12.5px]`}
+            >
+              {qualifiedName(node)}
+            </button>
+            <span className="flex-none font-mono text-[12px] text-muted">
+              line {node.span?.[0]}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {nodes.length > shown.length && (
+        <button type="button" onClick={() => setAll(true)} className={`${LINK} mt-2 text-[13px]`}>
+          Show all {nodes.length}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function StepPanel({ details, backTo, elsewhere, view, also }: StepPanelProps) {
   const status = useViewer((state) => state.mapStatus);
   const store = useViewerStore();
   if (!details) return null;
@@ -223,6 +267,8 @@ function StepPanel({ details, backTo, elsewhere, view }: StepPanelProps) {
           </button>
         </div>
       )}
+
+      {also.length > 0 && <AlsoStarts ids={also} />}
 
       {received.rows.length > 0 && (
         <section className={SECTION}>

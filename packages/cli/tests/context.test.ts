@@ -221,3 +221,23 @@ not reached from any detected entry point
     expect(shared.stderr).not.toContain('src/f.js');
   });
 });
+
+describe('an action started from more than one place', () => {
+  it('says so, and where each one is', async () => {
+    const fields = ['a', 'b', 'c'].map(
+      (name) => `      <input onChange={(e) => patch({ ${name}: e.target.value })} />`,
+    );
+    const dir = writeProject({
+      'package.json': '{"name":"form"}',
+      'src/form.jsx': `import { useState } from 'react';\nexport function Form() {\n  const [draft, setDraft] = useState({});\n  const patch = (part) => send({ ...draft, ...part });\n  return (\n    <>\n${fields.join('\n')}\n    </>\n  );\n}\nfunction send() {}\n`,
+    });
+    await clario(['scan'], { cwd: dir });
+    const { stdout } = await clario(['context', 'Form · change: patch'], { cwd: dir });
+    expect(stdout).toContain(
+      'Also started by 2 more that do the same: src/form.jsx:8, src/form.jsx:9\n',
+    );
+    expect((await clario(['context'], { cwd: dir })).stdout).toContain(
+      '- Form · change: patch ×3\n',
+    );
+  });
+});
