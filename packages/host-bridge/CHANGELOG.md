@@ -1,5 +1,12 @@
 # @clario/host-bridge
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [8c24c19]
+  - @clario/schema@0.5.0
+
 ## 0.3.1
 
 ### Patch Changes

@@ -1,5 +1,24 @@
 # @clario/lang-js
 
+## 0.6.0
+
+### Minor Changes
+
+- 8c24c19: Markup is read: which component renders which, with its props, and the functions given as props (`onSave={save}`), which belong to the component that wrote them. Calls such as `onSave()` inside a shared component no longer count as unknown when some element gives them. The format is 1.4, with a new `renders` edge kind.
+- 14cf07a: With React Router, every page is an action named by its path, from route objects and `<Route>` elements, behind the layouts and guards around it. A layout is an action of its own. Scans are also faster: a package is looked up on disk once per folder, which halves the time of a big project.
+- 14cf07a: React apps are read: where they are mounted, components behind `memo`, `forwardRef` and `lazy`, functions kept by `useCallback`, and each event that does something as an action, such as `BookingForm · submit: createBooking`.
+
+### Patch Changes
+
+- e271460: Everything the CLI knew about JavaScript projects (which folders to skip, the manifest, the entry module, reading top-level declarations) now comes from the JavaScript adapter, so another language can bring its own. Maps and output stay the same.
+- 5ae334c: The JavaScript linker is split by what each part answers: what a name stands for, what a call is given, and who runs what. Nothing in the maps changes.
+- Updated dependencies [8c24c19]
+- Updated dependencies [e271460]
+- Updated dependencies [14cf07a]
+- Updated dependencies [14cf07a]
+  - @clario/core@0.7.0
+  - @clario/schema@0.5.0
+
 ## 0.5.2
 
 ### Patch Changes
