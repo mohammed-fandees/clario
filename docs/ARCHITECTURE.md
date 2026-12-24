@@ -323,7 +323,7 @@ Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`
 
 - It binds `127.0.0.1` only, and rejects any request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (DNS rebinding) and any non-GET request from another `Origin`.
 - `/api/source` and `/api/open` take a path relative to the folder holding the `.cgraph`. They refuse `..`, absolute and drive paths, UNC paths, null bytes, percent escapes (`%2e%2e`, also double encoded) and links that lead outside the folder: the real path is resolved first, then checked. Refusals answer 400; a missing file answers 404.
-- `/api/open` accepts JSON only, refuses a body over 4 KB with 413 (counting bytes as they arrive, so a request that does not declare its length is cut off too), passes the real path to the editor as one argument with `shell: false`, and never reports the editor's error text to the browser.
+- `/api/open` accepts JSON only, refuses a body over 4 KB with 413 (counting bytes as they arrive, so a request that does not declare its length is cut off too), passes the real path to the editor as one argument with `shell: false` (on Windows it finds `Code.exe` behind `code.cmd`, since only a shell can start a `.cmd`), and never reports the editor's error text to the browser.
 - The server reads the map on every request, so `clario scan` in another terminal shows up on reload. Nothing in it runs the analyzed code.
 
 Agents should call `clario context` / `clario query` (or the MCP server) rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.

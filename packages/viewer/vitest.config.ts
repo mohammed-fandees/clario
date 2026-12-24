@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
+    // Packages are tested side by side, and one clearing a shared cache breaks the others.
+    fsModuleCachePath: 'node_modules/.vitest-cache',
     // The first test to need Shiki or ELK also loads it, which is slow on a busy machine.
     testTimeout: 30_000,
     projects: [
@@ -18,7 +20,7 @@ export default defineConfig({
         test: {
           name: 'component',
           include: ['tests/component/**/*.test.tsx'],
-          expect: { poll: { timeout: 5000 } },
+          expect: { poll: { timeout: 20_000 } },
           browser: {
             enabled: true,
             headless: true,

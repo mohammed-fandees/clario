@@ -130,6 +130,7 @@ export function Sidebar({ index }: { index: GraphIndex }) {
                       <button
                         type="button"
                         onClick={() => selectAction(action.id)}
+                        title={action.name}
                         aria-current={action.id === selected ? 'true' : 'false'}
                         className="group flex min-h-9 w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[7px] text-left text-muted transition-colors duration-[var(--dur-fast)] aria-[current=false]:hover:bg-raised aria-[current=false]:hover:text-text aria-[current=true]:bg-filament-soft aria-[current=true]:text-filament-text"
                       >
