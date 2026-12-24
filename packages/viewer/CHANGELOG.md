@@ -1,5 +1,13 @@
 # @clario/viewer
 
+## 0.7.1
+
+### Patch Changes
+
+- d084872: What each kind of edge means is described once, in `edgeBehavior` of `@clario/schema`, and the CLI, the engine and the viewer read it from there. Maps stay the same. A map from a newer Clario with an edge kind this version doesn't know now follows it only where a path lists it. `FOLLOWED_EDGE_KINDS` is gone from `@clario/core`.
+- Updated dependencies [d084872]
+  - @clario/schema@0.4.1
+
 ## 0.7.0
 
 ### Minor Changes
