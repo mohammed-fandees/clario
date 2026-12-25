@@ -37,36 +37,28 @@ AI writes code faster than people can read it. After a few sessions it gets hard
 questions about your own project: what runs when someone logs in? What does this change touch?
 Agents hit the same wall and open file after file to rebuild a picture they had yesterday.
 
-Clario builds that picture once. It reads your project, finds where it starts (routes, commands,
-bins, files that run by themselves, exports), follows every call from there, and groups those paths into features. It writes all
-of it to one portable file, `project.cgraph`, that a person reads in the viewer, an agent reads in
-a few lines, and CI reads on every pull request. **It never runs your code.** It only reads it.
+Clario builds that picture once. It reads your project, finds where it starts (routes, pages, clicks,
+commands, files that run by themselves), follows every call from there, and groups those paths into
+features. It writes all of it to one portable file, `project.cgraph`, that a person reads in the
+viewer, an agent reads in a few lines, and CI reads on every pull request. **It never runs your
+code.** It only reads it.
 
 ## What's new
 
-- **A real `--help`, and `clario --update`** (0.5.3). Every command explains itself with
-  examples, and `-h`, `-v` and `clario help <command>` all work. Short options `-o`, `-p`,
-  `-b`, `-j` and `-m` join `-f`. `clario --update` installs the latest version from npm.
-- **More of your project, mapped** (0.5.2). Scripts that start with a shebang or check
-  `require.main === module`, CommonJS libraries, a `bin` that only imports the real entry, and
-  routes registered in a loop over a literal list each get their actions. A scan keeps source
-  folders named `build`, `out` or `test` below a package root, follows nested `.gitignore`
-  files, says what it skipped and warns about a file with a syntax error.
-- **Sharper `impact`** (0.5.2). A changed top-level `const`, class or enum maps to the functions
-  that read it, and a changed config file is listed instead of ignored.
-- **A hardened viewer and output** (0.5.1 and 0.5.2). The viewer serves only files the map lists, sends
-  a Content-Security-Policy and caps request bodies; names printed by `context` and `query` are
-  escaped; `validate` rejects backward spans and edge ids that are not the edge hash; and a scan
-  with thousands of actions is linear.
-- **Repeated calls, merged** (0.4.1). When one function calls another several times, the viewer
-  draws one arrow with a count. A switch above the map merges calls in a row, or all of them.
-- **Agent worktrees stay out of the map** (0.4.1). `.claude/` is skipped, so a scan no longer lists
-  every action once per worktree copy.
-- **A comment on every pull request** (0.4.0). `clario impact --markdown` and a GitHub Action keep
-  one comment per pull request up to date with the actions and features it touches.
-- **The viewer** (0.3.0). `clario view` serves the map in your browser (`--open` launches it): pick an action and watch its
-  path light up, then press <kbd>O</kbd> to open a function in your editor.
-- **Feature icons** (0.2.0). Give a feature an icon in `clario.config.json`, and the viewer uses it.
+- **Functions out of hooks, contexts and stores** (0.23). `const { can } = useRole()`,
+  `useAuth().logout()` and `useStore((s) => s.show)` lead to the function behind them.
+- **Shared components and wrapped functions** (0.22). `<Button />` on `forwardRef(…)` and
+  `getUser(1)` on `cache(…)` are linked from every file that uses them.
+- **Features named after what they are about** (0.21). `features/orderHistory` is Order history, and
+  what is clicked on a page goes with the page.
+- **Next.js, Hono and React Query** (0.20, 0.17, 0.19). Pages and routes by their address, behind
+  their layouts and middleware, and a click followed all the way to the request it makes.
+- **Copies left behind** (0.18). `clario impact` says when a function changed and an exact copy of it
+  in another file did not.
+- **No empty maps** (0.16). A file that runs by itself, such as a worker or a seed script, is an
+  action, so a project on a framework Clario does not know still has paths.
+- **Big pages, readable** (0.15). The viewer opens on the calls that do the most, draws several times
+  faster, and slow work shows a progress bar.
 
 Every release is in the [changelog](packages/cli/CHANGELOG.md).
 
@@ -80,10 +72,11 @@ npx clario scan
 
 ```
 Wrote project.cgraph: 18 functions, 2 actions, 1 feature.
-Paths reach 6 of 8 of your own functions (75%). 1 call couldn't be followed.
+Paths reach 8 of 8 of your own functions (100%). 1 call couldn't be followed.
 ```
 
-A scan of a big project shows how far it is while it runs.
+The second line says how much of your code the map explains. A scan of a big project shows how far it
+is while it runs.
 
 Then ask about one feature:
 
@@ -114,17 +107,18 @@ The whole login flow, in order, with the arguments each call receives. The
 
 ```sh
 npx clario view          # prints http://127.0.0.1:4310
-npx clario view -o        # also opens it in your browser (--open)
+npx clario view -o       # also opens it in your browser (--open)
 ```
 
 Pick an action and its path lights up over the call graph, one call at a time, with the arguments
 each function receives. Step with <kbd>J</kbd> and <kbd>K</kbd> or the arrow keys, play it with
 <kbd>Space</kbd>, read each function's code beside the map, and press <kbd>O</kbd> to open it in
-your editor. A long path starts folded, a few levels deep: open a function with its `+` button, or a
-whole level at once. A function that calls a great many shows the ten that do the most, and the rest
-behind `39 more`. Press <kbd>/</kbd> to search: it finds
-actions and any function by name, class or file, and opens the path that reaches it. When your code
-moves on after a scan, the viewer says which files changed, and it takes in a new scan by itself. Drag the edges of the side panels to make them wider or narrower. The viewer
+your editor. Press <kbd>/</kbd> to find an action or any function by name, class or file, and open the
+path that reaches it.
+
+A long path starts folded: open a function with its `+` button, or a whole level at once. A function
+that calls a great many shows the ten that do the most, and the rest behind `39 more`. When your code
+moves on after a scan, the viewer says which files changed, and it takes in a new scan by itself. It
 serves on `127.0.0.1` only, and only the files the map lists.
 
 <img src="docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code and the arguments it received in the side panel" />
@@ -146,22 +140,43 @@ Run `npx clario scan` again after you change how code is wired together.
 ### Know what a pull request touches
 
 `clario impact` maps a diff to the functions it changes, then to the actions and features that run
-them, uncommitted work included. A changed top-level `const` counts too: the functions that read it
-are treated as changed. A changed config file (`package.json`, `.env`, YAML, TOML, other JSON) isn't
-mapped, so it is listed on its own line. A changed function that no known path runs is named too, so
-"none found" never passes for "safe", and so is an exact copy of it in another file that did not
-change with it. In CI, the GitHub Action keeps one comment per pull request and
-edits it on every push:
+them, uncommitted work included. It also says:
+
+- which part of a long page a change is in: `/orders in OrderTable > RefundDialog`;
+- when a function changed and an exact copy of it in another file did not;
+- which changed functions no known path runs, so "none found" never passes for "safe";
+- which config files changed (`package.json`, `.env`, YAML, TOML), since the map does not cover them.
+
+A changed top-level `const` counts as a change to the functions that read it.
+
+In CI, the GitHub Action keeps one comment on a pull request and edits it on every push. Pull requests
+from forks are skipped, since their token cannot write comments:
 
 ```yaml
-- uses: actions/checkout@v7
-  with:
-    fetch-depth: 0
-- uses: mohammed-fandees/clario/action@<full sha> # clario@0.4.1
+# .github/workflows/clario.yml
+name: Clario impact
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: mohammed-fandees/clario/action@<full sha> # clario@0.23.0
+        with:
+          version: 0.23.0
 ```
 
-The [CI guide](https://clario.fandees.tech/docs/ci/) has the full workflow, its permissions and how
-to pin the action.
+The full commit SHA of a [release](https://github.com/mohammed-fandees/clario/releases) pins the action,
+and `version` pins the Clario it runs, which is the latest one when left out. The
+[CI guide](https://clario.fandees.tech/docs/ci/) has its inputs and what to know about forks and
+Dependabot.
 
 Git runs with the project's own git config kept from starting programs: no hooks, filters, fsmonitor
 or credential helpers, and no fetches. A partial clone (`--filter`) needs the base's objects already
@@ -171,10 +186,10 @@ downloaded.
 
 ### Hidden calls, linked
 
-Much of the wiring in real code never names the function it runs: callbacks, functions passed as
-values, promise chains, event listeners. Clario follows them anyway, and every link says how sure it
-is: `certain`, `likely`, `guess` or `unknown`. The viewer draws each one differently, so a guess
-always looks like a guess.
+Much of the wiring in real code never names the function it runs: callbacks, promise chains, event
+listeners, functions that come out of a hook, a context or a store. Clario follows them anyway, and
+every link says how sure it is: `certain`, `likely`, `guess` or `unknown`. The viewer draws each one
+differently, so a guess always looks like a guess.
 
 <img src="docs/images/hidden-calls.png" alt="A worker's calls drawn with four line styles: solid for certain, dashed for likely, dotted for guess and red dotted for unknown" />
 
@@ -183,17 +198,18 @@ always looks like a guess.
 - **Entry points, found for you.** Express and Hono routes, Next.js and React Router pages,
   Commander commands, `bin` entries, files that run by themselves and exported functions nothing
   else calls, in ESM or CommonJS, each become an action.
-- **Express, the way projects write it.** Routers in other files, in classes or returned by functions,
-  handlers wrapped in `asyncHandler`, chained `route()` and routes registered in a loop. The
-  middleware a request passes through is on its path, so a change to `requireUser` lists the routes
-  behind it.
+- **Express and Hono, the way projects write them.** Routers in other files, in classes or returned by
+  functions, handlers in wrappers such as `asyncHandler`, chained calls and routes registered in a
+  loop. The middleware a request passes through is on its path, so a change to `requireUser` lists the
+  routes behind it.
 - **React, screen by screen.** Which component renders which, through `memo`, `forwardRef` and
-  `lazy`, and each click or submit that does something as an action of its own. With React Router, every page is
-  one too, behind its layouts and guards.
+  `lazy`, and each click or submit that does something as an action of its own. With Next.js or React
+  Router every page is one too, behind its layouts and guards. With React Query, a click leads to the
+  request its mutation makes.
 - **Long pages, split.** A page of a thousand steps becomes a short path that leads into views, one per
-  big component or hook. `clario context /dashboard` prints the page, `clario context view:WalkInSheet`
-  one part of it, and `--whole` all of it in place. In the viewer you go into a view and back, or switch
-  the page to combined.
+  big component or hook. `clario context /orders` prints the page, `clario context view:RefundDialog`
+  one part of it, and `--whole` all of it in place. In the viewer you go into a view and back, or
+  switch the page to combined.
 - **Features, grouped.** By your rules first, then by route prefix (`/auth/*`), then by folder,
   where `features/<name>` and `modules/<name>` say it themselves.
 - **Noise, left out.** Loggers and small helpers shared by most actions stay off the paths, and
@@ -204,15 +220,19 @@ always looks like a guess.
   what it calls, with `--json` for scripts.
 - **Plain JSON config.** `clario.config.json` sets includes, aliases, feature rules, icons, noise
   thresholds and how long paths are split. Clario never executes config code.
-- **An open format.** `.cgraph` has a JSON Schema (in `@clario/schema`, built from the repo) and `clario validate` checks any file
-  against it. Any tool can read it.
+- **An open format.** `.cgraph` is JSON with a [documented schema](docs/SCHEMA.md). `clario validate`
+  checks any file against it, and any tool can read it.
 
-## Languages
+## Languages and frameworks
 
 Clario works on JavaScript and TypeScript projects today: `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`,
 `.mts`, `.cts` and `.tsx`. Each language plugs in as an adapter, and every adapter writes the same
 `.cgraph` format, so the viewer, `context`, `impact` and CI work the same for every language that
 joins.
+
+Express, Hono, Next.js, React, React Router, React Query and Commander are known by name. In any other
+framework, the files that start by themselves are actions, without one per route.
+[Frameworks and libraries](https://clario.fandees.tech/docs/frameworks/) says what is read in each.
 
 ## Safety
 
@@ -234,11 +254,11 @@ clario --update                 # install the latest version from npm
 
 | Command | What it does |
 |---|---|
-| [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph` (`-o` picks the file). |
-| [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature, action or function, made for an agent's context. |
+| [`clario scan [dir]`](https://clario.fandees.tech/docs/scan/) | Maps a project and writes `project.cgraph`; `-o` picks the file. |
+| [`clario context [name]`](https://clario.fandees.tech/docs/context/) | A short digest of one feature, action, view or function, made for an agent's context; `-w`/`--whole` prints a long path whole. |
 | [`clario view [file]`](https://clario.fandees.tech/docs/view/) | Serves the map on `127.0.0.1` and prints the address; `-o`/`--open` also opens your browser, `-p` sets the port. |
 | [`clario query callers\|callees <id>`](https://clario.fandees.tech/docs/query/) | Who calls a function, and what it calls. |
-| [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches. `-j`/`--json` or `-m`/`--markdown`. |
+| [`clario impact --base <ref>`](https://clario.fandees.tech/docs/impact/) | The actions and features a diff touches, and copies left unchanged. `-j`/`--json` or `-m`/`--markdown`. |
 | [`clario validate [file]`](https://clario.fandees.tech/docs/validate/) | Checks a `.cgraph` file against the format. |
 
 Run `clario -h` for the commands, `clario <command> -h` (or `clario help <command>`) for one command's

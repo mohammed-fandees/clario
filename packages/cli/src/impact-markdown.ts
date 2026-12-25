@@ -39,7 +39,7 @@ const code = (text: string): string => {
   return `\`${flat.length > MAX_NAME ? `${flat.slice(0, MAX_NAME)}…` : flat}\``;
 };
 
-/** ` in QueuePanel > WalkInSheet`, or nothing for a change on the action's own path. */
+/** ` in OrderTable > RefundDialog`, or nothing for a change on the action's own path. */
 export const inViews = (
   trail: readonly string[] | undefined,
   quote: (text: string) => string = (text) => text,

@@ -1,6 +1,6 @@
-# Execution plan — v0.1 (MVP)
+# Execution plan
 
-Test-first throughout. Every milestone ends in a tagged release.
+The rules the project is built by, what was built, and what comes next. Test-first throughout.
 
 ## TDD rules (and how we keep tests honest)
 
@@ -10,17 +10,17 @@ Writing the test first is necessary but not enough to prevent fake tests. A test
 2. **Assert behaviour, not implementation.** Tests call public APIs (`extract`, `link`, `slice`, CLI) and check outputs. No mocking of our own modules inside `core`.
 3. **Explicit expectations first, snapshots second.** Core cases use hand-written expected values (`expect(ids).toEqual([...])`). Snapshots/golden files are only for regression of large outputs, and a changed golden file must be reviewed in the diff like code. CI fails on `-u` style auto-updates (`vitest --ci`).
 4. **Real fixtures, not fake ASTs.** Adapter tests read small real JS projects from `fixtures/`. One concern per fixture (`fixtures/js/arrow-functions`, `fixtures/js/event-emitter`, …).
-5. **Property tests for algorithms** (fast-check): every node in a slice is reachable from its entry; `impact(n)` equals reverse reachability; output is identical across two runs (determinism); `migrate(validDoc)` stays valid.
-6. **Mutation testing** (Stryker) on `@clario/core` and `@clario/lang-js` in a nightly job. Target mutation score ≥ 80%. A surviving mutant means a test that runs but does not check. This is the strongest guard against fake tests.
-7. **Coverage is a floor, not a goal.** 90% lines on `core`/`schema`, 80% on adapters. Coverage alone proves nothing; mutation score is the real metric.
-8. **Dogfooding.** CI runs `clario scan` on the Clario repo itself and on 2–3 pinned open-source JS projects, validates the output, and tracks scan time and node counts over time.
+5. **Property tests for algorithms** (fast-check): every node in a slice is reachable from its entry; `impact(n)` equals reverse reachability; output is identical across two runs (determinism).
+6. **Break it on purpose.** Once a test passes, break the code it covers and see it fail. A test that still passes runs but does not check. Mutation testing (Stryker) in a nightly job would do this for every line; it is not set up yet.
+7. **Coverage is a floor, not a goal.** 90% lines on `core`/`schema`, 80% on adapters. Coverage alone proves nothing.
+8. **Real projects.** CI runs `clario impact` on the pull requests of this repo, except those from forks and Dependabot, whose token is read-only. Before a release that touches the analyzer, the new build and the published one scan the same real projects side by side: functions reached, links, names that repeat, unresolved imports, time. Now and then a random sample of calls is read against the code by hand, since those numbers don't say whether a link is right.
 
 ## Test pyramid
 
 | Level | Tool | Scope |
 |---|---|---|
 | Unit | Vitest | pure functions in `schema`, `core`, detectors |
-| Adapter integration | Vitest + `fixtures/` | real files → `FileFacts` / resolved edges |
+| Adapter integration | Vitest + `fixtures/` | real files → functions, resolved edges, call facts |
 | Pipeline integration | Vitest | fixture project → full `.cgraph` → schema-valid + expected actions/features |
 | CLI e2e | Vitest + `execa` | real binary on a temp copy of a fixture; exit codes, stdout JSON, written file |
 | Component | Vitest browser mode + Testing Library | sidebar, inspector, timeline behaviour |
@@ -78,15 +78,29 @@ e2e tests: `scan` writes a schema-valid file; second run is byte-identical; `val
 Release: README with a 30-second GIF, npm publish, GitHub Release from changesets.
 Done in `packages/cli`. The commands are plain functions behind `run(argv, io)`, so tests run them in-process with a temp copy of a fixture; one e2e file drives the built binary. Decisions worth knowing: the config is `clario.config.json` (data, never executed) instead of `clario.config.ts`; `generatedAt` is the only clock value, and a repeat scan keeps the old one when nothing else changed (`SOURCE_DATE_EPOCH` overrides it); `impact` scans the working tree fresh and compares with the merge-base of `--base`, and removed files can't be mapped; exit codes are 0 ok, 1 failure, 2 usage. No GIF was recorded, so the README has none.
 
-### M8 — Viewer → `clario@0.2.0`
+### M8 — Viewer → `clario@0.3.0`
 Component tests first (sidebar filters, inspector renders params/args, timeline step controls, keyboard shortcuts, reduced-motion path).
 Playwright e2e for the full flow. Visual regression on 3 key screens with Playwright screenshots.
 `clario view` serves the built viewer via Hono.
 Done in `packages/cli` (`src/view`, tests in `tests/view`) and `packages/cli/e2e`. The CLI build copies the viewer into `dist/viewer`. Playwright runs `clario view` on a scanned copy of `fixtures/js/express-auth`: pick an action, step, read code, open in the editor, reload keeps the step, and path escapes are refused. Three screens are compared to baselines in `e2e/screens` (`pnpm --filter clario test:update-screens` rewrites them): they are taken on Windows and skipped elsewhere, because other systems draw text differently. Decisions worth knowing: percent escapes are refused outright rather than decoded again; the editor is started without a shell, so on Windows the program behind a `code.cmd`-style launcher is looked up for VS Code, Cursor, VSCodium and Windsurf, and any other `CLARIO_EDITOR` must point at an executable.
 
-### After v0.2
-- Phase 2: `apps/vscode` with a VS Code `HostBridge`, `.cgraph` file association, "Reveal in Clario" command.
-- Phase 3: `@clario/mcp`, `@clario/lang-scip` (Python/Go/C#), `.ctrace` runtime traces, AI feature summaries.
+### Since then
+
+| Release | What it added |
+|---|---|
+| 0.4 and 0.5 | The GitHub Action, merged arrows, scripts and CommonJS as entries, top-level changes in `impact`, a hardened viewer |
+| 0.6 to 0.9 | Paths inside callbacks, folded long paths, resizable panels, search over functions, a notice when the map is older than the code |
+| 0.10 to 0.13 | Express the way projects write it, the plugin contract, React and React Router, aliases of each app in a monorepo |
+| 0.14 to 0.16 | Views, the calls that matter first, progress bars, files that start by themselves |
+| 0.17 to 0.20 | Hono, readable names for wrapped functions, copies left behind, React Query, Next.js |
+| 0.21 to 0.23 | Features named after what they are about, calls to functions a package wraps, functions out of hooks, contexts and stores |
+
+### Next
+
+1. **Use before features.** Run it on real pull requests, collect what it misses or gets wrong, and fix that first. 1.0 waits for people outside the project to have used it on code of their own.
+2. More of what is known to be missing: mutations taken apart with `const { mutate }`, the `matcher` of a Next.js middleware, routes in Fastify, Koa and NestJS.
+3. A second language, to prove the adapter contract: Python with FastAPI.
+4. `apps/vscode` over `HostBridge`, and `@clario/mcp` over the same queries as `clario context`.
 
 ## Release process
 

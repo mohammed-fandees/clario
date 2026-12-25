@@ -117,7 +117,7 @@ Short, plain, calm. Say what happened and what to do next.
 ```
 ┌──────────────┬──────────────────────────────────────┬────────────────┐
 │ Features     │                                      │ Inspector      │
-│  ▸ Auth   2  │        canvas (React Flow)           │  login()       │
+│  ▸ Auth   2  │        canvas                        │  login()       │
 │    Log in    │   dimmed project · lit action path   │  params        │
 │    Log out   │                                      │  args on path  │
 │  ▸ Orders 4  │                                      │  code          │
