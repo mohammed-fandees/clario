@@ -20,13 +20,13 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@changesets/cli": "^3.1.0",
+    "@biomejs/biome": "2.6.11",
+    "@changesets/cli": "^3.2.0",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@types/node": "^22.20.8",
-    "lefthook": "^2.3.2",
-    "turbo": "^2.11.14",
+    "lefthook": "^2.3.3",
+    "turbo": "^2.11.17",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
