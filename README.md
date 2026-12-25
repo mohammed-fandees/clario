@@ -169,9 +169,12 @@ jobs:
         with:
           fetch-depth: 0
       - uses: mohammed-fandees/clario/action@<full sha> # clario@0.23.0
+        with:
+          version: 0.23.0
 ```
 
-Pin it to the full commit SHA of a [release](https://github.com/mohammed-fandees/clario/releases). The
+The full commit SHA of a [release](https://github.com/mohammed-fandees/clario/releases) pins the action,
+and `version` pins the Clario it runs, which is the latest one when left out. The
 [CI guide](https://clario.fandees.tech/docs/ci/) has its inputs and what to know about forks and
 Dependabot.
 
