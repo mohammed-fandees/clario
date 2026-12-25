@@ -23,22 +23,21 @@ pnpm workspaces + Turborepo.
 ```
 clario/
 ├─ packages/
-│  ├─ schema/           @clario/schema      JSON Schema, TS types, validator, migrations
-│  ├─ core/             @clario/core        IR, linker, passes (entries, features, slicing, noise, impact), serializer
+│  ├─ schema/           @clario/schema      the format: types, JSON Schema, validator, what each kind of edge means
+│  ├─ core/             @clario/core        the adapter and plugin contracts, the graph, and what is derived from it: actions, views, features, noise, impact
 │  ├─ lang-js/          @clario/lang-js     JS + TS adapter (TypeScript Compiler API)
-│  ├─ detectors/        @clario/detectors   plugins: what Clario knows about each library (express, hono, react, commander, events…)
+│  ├─ detectors/        @clario/detectors   plugins: what Clario knows about each library (express, hono, next, react, commander, events…)
 │  ├─ cli/              clario              binary: scan, view, query, impact, context, validate
 │  ├─ viewer/           @clario/viewer      React app, built to static assets; shipped inside the CLI
-│  ├─ host-bridge/      @clario/host-bridge viewer <-> host contract (browser server, VS Code webview)
-│  ├─ mcp/              @clario/mcp         phase 3: MCP server over core queries
-│  └─ lang-scip/        @clario/lang-scip   phase 3: generic adapter that ingests SCIP indexes (Python, Go, C#, Java…)
-├─ apps/
-│  └─ vscode/           phase 2: VS Code extension embedding @clario/viewer in a webview
+│  └─ host-bridge/      @clario/host-bridge viewer <-> host contract
+├─ action/              the GitHub Action that comments on pull requests
 ├─ fixtures/            small real projects used by integration tests (one concern per fixture)
-├─ tooling/             shared tsconfig, vitest preset, biome config
+├─ tooling/             shared config, the workspace boundary check, the pipeline's integration tests
 ├─ .changeset/
-└─ .github/workflows/   ci.yml, release.yml, dogfood.yml
+└─ .github/workflows/   ci.yml, impact.yml, release.yml
 ```
+
+Planned, not built: `apps/vscode` (an extension that shows the viewer in a webview, over `host-bridge`), `@clario/mcp` (an MCP server over the same queries) and `@clario/lang-scip` (an adapter that reads SCIP indexes, for Python, Go, C# and Java).
 
 ### Dependency rules (enforced in CI by `tooling/workspace-check`)
 
@@ -61,21 +60,21 @@ schema  ◄── core ◄── lang-js
 ## 3. Analysis pipeline
 
 ```
-discover ─► extract (adapter) ─► link ─► enrich ─► derive ─► emit
- files       FactSet per file    Graph    indirect   entries     .cgraph
- + cache                                  edges      features
-                                                     noise
-                                                     slices
+discover ─► analyze (adapter) ─► assemble ─► plugins ─► derive ─► emit
+ files       functions, calls,    one graph    library     actions    .cgraph
+             facts                             edges,      views
+                                               entries     features
+                                                           noise
 ```
 
 | Stage | Owner | Output | Notes |
 |---|---|---|---|
-| **discover** | cli | file list + content hashes | respects every `.gitignore` (each below its own folder) and the config's include/exclude. Skips `node_modules`, `.git`, `coverage` and tool folders silently; skips `dist`, `build`, `out`, `test`, `tests` and `fixtures` only beside a `package.json`, and says which folders it skipped |
-| **extract** | adapter | `FileFacts` (symbols, call sites, imports, exports, emitter usage) | per file, cacheable by content hash |
-| **link** | core | `Graph` with resolved call edges | uses adapter's `resolveSymbol` for cross-module targets |
-| **plugins** | detectors | library edges (events), entries | a plugin can take back the adapter's guess about a call it knows |
-| **derive** | core | actions, features, noise tags, ordered steps | pure functions over `Graph` |
-| **emit** | core | `.cgraph` JSON | sorted keys, stable IDs, validated against schema before write |
+| **discover** | cli | file list | respects every `.gitignore` (each below its own folder) and the config's include/exclude. Skips `node_modules`, `.git`, `coverage` and tool folders silently; skips `dist`, `build`, `out`, `test`, `tests` and `fixtures` only beside a `package.json`, and says which folders it skipped |
+| **analyze** | adapter | `AnalysisResult`: functions, the edges between them, and call-site facts | the whole project in one call, so a call across files is resolved by one type checker |
+| **assemble** | core | `Graph` | merges the results of several adapters, sorts them, gives edges their ids |
+| **plugins** | detectors | library edges, entries, boundaries | a plugin can take back the adapter's guess about a call it knows |
+| **derive** | core | actions, views, features, noise tags, ordered steps | pure functions over `Graph` |
+| **emit** | cli | `.cgraph` JSON | sorted, stable ids, a content hash per file |
 
 ### Adapter contract (in `@clario/core`)
 
@@ -92,13 +91,16 @@ export interface AnalysisResult {
   modules: ModuleLinks[];   // imports and exports, no hash yet
   nodes: CgraphNode[];      // functions, plus external, dynamic and module-init nodes
   edges: EdgeDraft[];       // edges without ids
+  calls: CallSite[];        // every call as a neutral fact, for plugins
+  programs?: string[];      // files that are programs by their own account
+  active?: string[];        // files that do something when they are loaded
 }
 
 export function assembleGraph(results: AnalysisResult | AnalysisResult[]): Graph;
 
 ```
 
-An adapter analyzes the whole project in one call. For the JS adapter that means one TypeScript program and one checker, so resolving a call across files costs nothing extra. `assembleGraph` merges the results of several adapters, sorts everything into file order, gives each edge its content-hash id, and rejects dangling endpoints or duplicates with a `GraphError` that lists every problem. Per-file caching belongs on top of `analyze` once real projects show it's needed.
+An adapter analyzes the whole project in one call. For the JS adapter that means one TypeScript program and one checker, so resolving a call across files costs nothing extra. `assembleGraph` merges the results of several adapters, sorts everything into file order, gives each edge its content-hash id, and rejects dangling endpoints or duplicates with a `GraphError` that lists every problem.
 
 Adding a language means one new package implementing `LanguageAdapter` and a line in `LANGUAGES` (`packages/cli/src/languages.ts`), the only place outside an adapter that names one; `tooling/workspace-check` enforces that. Files are given to the adapter of their extension and the results share one graph. `packages/cli/tests/languages.test.ts` runs the CLI's parts with a made-up second language.
 
@@ -265,7 +267,7 @@ A function with four parameters given to `use` is an error handler and gets an a
 
 A function given as a prop is linked with `invokes` from the component that writes it, and `via` names the prop, so a step reads "run by onClick" and not as if rendering ran it.
 
-A function given to an `on…` prop is an action, named by its component, the event and what it does: `BookingForm · confirm: reset`. That is the handler's own name, or the first thing it calls when it has none. A name that only says the event again (`handleSubmit`) is left out: `BookingForm · submit`. It must call something of the project or of a library: `() => setOpen(true)` is a detail of the component and stays a step of its path. Handlers of one component that do the same thing on the same event are one action: eleven fields whose `onChange` all call `patch` give one `PlanFormDialog · change: patch`. Its path is told from the first handler, and `also` keeps the others and what they run on the action, so a change to any of them finds it. The merge is never silent: the list shows `×11`, and the first step and `clario context` say where the others are.
+A function given to an `on…` prop is an action, named by its component, the event and what it does: `BookingForm · confirm: reset`. That is the handler's own name, or the first thing it calls when it has none. A name that only says the event again (`handleSubmit`) is left out: `BookingForm · submit`. It must call something of the project or of a library: `() => setOpen(true)` is a detail of the component and stays a step of its path. Handlers of one component that do the same thing on the same event are one action: eleven fields whose `onChange` all call `patch` give one `OrderForm · change: patch`. Its path is told from the first handler, and `also` keeps the others and what they run on the action, so a change to any of them finds it. The merge is never silent: the list shows `×11`, and the first step and `clario context` say where the others are.
 
 **React Query.** `save.mutate(input)` runs what `useMutation` was given, so the edges start at the function that calls `mutate`: `onMutate` first, then `mutationFn`, then `onSuccess`, `onError` and `onSettled` as what runs when it settles. The mutation is found through the hooks that return it (`useCreateItem()`), and a hook's parameter through what its caller gave. The adapter's general guess, that the component runs them as it renders, is taken back. It stays when nobody is seen calling `mutate`, or only another hook is, since what a hook returns can't always be told. Called through a destructured `const { mutate } = …` or handed on as `save.mutate`, a mutation is not followed yet. An action whose handler starts one is named after it: `click: removeItem`, or `confirm: useDeleteRole` for one from a hook.
 
@@ -273,7 +275,7 @@ Calls at one place are ordered by turn: the call itself, what it was given to ru
 
 **React Router.** `createBrowserRouter([…])` and its kin, `useRoutes`, `<Routes>` and `createRoutesFromElements` give a page per route, named by its whole path. The page is the innermost component of the route's element, also through `lazy`; the layouts and guards around it go in `before`, as middleware does. A layout (the element of a route with children) has an action of its own, `RootLayout · layout`. Redirects have no component, so they are left out.
 
-Plugins run in that order, and each sees what earlier ones found. Planned next: `react-query`; later `fastify`/`koa`, `next` (`app/**/route.ts`, `pages/api/**`, `"use server"`) and `yargs`.
+Plugins run in that order, and each sees what earlier ones found. Later: `fastify`, `koa`, `nestjs` and `yargs`.
 
 Plugin unit tests use hand-written facts, so they stay language-neutral. `tooling/integration` runs the real pipeline (lang-js → `assembleGraph` → `runPlugins`) on the `fixtures/js/detect-*` projects.
 
@@ -281,7 +283,7 @@ Plugin unit tests use hand-written facts, so they stay language-neutral. `toolin
 
 Implemented in `@clario/core` (`derive`, with `sliceFrom`, `findUtilities`, `groupFeatures` and `impact` exported for direct use); `packages/core/tests/derive/` is the specification. Derivation is pure and language-neutral, so it sits beside `assembleGraph` and needs no new package or layer.
 
-- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. When the entry has middleware (`before`), the path starts at the first one and a `next` edge leads from each to the one after it, down to the entry; `derive` adds those edges. `next` is only followed along the action's own chain, since a shared middleware leads to every route behind it. What a middleware calls comes before the handover, unless the middleware has an action of its own, as a layout does: then only its name is on the path. Action ids are `act:<entry name>`; a name used in several places says which: the first folder that tells them apart, as in `/login (admin)` and `/login (web)`, else the file. What still repeats gets `~2`, `~3`.
+- **Action** = one detected entry + its forward slice. The slice follows `call`, `new`, `invokes`, `renders`, `then`, `event` and `dynamic` edges. `passes` only hands a function over, so it is not followed; the `invokes` edge from the function that runs it carries the step. An `invokes` edge into another action's entry is not followed: `app.post('/login', handler)` sets the handler up, and the handler runs in its own action. When the entry has middleware (`before`), the path starts at the first one and a `next` edge leads from each to the one after it, down to the entry; `derive` adds those edges. `next` is only followed along the action's own chain, since a shared middleware leads to every route behind it. What a middleware calls comes before the handover, unless the middleware has an action of its own, as a layout does: then only its name is on the path. Action ids are `act:<entry name>`; a name used in several places says which: the first folder that tells them apart, as in `/login (admin)` and `/login (web)`, else the file. What still repeats gets `~2`, `~3`.
 - **Step order** = depth-first from the entry, children by call-site position (line, then column). An awaited call, or a call to a synchronous function, runs to completion before the next sibling. A call to an async function nobody awaits only starts there: its own calls come after the caller's remaining siblings, because the caller doesn't wait for them. A `then` handler sorts after the call that produces the promise. Each edge appears once, each node is expanded once, so cycles end.
 - **Views** split long paths. A plugin names the functions a reader takes for a part of their own (`boundaries`: for React, components and hooks), and the engine picks by size: a boundary is a view when it still has at least 25 steps once its own views are taken out, so a wrapper around three big sheets is not one. Paths of up to 40 steps stay whole. Both numbers are options (`views` in the config, `false` for none). On a React app of 7,600 functions the median page went from 295 steps to 73, and between versions weeks apart about one view in twenty came or went.
 - **Depth** is the shortest distance from the entry, so the depth limit (default 12) cuts the same nodes however the walk reaches them. A step's `depth` is its source's depth + 1.
@@ -292,12 +294,12 @@ Implemented in `@clario/core` (`derive`, with `sliceFrom`, `findUtilities`, `gro
 - Features get a name from their key (`user-profiles` → "User profiles"). AI-written summaries are phase 3 and go in the optional `summary` field.
 
 ### 4.6 Blast radius
-Implemented in `@clario/core` (`impact`). A changed span is a file plus an inclusive line range (the whole file when no range is given). It touches every node of that file whose span overlaps the range, except an enclosing function when the range lies wholly inside a nested one. The affected set is those nodes plus everything that can reach them over the edges slices follow. An action is hit when its slice holds an affected node, which also catches a change in a hidden utility through the callers that stay in the slice; features come from the hit actions. When a change sits inside a view, `viewTrail` gives the views on the way to it, and the CLI prints `/dashboard in QueueTodayPanel > WalkInSheet` (`within` in the JSON). Changed nodes that no action reaches are returned as `unmapped`, and the CLI names them instead of printing a bare "none", because a scan can miss a call. Edits outside every function (a top-level `const`, `let`, class or enum) are not nodes, so the CLI parses the changed file, finds the top-level declarations the lines touch (and the ones built from them), and passes the functions whose code mentions one of those names as extra changed nodes, in the same file and in files that import the name from it. The result lists them as `topLevel`; a change no function reads is reported as such, not as "no actions". Changed configuration files (`.json`, `.jsonc`, `.yml`, `.yaml`, `.toml`, `.ini`, `.env*`) that the map doesn't cover are listed as `config`, since they can change behaviour with no code diff; docs and other files are not. `clario impact --base origin/main` (M7) maps git diff hunks to changed spans first, so a CI job can comment "this PR touches 3 features: Auth, Checkout, Webhooks". The project's git config is untrusted input, so every git call runs with the config keys that start programs switched off (fsmonitor, hooks, pager, filter and diff drivers, credential helpers, askpass, ssh command), submodules ignored and fetching disabled. `--markdown` renders the result as a pull request comment that starts with a hidden `<!-- clario-impact -->` marker, so a job can find its own comment and edit it.
+Implemented in `@clario/core` (`impact`). A changed span is a file plus an inclusive line range (the whole file when no range is given). It touches every node of that file whose span overlaps the range, except an enclosing function when the range lies wholly inside a nested one. The affected set is those nodes plus everything that can reach them over the edges slices follow. An action is hit when its slice holds an affected node, which also catches a change in a hidden utility through the callers that stay in the slice; features come from the hit actions. When a change sits inside a view, `viewTrail` gives the views on the way to it, and the CLI prints `/orders in OrderTable > RefundDialog` (`within` in the JSON). Changed nodes that no action reaches are returned as `unmapped`, and the CLI names them instead of printing a bare "none", because a scan can miss a call. Edits outside every function (a top-level `const`, `let`, class or enum) are not nodes, so the CLI parses the changed file, finds the top-level declarations the lines touch (and the ones built from them), and passes the functions whose code mentions one of those names as extra changed nodes, in the same file and in files that import the name from it. The result lists them as `topLevel`; a change no function reads is reported as such, not as "no actions". Changed configuration files (`.json`, `.jsonc`, `.yml`, `.yaml`, `.toml`, `.ini`, `.env*`) that the map doesn't cover are listed as `config`, since they can change behaviour with no code diff; docs and other files are not. `clario impact --base origin/main` (M7) maps git diff hunks to changed spans first, so a CI job can comment "this PR touches 3 features: Auth, Checkout, Webhooks". The project's git config is untrusted input, so every git call runs with the config keys that start programs switched off (fsmonitor, hooks, pager, filter and diff drivers, credential helpers, askpass, ssh command), submodules ignored and fetching disabled. `--markdown` renders the result as a pull request comment that starts with a hidden `<!-- clario-impact -->` marker, so a job can find its own comment and edit it.
 
 **Copies left behind.** Code that was copied gets fixed in one place and forgotten in the other. `packages/cli/src/copies.ts` reports a function (`copies` in the JSON) when a changed file held its exact text at the base and no longer does, while that file still has a function of the same name. Lines are compared without indentation, functions under six lines are left out, since many are the same by chance, and of nested copies only the outer one is named. A copy removed for a shared function is not reported, and neither is one that changed too. The old text comes from `git cat-file`, only for files that share a function name with another.
 
 ### 4.7 Data shown on edges
-MVP records, per call edge, the **argument expressions** (truncated) and maps them to the callee's **parameter names**. That covers "what data moves where" for the viewer. Full data-flow / taint analysis is out of MVP scope on purpose; it is a research-grade problem and would stall the first release.
+The map records, per call edge, the **argument expressions** (truncated) and maps them to the callee's **parameter names**. That covers "what data moves where" for the viewer. Full data-flow and taint analysis are out of scope on purpose: they are a research problem of their own.
 
 ---
 
@@ -318,35 +320,37 @@ MVP records, per call edge, the **argument expressions** (truncated) and maps th
 
 **Version note (checked 2026-12-08):** `typescript@7` (native Go compiler) is the npm `latest` and the repo uses it for type-checking, but its programmatic API is still published only under `typescript/unstable/*`. `@clario/lang-js` therefore depends on `typescript@6` (the last JS-based release, stable Compiler API) as a regular dependency. The adapter boundary keeps the later move to the TS 7 API a contained change once it is stable.
 
-Performance plan for large repos: content-hash cache per file in `.clario/cache`, one `ts.Program` per tsconfig project, worker threads per project reference.
+One `ts.Program` covers the whole project, with the `paths` of each app's own tsconfig. A monorepo of 136,000 lines scans in about 15 seconds. If that stops being enough, the next steps are a cache per file by content hash and worker threads.
 
 ### 5.2 Graph rendering — decision
 
-| Option | Good at | Weak at | Verdict |
-|---|---|---|---|
-| **React Flow (`@xyflow/react`)** | rich custom nodes, SVG edges (easy glow and dash animation), panning, minimap | DOM gets slow past ~1–2k visible nodes | **Use for the action view** (slices are 10–300 nodes). |
-| **ELK.js** (in a Web Worker) | layered layout, ports, compound nodes (group by module/file), orthogonal edges | heavier, async | **Use as the layout engine.** Clusters by module look far cleaner than Dagre. |
-| Dagre | simple, fast | no real compound nodes, effectively unmaintained | Skip. |
-| Sigma.js / WebGL | 10k–100k nodes | custom node content is hard | Phase 2 for a whole-project overview map only. |
-| Cytoscape.js | analysis + many layouts | styling and animation feel dated | Skip. |
+The viewer draws the graph itself: cards are HTML, arrows are one SVG layer, and ELK works out the places in a Web Worker. A path on screen has tens of cards, a few hundred at most, so plain DOM is fast enough, and cards, arrows, badges and the moving dot are styled like the rest of the app.
 
-**Key UX rule:** never render every function at once. The overview shows **modules/features** (aggregated). Picking an action renders only that slice. This removes the performance problem instead of fighting it.
+| Option | Verdict |
+|---|---|
+| **Own cards and SVG arrows** | **Used.** Full control over arrows that merge, split into views and light up in order, with no library to work around. |
+| **ELK.js** | **Used** for layout, off the main thread: layers, orthogonal arrows. |
+| React Flow | Considered first. Its nodes, handles and viewport would each have been replaced. |
+| Dagre | No longer maintained, and has no orthogonal arrows. |
+| Sigma.js, WebGL | For tens of thousands of nodes. Only a map of a whole project would need it. |
+
+**Key UX rule:** never draw every function at once. The sidebar shows features, picking an action draws its path only, long paths start folded, and big parts are views. This removes the performance problem instead of fighting it.
 
 ### 5.3 Full stack
 
 | Area | Choice | Why |
 |---|---|---|
-| Runtime | Node 22 LTS+, ESM only | stable worker threads, native fetch, no CJS dual-build overhead |
+| Runtime | Node 22+, ESM only | native fetch, no CJS dual-build overhead |
 | Language | TypeScript strict, `exactOptionalPropertyTypes` | contract-heavy project |
 | Monorepo | pnpm workspaces + Turborepo | fast, cached task graph |
 | Build (libs) | tsdown | ESM + d.ts, fast |
 | Lint/format | Biome | one tool, fast |
-| Tests | Vitest (unit/integration), Vitest browser mode (components), Playwright (viewer e2e), fast-check (properties), Stryker (mutation) | see execution plan |
-| Schema | JSON Schema 2020-12 as source of truth, TS types generated, validated with Ajv | language-neutral contract usable from Python/Go consumers too |
-| CLI | citty (or commander), consola, picocolors | small, typed |
-| Config | `clario.config.ts` loaded with c12 (jiti) | TS config with defaults |
+| Tests | Vitest (unit, integration), Vitest browser mode (components), Playwright (viewer e2e), fast-check (properties) | see execution plan |
+| Schema | TypeBox, one definition for the types, the validator and the emitted JSON Schema (2020-12), cross-checked with Ajv in tests | no codegen, and a contract other languages can use |
+| CLI | citty | small, typed |
+| Config | `clario.config.json`, plain JSON | nothing of the analyzed project is executed |
 | Local server | Hono on `@hono/node-server` | tiny; serves viewer assets, `.cgraph`, and source snippets on demand |
-| Viewer | Vite, React 19, Zustand, Tailwind v4, Radix primitives, `motion` for animation, Shiki for code | fast, accessible primitives, read-only code highlighting without Monaco weight |
+| Viewer | Vite, React 19, Zustand, Tailwind v4, ELK, Shiki for code | few dependencies; read-only code highlighting without Monaco's weight |
 | Releases | Changesets + GitHub Actions, npm provenance | per-package semver and changelogs |
 | Commits | Conventional Commits + commitlint | clean history, readable release notes |
 
@@ -355,18 +359,20 @@ Performance plan for large repos: content-hash cache per file in `.clario/cache`
 ## 6. Viewer architecture
 
 ```
-viewer/
-├─ data/        load + validate .cgraph, build indexes (byId, callers, callees, actionsByNode)
-├─ layout/      ELK worker, layout cache keyed by action id and what is open
-├─ state/       Zustand store: selection, step cursor, playback, filters; synced to URL
-├─ canvas/      React Flow nodes/edges, glow + dim styles, step animation driver
-├─ panels/      FeatureSidebar, Inspector (code, params, args), Timeline, CommandPalette
-└─ host/        uses @clario/host-bridge: openSource(file, line), readSource(span)
+viewer/src/
+├─ data/        indexes over the map, the steps of a path, folding, views, search
+├─ canvas/      layout (ELK), cards, arrows, viewport, the switches on the map
+├─ inspector/   what the side panel says about a function, and its code
+├─ shell/       sidebar, canvas, inspector, timeline, top bar, status panels
+├─ playback/    speed of Play
+├─ state/       Zustand store, shortcuts, panel widths, theme; synced to the URL
+├─ host/        access to the host bridge
+└─ brand/       the mark
 ```
 
 **Middleware** is drawn from the left, each handing over to the next, with the entry after the last one. It stays visible when folded. `Step 0` is the first middleware.
 
-**Views.** A view on a path is one card with a way in (`Open 328`), and the breadcrumb leads back out, to the step that went in. The switch on the canvas shows a path split into its views or combined, with all of them in place; the step stays on the same call. Views are listed under the page that is open, down to the one shown. Those most pages lead into, such as a dialog or a loading screen, come last under one line, `2 shared views` (`sharedViews`: on at least five of the actions that lead into views, and on a quarter of them). The address keeps the way in (`?a=view:WalkInSheet&in=act:/dashboard&in=view:QueueTodayPanel`) and the mode (`&v=combined`). A link without `in` takes the shortest way there.
+**Views.** A view on a path is one card with a way in (`Open 328`), and the breadcrumb leads back out, to the step that went in. The switch on the canvas shows a path split into its views or combined, with all of them in place; the step stays on the same call. Views are listed under the page that is open, down to the one shown. Those most pages lead into, such as a dialog or a loading screen, come last under one line, `2 shared views` (`sharedViews`: on at least five of the actions that lead into views, and on a quarter of them). The address keeps the way in (`?a=view:RefundDialog&in=act:/orders&in=view:OrderTable`) and the mode (`&v=combined`). A link without `in` takes the shortest way there.
 
 **Long paths are folded.** A path of up to 40 steps is drawn whole. A longer one opens level by level while the next level still fits in 40, and each card shows how many functions it calls (`+12`) and opens or folds in place. A function on such a path that calls more than 12 others shows the 10 with the most calls behind them, in the order they run, and a button for the rest (`39 more`); a view counts with all it holds, and the last level brings them in. The timeline walks the steps that are drawn, and turns from ticks into a slider past 40. `?s=` counts steps on the whole path, so a link means the same step however the path is folded, and opening one unfolds what hides it. The view moves to the current function only when it is out of sight or too small to read, and a long path opens at its start, at a size that can be read.
 
@@ -380,19 +386,18 @@ viewer/
 
 **Side panels** resize by dragging their edge or with the arrow keys, and a double click resets them. Widths are kept per browser, between 240px and half the window, and always leave the map 320px.
 
-`HostBridge` is the seam that makes phase 2 cheap:
+`HostBridge` is all the viewer needs from whatever shows it:
 
 ```ts
 export interface HostBridge {
   loadGraph(onProgress?: (share: number) => void): Promise<unknown>;  // the raw map, telling how much has arrived
-  readSource(span: SourceSpan): Promise<string>;
-  mapStatus(): Promise<MapStatus>;                 // which files changed since the scan, and the map's version
-  openInEditor(span: SourceSpan): Promise<void>;   // browser: vscode:// link or inline view; VS Code: reveal range
-  onFileChanged(cb: (path: string) => void): () => void;
+  readSource(ref: SourceRef, options?: ReadSourceOptions): Promise<SourceSnippet>;
+  openInEditor(ref: SourceRef): Promise<void>;
+  mapStatus(): Promise<MapStatus>;  // which files changed since the scan, and the map's version
 }
 ```
 
-The browser build talks to the CLI's Hono server. The VS Code build talks to the extension through `postMessage`. Same React bundle, two bridge implementations.
+The browser build talks to the CLI's Hono server over HTTP. An editor extension would implement the same calls with `postMessage` and show the same React bundle.
 
 ---
 
@@ -401,13 +406,13 @@ The browser build talks to the CLI's Hono server. The VS Code build talks to the
 ```
 clario scan [dir]            write .cgraph (default <dir>/project.cgraph)
 clario view [file]           start local server, open viewer
-clario context [name]        compact markdown digest for an AI agent (stdout)
-clario query <expr> --json   callers/callees/slice/entries as JSON
+clario context [name]        digest of a feature, action, view or function for an AI agent (--whole)
+clario query callers <id>    who calls a function; `callees` for what it calls (--json)
 clario impact --base <ref>   features and actions touched by a git diff (--json, --markdown)
 clario validate <file>       check a .cgraph file against the schema
 ```
 
-Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`, `clario <command> -h` and `clario help [command]` print the same text, with a description, examples, notes and the docs URL per command; `-v`/`--version` prints the version. Short options: `-o` (`scan --out`, `view --open`), `-p` (port), `-b` (base), `-j` (json), `-m` (markdown), `-f` (file). `clario --update` runs `npm install -g clario@latest` through an injected `Io.update` (so tests never touch npm), passes npm's output through and exits 0 on success, 1 otherwise, printing the command so the user can run it; it does not combine with other arguments. Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem, failed update), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
+Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`, `clario <command> -h` and `clario help [command]` print the same text, with a description, examples, notes and the docs URL per command; `-v`/`--version` prints the version. Short options: `-o` (`scan --out`, `view --open`), `-p` (port), `-b` (base), `-j` (json), `-m` (markdown), `-f` (file), `-w` (`context --whole`). `clario --update` runs `npm install -g clario@latest` through an injected `Io.update` (so tests never touch npm), passes npm's output through and exits 0 on success, 1 otherwise, printing the command so the user can run it; it does not combine with other arguments. Exit codes: 0 ok, 1 the command failed (invalid file, unknown function, git problem, failed update), 2 usage mistake. Configuration is `clario.config.json` in the project root: plain data, so a scan never executes code. `clario` bundles the `@clario/*` packages and ships the built viewer in `dist/viewer`; `typescript`, `citty`, `hono` and `@hono/node-server` stay external dependencies.
 
 `scan` and `impact` draw a progress bar on stderr once they have run for half a second (`packages/cli/src/progress.ts`): reading the code, following the calls, working out the paths. The analysis never yields, so the bar moves when the adapter reports (`onProgress`), not on a timer. It is wiped before anything else is printed, and it is not drawn when stderr is not a terminal, in CI, with `TERM=dumb` or with `--json`. Ctrl+C ends them at once: only `view` holds the signal, to close its server first, since a command that never yields could not answer it.
 
@@ -417,9 +422,9 @@ Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`
 - `/api/source` and `/api/open` take a path relative to the folder holding the `.cgraph`. They refuse `..`, absolute and drive paths, UNC paths, null bytes, percent escapes (`%2e%2e`, also double encoded) and links that lead outside the folder: the real path is resolved first, then checked. Refusals answer 400; a missing file answers 404.
 - `/api/status` compares the content hashes in the map with the files on disk and lists new files a scan would read. It answers names only, never content, and follows no path out of the folder. When none of the map's files are there, the map was written away from its project, and it reports no change. Files are read again only when their size or time changes.
 - `/api/open` accepts JSON only, refuses a body over 4 KB with 413 (counting bytes as they arrive, so a request that does not declare its length is cut off too), passes the real path to the editor as one argument with `shell: false` (on Windows it finds `Code.exe` behind `code.cmd`, since only a shell can start a `.cmd`), and never reports the editor's error text to the browser.
-- The server reads the map on every request, so `clario scan` in another terminal shows up on reload. Nothing in it runs the analyzed code.
+- The server reads the map on every request, so `clario scan` in another terminal shows up in the open page. Nothing in it runs the analyzed code.
 
-Agents should call `clario context` / `clario query` (or the MCP server) rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
+Agents should call `clario context` / `clario query` rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
 
 ---
 
@@ -427,8 +432,8 @@ Agents should call `clario context` / `clario query` (or the MCP server) rather 
 
 | Extension | Content | Status |
 |---|---|---|
-| `.cgraph` | static architecture map, JSON | MVP |
+| `.cgraph` | static architecture map, JSON | in use |
 | `.cgraph.zst` | compressed map (standard zstd, no custom format) | when needed |
-| `.ctrace` | runtime execution trace, NDJSON events referencing `.cgraph` node IDs | phase 3 |
+| `.ctrace` | runtime execution trace, NDJSON events referencing `.cgraph` node IDs | an idea, not built |
 
 A dedicated extension for "compressed" is unnecessary: standard compression on the same format keeps tooling simple. The runtime trace is a different data shape (an event stream), so it gets its own extension.

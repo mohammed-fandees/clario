@@ -4,10 +4,10 @@
 
 # clario
 
-**See what your AI actually built.** Clario reads your project, finds where it starts (routes,
-commands, bins, exports), follows every call from there and groups the paths into features, in one
-portable file, `project.cgraph`. You read it in the viewer, your AI agent reads it in a few lines,
-and CI reads it on every pull request. Clario never runs your code.
+**See what your AI actually built.** Clario reads your project, finds where it starts (routes, pages,
+clicks, commands, files that run by themselves), follows every call from there and groups the paths
+into features, in one portable file, `project.cgraph`. You read it in the viewer, your AI agent reads
+it in a few lines, and CI reads it on every pull request. Clario never runs your code.
 
 ```sh
 npx clario scan                          # map the project into project.cgraph
@@ -18,8 +18,9 @@ npx clario impact --base origin/main     # the actions and features a branch tou
 npx clario validate                      # check a .cgraph file against the format
 ```
 
-Needs Node 22 or newer. Works on JavaScript and TypeScript projects today; languages plug in as
-adapters that write the same format.
+Needs Node 22 or newer. Works on JavaScript and TypeScript projects, and knows Express, Hono, Next.js,
+React, React Router, React Query and Commander.
+[What it reads in each](https://clario.fandees.tech/docs/frameworks/).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/mohammed-fandees/clario/main/docs/images/viewer.png" alt="The Clario viewer: the POST /auth/login path lit from the route through AuthService.login to findByEmail, with the function's code in the side panel" />

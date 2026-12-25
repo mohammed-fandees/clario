@@ -71,7 +71,7 @@ const COMMANDS: Record<string, CommandHelp> = {
     examples: [
       ['clario context', 'Overview of the whole project'],
       ['clario context "POST /auth/login"', 'One action and what it runs'],
-      ['clario context view:WalkInSheet', 'One part of a long path'],
+      ['clario context view:RefundDialog', 'One part of a long path'],
       ['clario context /dashboard --whole', 'A long path with all its parts in place'],
       ['clario context login', 'One function, with its callers and callees'],
     ],

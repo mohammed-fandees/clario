@@ -29,7 +29,6 @@ Packages marked `"private": true` are versioned and get changelogs but are not p
 - **Actions → General → Workflow permissions:** "Allow GitHub Actions to create and approve pull
   requests" must be on, or step 3 fails after pushing the `changeset-release/main` branch.
 - PRs opened with `GITHUB_TOKEN` don't trigger other workflows, so CI doesn't run on the version
-  PR until someone closes and reopens it. The `main` ruleset lets the repository admin bypass required checks to merge it. Moving the
-  workflow to a GitHub App token removes that gap.
-- Before the first npm publish: create the `@clario` npm org and add this repository as a trusted
-  publisher for each package.
+  PR until someone closes and reopens it. Moving the workflow to a GitHub App token removes that gap.
+- `clario` on npm trusts this repository's Release workflow as its publisher, so no npm token is
+  stored. A second public package would need the same, set up before its first release.

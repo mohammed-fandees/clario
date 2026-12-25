@@ -6,13 +6,13 @@ A complete, valid example lives in [packages/schema/tests/fixtures/login.cgraph]
 
 One JSON document, two reading levels:
 
-1. **Summary layer** (`project`, `features`, `actions`) — small, human-readable IDs. An agent can read just this part and understand what the project does and where each feature starts.
+1. **Summary layer** (`project`, `features`, `actions`, `views`) — small, human-readable IDs. An agent can read just this part and understand what the project does and where each feature starts.
 2. **Graph layer** (`modules`, `nodes`, `edges`) — full detail for the viewer, impact analysis and queries.
 
 ## Rules
 
 - **Deterministic.** Arrays sorted by `id`; edges sorted by `(from, at)`. Same input, byte-identical output. Diffs in git stay readable.
-- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Features: `feat:…`. No line numbers in IDs. Special nodes: `path#<module>` (top-level code), `path#<dynamic>` (calls in that module nobody could follow; the edge's `via` holds the callee when it has a name), `pkg:<name>#<export path>` (external, e.g. `pkg:bcrypt#compare`).
+- **Stable, readable IDs.** Nodes: `path#Symbol.path`. Edges: `e:<hex>`. Actions: `act:…`. Views: `view:…`. Features: `feat:…`. No line numbers in IDs. Special nodes: `path#<module>` (top-level code), `path#<dynamic>` (calls in that module nobody could follow; the edge's `via` holds the callee when it has a name), `pkg:<name>#<export path>` (external, e.g. `pkg:bcrypt#compare`).
 - **References by ID, never by array index.** Any slice of the file still makes sense on its own (important for agents and for partial loading).
 - **No layout, no source code.** Positions belong to the viewer. Code is read on demand through `span`.
 - **Spans** are `[startLine, startCol, endLine, endCol]`; call sites (`edge.at`) are `[line, col]`. Lines 1-based, columns 0-based. Every node needs a span except `external` and `dynamic` ones.
@@ -73,7 +73,7 @@ A long path is split into views (since 1.5): parts with a name of their own, suc
 
 ```json
 "views": [
-  { "id": "view:WalkInSheet", "name": "WalkInSheet", "entry": "src/walk-in.tsx#WalkInSheet", "nodes": ["…"], "steps": ["…"] }
+  { "id": "view:RefundDialog", "name": "RefundDialog", "entry": "src/orders/refund-dialog.tsx#RefundDialog", "nodes": ["…"], "steps": ["…"] }
 ]
 ```
 
@@ -132,6 +132,8 @@ Type-only imports and exports are left out: they don't exist at runtime. `module
 | `on-path` | `next`, and any kind this version doesn't know | follow it only where an action's `steps` list it |
 | `never` | `passes` | a function is handed over, nothing runs |
 
+`via` says more about some edges: the name of an `event`, what a `dynamic` call is made on, and for `invokes` the prop a function was given as, `onClick`, which is what runs it.
+
 ## Edge ID
 
 `e:` + at least 4 hex chars of `sha1(from|to|kind|at)`, lengthened only on collision. Short for tokens, stable across runs. `at` is `line:col`, or empty when the edge has no call site. `parseCgraph` recomputes the hash and rejects an id that is not a prefix of it.
@@ -143,6 +145,6 @@ Type-only imports and exports are left out: they don't exist at runtime. `module
 - A reader accepts any `1.x`. For a newer minor than it knows, `parseCgraph` returns `compatibility: "newer-minor"`: unknown keys and enum values are tolerated (treat them as opaque), while required fields, types and references are still enforced.
 - A different major is rejected with a `version` issue. Migrations between majors will be added when a second major exists.
 
-## Size budget
+## Size
 
-Target for a 50k LOC project: summary layer under ~15 KB, whole file under ~1.5 MB. If the summary layer alone grows too big for an agent, that is the signal to use `clario context` / MCP queries, not to shrink the format.
+A TypeScript monorepo of 136,000 lines gives a map of about 15 MB, most of it the graph layer. Agents should not read a file like that: `clario context` and `clario query` print the part one question needs. A big map is no reason to shrink the format.
