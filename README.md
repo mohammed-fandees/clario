@@ -149,7 +149,8 @@ them, uncommitted work included. It also says:
 
 A changed top-level `const` counts as a change to the functions that read it.
 
-In CI, the GitHub Action keeps one comment per pull request and edits it on every push:
+In CI, the GitHub Action keeps one comment on a pull request and edits it on every push. Pull requests
+from forks are skipped, since their token cannot write comments:
 
 ```yaml
 # .github/workflows/clario.yml

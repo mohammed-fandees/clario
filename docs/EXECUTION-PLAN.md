@@ -13,7 +13,7 @@ Writing the test first is necessary but not enough to prevent fake tests. A test
 5. **Property tests for algorithms** (fast-check): every node in a slice is reachable from its entry; `impact(n)` equals reverse reachability; output is identical across two runs (determinism).
 6. **Break it on purpose.** Once a test passes, break the code it covers and see it fail. A test that still passes runs but does not check. Mutation testing (Stryker) in a nightly job would do this for every line; it is not set up yet.
 7. **Coverage is a floor, not a goal.** 90% lines on `core`/`schema`, 80% on adapters. Coverage alone proves nothing.
-8. **Real projects.** CI runs `clario impact` on every pull request of this repo. Before a release that touches the analyzer, the new build and the published one scan the same real projects side by side: functions reached, links, names that repeat, unresolved imports, time. Now and then a random sample of calls is read against the code by hand, since those numbers don't say whether a link is right.
+8. **Real projects.** CI runs `clario impact` on the pull requests of this repo, except those from forks and Dependabot, whose token is read-only. Before a release that touches the analyzer, the new build and the published one scan the same real projects side by side: functions reached, links, names that repeat, unresolved imports, time. Now and then a random sample of calls is read against the code by hand, since those numbers don't say whether a link is right.
 
 ## Test pyramid
 
