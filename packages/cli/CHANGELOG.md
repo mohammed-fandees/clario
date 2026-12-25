@@ -1,5 +1,11 @@
 # clario
 
+## 0.23.1
+
+### Patch Changes
+
+- 3824a05: The README on npm describes what Clario reads now: Hono, Next.js, React Router and React Query among others.
+
 ## 0.23.0
 
 ### Minor Changes
