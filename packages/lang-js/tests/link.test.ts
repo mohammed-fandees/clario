@@ -149,10 +149,14 @@ describe('analyzeProject: call shapes', () => {
       { expr: 'rows.length', param: 'values' },
       { expr: 'Clock.now()', param: 'values' },
     ]);
-    expect(edge(report, 'src/math.js#add').args).toEqual([
-      { expr: '1', param: 'a' },
-      { expr: '2', param: 'b' },
-      { expr: '3' },
+    const added = edgesFrom(report).filter((e) => e.to === 'src/math.js#add');
+    expect(added.map((e) => e.args)).toEqual([
+      [{ expr: '1', param: 'a' }, { expr: '2', param: 'b' }, { expr: '3' }],
+      // `add.call(null, 4, 5)`: what stands for `this` is no argument.
+      [
+        { expr: '4', param: 'a' },
+        { expr: '5', param: 'b' },
+      ],
     ]);
   });
 

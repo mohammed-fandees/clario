@@ -5,9 +5,13 @@ import ts from 'typescript';
 import { configIn, resolutions } from './configs.ts';
 import { unsafeReason } from './guard.ts';
 import { languageOf } from './languages.ts';
+import { REACT_DECLARATIONS, REACT_TYPES } from './react-types.ts';
 
 /** npm package name at the start of a bare specifier; the rest is a subpath. */
 const PACKAGE_NAME = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*(?=\/|$)/;
+
+/** The language's own types as parsed files: the same for every project, and read once. */
+const languageTypes = new Map<string, ts.SourceFile | undefined>();
 
 /** One TypeScript program over the scanned files, shared by resolution and linking. */
 export interface Project {
@@ -35,6 +39,7 @@ export function createProject({
   const texts = new Map<string, string | undefined>();
   const readFromDisk = host.readFile.bind(host);
   host.readFile = (name) => {
+    if (name === REACT_TYPES) return REACT_DECLARATIONS;
     if (!texts.has(name)) texts.set(name, readFromDisk(name));
     return texts.get(name);
   };
@@ -47,7 +52,9 @@ export function createProject({
     parsed += 1;
     onProgress?.('read', Math.min(parsed / (files.length * 2), 1));
   };
+  const scanned = new Set<string>();
   for (const file of files) {
+    scanned.add(host.getCanonicalFileName(join(root, file)));
     oneParsed();
     const text = host.readFile(join(root, file));
     const reason = text === undefined ? null : unsafeReason(file, text);
@@ -61,9 +68,15 @@ export function createProject({
   // A skipped file stays out of the program even when another file imports it.
   const hidden = (name: string) => skipped.has(host.getCanonicalFileName(name));
   const { getSourceFile, fileExists } = host;
+  const ownTypes = dirname(host.getDefaultLibFileName(options));
   host.getSourceFile = (name, ...rest) => {
-    oneParsed();
-    return hidden(name) ? undefined : getSourceFile(name, ...rest);
+    if (scanned.has(host.getCanonicalFileName(name))) oneParsed();
+    if (hidden(name)) return undefined;
+    if (dirname(name) !== ownTypes) return getSourceFile(name, ...rest);
+    const key = JSON.stringify([name, rest[0]]);
+    const file = languageTypes.get(key) ?? getSourceFile(name, ...rest);
+    languageTypes.set(key, file);
+    return file;
   };
   host.fileExists = (name) => !hidden(name) && fileExists(name);
 
@@ -90,7 +103,7 @@ export function createProject({
     });
 
   const program = ts.createProgram({
-    rootNames: usable.map((file) => join(root, file)),
+    rootNames: [...usable.map((file) => join(root, file)), REACT_TYPES],
     options,
     host,
   });
@@ -182,9 +195,11 @@ function compilerOptions(root: string): ts.CompilerOptions {
     ...configIn(root)?.options,
     allowJs: true,
     noEmit: true,
-    // Only the given files are analyzed: don't pull in node_modules, @types or lib files.
+    // Only the given files are analyzed: don't pull in node_modules or @types. The language's own
+    // types say what comes out of a list, a map, a promise or an import, and ship with TypeScript.
     noResolve: true,
-    noLib: true,
+    noLib: false,
+    lib: ['lib.esnext.d.ts'],
     types: [],
   };
 }

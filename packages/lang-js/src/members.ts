@@ -270,7 +270,7 @@ function nameText(name: ts.PropertyName): string | undefined {
 
 /** The function a name is declared as: `function useIt() {}`, `const useIt = () => …`. */
 function functionIn(declaration: ts.Node): Fn | undefined {
-  if (ts.isFunctionDeclaration(declaration)) return declaration;
+  if (ts.isFunctionDeclaration(declaration)) return declaration.body ? declaration : undefined;
   if (!ts.isVariableDeclaration(declaration) || !declaration.initializer) return undefined;
   const value = unwrap(declaration.initializer);
   return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : undefined;

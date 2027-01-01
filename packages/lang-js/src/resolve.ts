@@ -3,6 +3,7 @@ import type { CgraphModule } from '@clario/schema';
 import ts from 'typescript';
 import { languageOf } from './languages.ts';
 import { createProject, type Project } from './project.ts';
+import { REACT_TYPES } from './react-types.ts';
 
 export type { ModuleLinks, ProjectInput };
 
@@ -149,7 +150,13 @@ function collectExports(sourceFile: ts.SourceFile, checker: ts.TypeChecker): str
   if (moduleSymbol.exports?.has(ts.InternalSymbolName.ExportEquals)) names.add('default');
   for (const symbol of checker.getExportsOfModule(moduleSymbol)) {
     const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    // `export * from 'react'` passes on what nobody listed, as it does for any other package.
+    const isListedHere = moduleSymbol.exports?.has(symbol.escapedName);
+    if (!isListedHere && target.declarations?.some(isReactType)) continue;
     if (target.flags & ts.SymbolFlags.Value) names.add(symbol.name);
   }
   return [...names].sort();
 }
+
+const isReactType = (declaration: ts.Declaration): boolean =>
+  declaration.getSourceFile().fileName === REACT_TYPES;

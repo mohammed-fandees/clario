@@ -131,6 +131,8 @@ class Linker {
       const current = declared ? () => declared : owner;
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
         this.linkCall(node, sourceFile, id, current);
+      } else if (ts.isTaggedTemplateExpression(node)) {
+        this.linkTemplate(node, sourceFile, id, current);
       } else if (isElement(node)) {
         this.calls.push(this.markup.link(node, sourceFile, current));
       }
@@ -148,14 +150,31 @@ class Linker {
     return { nodes: [...this.extraNodes.values()], edges: [...this.edges.values()], calls };
   }
 
+  /** `` sql`select 1` `` calls `sql`. Tags from packages only build text, so they are left out. */
+  private linkTemplate(
+    template: ts.TaggedTemplateExpression,
+    sourceFile: ts.SourceFile,
+    moduleId: string,
+    owner: () => string,
+  ): void {
+    const target = this.names.resolveCallee(unwrap(template.tag), false, moduleId);
+    if (target?.kind !== 'project') return;
+    const at = position(sourceFile, template);
+    const { id: to, confidence } = target;
+    this.addEdge({ from: owner(), to, kind: 'call', at, confidence });
+  }
+
   private linkCall(
     call: ts.CallExpression | ts.NewExpression,
     sourceFile: ts.SourceFile,
     moduleId: string,
     owner: () => string,
   ): void {
-    const callee = unwrap(call.expression);
-    const args = call.arguments ?? ts.factory.createNodeArray<ts.Expression>();
+    const written = unwrap(call.expression);
+    const through = ts.isCallExpression(call) ? this.calledThrough(written) : null;
+    const callee = through?.fn ?? written;
+    const given = call.arguments ?? ts.factory.createNodeArray<ts.Expression>();
+    const args = through ? through.args(given) : given;
     const at = position(sourceFile, call);
     this.calls.push(
       this.values.describeCall(call, owner()),
@@ -270,6 +289,23 @@ class Linker {
       }
     }
     if (handed.length > 0) this.values.describeCall(call, owner()).handed = handed;
+  }
+
+  /** `fn.call(self, a)`, `fn.apply(self, list)` and `fn.bind(self)(a)` run `fn`. */
+  private calledThrough(callee: ts.Expression): {
+    fn: ts.Expression;
+    args: (given: readonly ts.Expression[]) => readonly ts.Expression[];
+  } | null {
+    const bound = ts.isCallExpression(callee) ? callee : null;
+    const access = bound ? unwrap(bound.expression) : callee;
+    if (!ts.isPropertyAccessExpression(access)) return null;
+    const how = access.name.text;
+    if (bound ? how !== 'bind' : how !== 'call' && how !== 'apply') return null;
+    const fn = unwrap(access.expression);
+    if (!this.names.functionTarget(fn)) return null;
+    if (how === 'apply') return { fn, args: () => [] };
+    if (how === 'call') return { fn, args: (given) => given.slice(1) };
+    return { fn, args: (given) => [...(bound?.arguments.slice(1) ?? []), ...given] };
   }
 
   /** Functions an argument hands over: itself, or those inside an object or list literal. */
