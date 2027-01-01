@@ -112,3 +112,72 @@ describe('aliases from the Clario config', () => {
     expect(analyze(files, { '~': 'src' }).calls).toEqual(['src/app.js#run -> src/help.js#help']);
   });
 });
+
+describe('a config that extends one a tool writes', () => {
+  const scan = (files: Record<string, string>) => {
+    const root = mkdtempSync(join(tmpdir(), 'clario-configs-'));
+    folders.push(root);
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, name)), { recursive: true });
+      writeFileSync(join(root, name), text);
+    }
+    const warnings: string[] = [];
+    const { modules } = analyzeProject({
+      root,
+      files: Object.keys(files).filter((file) => file.endsWith('.ts')),
+      onWarning: (file, message) => warnings.push(`${file} ${message}`),
+    });
+    return {
+      imports: modules.flatMap((module) => module.imports.map((item) => item.from)),
+      warnings,
+    };
+  };
+  const generated = '{ "extends": "./.wxt/tsconfig.json", "compilerOptions": { "strict": true } }';
+
+  it('has its aliases worked out from the files they lead to, and says so', () => {
+    const { imports, warnings } = scan({
+      'tsconfig.json': generated,
+      'src/app.ts':
+        "import '@/lib/a';\nimport '~/lib/b';\nimport '@@/shared/c';\nimport '@/gone';\n",
+      'src/lib/a.ts': 'export {};\n',
+      'src/lib/b.ts': 'export {};\n',
+      'shared/c.ts': 'export {};\n',
+    });
+    expect(imports).toEqual(['src/lib/a.ts', 'src/lib/b.ts', 'shared/c.ts', 'unresolved:@/gone']);
+    expect(warnings).toEqual([
+      'tsconfig.json extends ./.wxt/tsconfig.json, which is not there. Going by the files, @ is src, @@ is the folder itself, ~ is src. Create it, often by installing or building, for the real aliases.',
+    ]);
+  });
+
+  it('works for a named alias, in the app that has it', () => {
+    const { imports } = scan({
+      'web/tsconfig.json': '{ "extends": ["./.svelte-kit/tsconfig.json"] }',
+      'web/src/app.ts': "import '$lib/a';\n",
+      'web/src/lib/a.ts': 'export {};\n',
+      'other/b.ts': "import '$lib/a';\n",
+    });
+    expect(imports).toEqual(['unresolved:$lib/a', 'web/src/lib/a.ts']);
+  });
+
+  it('keeps the aliases it has, and only warns when none can be told', () => {
+    const own = scan({
+      'tsconfig.json':
+        '{ "extends": "./gone.json", "compilerOptions": { "paths": { "@/*": ["./lib/*"] } } }',
+      'src/app.ts': "import '@/a';\n",
+      'src/a.ts': 'export {};\n',
+      'lib/a.ts': 'export {};\n',
+    });
+    expect(own.imports).toEqual(['lib/a.ts']);
+    expect(own.warnings).toEqual([]);
+    const none = scan({ 'tsconfig.json': generated, 'src/app.ts': "import '@/nowhere';\n" });
+    expect(none.warnings).toEqual([
+      'tsconfig.json extends ./.wxt/tsconfig.json, which is not there. Imports through its aliases lead nowhere until it is. Create it, often by installing or building, for the real aliases.',
+    ]);
+    const plain = scan({
+      'tsconfig.json': generated,
+      'src/app.ts': "import './b';\n",
+      'src/b.ts': '',
+    });
+    expect(plain.warnings).toEqual([]);
+  });
+});

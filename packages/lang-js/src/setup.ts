@@ -37,19 +37,27 @@ export function topLevelSetup(file: string, text: string): SetupCall[] {
   if (unsafeReason(file, text)) return [];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const calls: SetupCall[] = [];
+  const lineAt = (offset: number) => source.getLineAndCharacterOfPosition(offset).line + 1;
+  const add = (node: ts.Node, isValue = false): void => {
+    calls.push({
+      text: signature(node, source),
+      lines: [lineAt(node.getStart(source)), lineAt(node.getEnd())],
+      ...(isValue ? { isValue } : {}),
+    });
+  };
   for (const statement of source.statements) {
     if (ts.isVariableStatement(statement)) {
       for (const { initializer } of statement.declarationList.declarations) {
         if (initializer && isChain(initializer)) {
-          calls.push({ text: signature(initializer, source), isValue: true });
+          add(initializer, true);
         }
       }
     } else if (ts.isExportAssignment(statement)) {
       if (isChain(statement.expression)) {
-        calls.push({ text: signature(statement.expression, source), isValue: true });
+        add(statement.expression, true);
       }
     } else if (ts.isExpressionStatement(statement)) {
-      calls.push({ text: signature(statement.expression, source) });
+      add(statement.expression);
     } else if (
       ts.isIfStatement(statement) ||
       ts.isIterationStatement(statement, false) ||
@@ -57,7 +65,7 @@ export function topLevelSetup(file: string, text: string): SetupCall[] {
       ts.isBlock(statement) ||
       ts.isSwitchStatement(statement)
     ) {
-      calls.push({ text: signature(statement, source) });
+      add(statement);
     }
   }
   return calls;

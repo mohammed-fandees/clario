@@ -20,8 +20,8 @@ describe('topLevelSetup', () => {
     const code =
       "const a = new Hono().get('/a', (c) => 1);\nexport default new Hono().get('/b', h);\nconst n = 1;\nconst r = Router();\nfunction f() { g(); }\n";
     expect(topLevelSetup('a.ts', code)).toEqual([
-      { text: "new Hono().get('/a',ƒ)", isValue: true },
-      { text: "new Hono().get('/b',h)", isValue: true },
+      { text: "new Hono().get('/a',ƒ)", lines: [1, 1], isValue: true },
+      { text: "new Hono().get('/b',h)", lines: [2, 2], isValue: true },
     ]);
   });
 

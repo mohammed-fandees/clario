@@ -1,16 +1,19 @@
 import { existsSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { coverage, impact, viewTrail } from '@clario/core';
+import { type ChangedSpan, coverage, viewTrail } from '@clario/core';
 import type { CgraphDocument } from '@clario/schema';
 import { type CommandDef, defineCommand, runCommand } from 'citty';
 import pkg from '../package.json' with { type: 'json' };
 import { mapPackages, packageAliases, projectRoots } from './alias.ts';
+import { type Touched, touchedBy } from './before.ts';
+import { loadConfig } from './config.ts';
 import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
 import { describeCopies, unchangedCopies } from './copies.ts';
 import { describeNoFunctions, describeStillImported, stillImported } from './deleted.ts';
+import { wouldScan } from './discover.ts';
 import { escapeText } from './escape.ts';
-import { changesSince } from './git.ts';
+import { changesSince, type GitChanges } from './git.ts';
 import { renderHelp } from './help.ts';
 import { inViews, renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
@@ -20,7 +23,7 @@ import { findNode, related, shortName, where } from './query.ts';
 import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp, withListener } from './scan.ts';
 import { describeSetup, setupChanges, withoutSetup } from './setup.ts';
 import { describeIssues, readDocument } from './store.ts';
-import { describeTopLevel, topLevelChanges } from './top-level.ts';
+import { describeTopLevel, type TopLevelChange, topLevelChanges } from './top-level.ts';
 import { describeUncalled, uncalledAmong } from './uncalled.ts';
 import { describeUnmapped } from './unmapped.ts';
 import { UPDATE_COMMAND } from './update.ts';
@@ -43,6 +46,95 @@ function describeCoverage(doc: CgraphDocument): string {
       ? `Paths stop at the depth limit before ${plural(cut, 'function')}. Raise maxDepth to follow them further.\n`
       : '';
   return `Paths reach ${reached} of ${functions} of your own functions (${share}%).${lost}\n${uncalled}${short}`;
+}
+
+const SOURCE_LIKE = /(?:^|\/)[^/]+\.(\w+)(?:\?.*)?$/;
+
+/** Imports that lead to none of the scanned files, without styles, pictures and other data. */
+function describeLostImports({ modules }: CgraphDocument): string {
+  const lost = modules.flatMap(({ id, imports }) =>
+    imports
+      .filter(({ from }) => from.startsWith('unresolved:'))
+      .map(({ from }) => ({ id, to: from.slice('unresolved:'.length) }))
+      .filter(({ to }) => !SOURCE_LIKE.test(to) || adapterOf(to) !== undefined),
+  );
+  const [first] = lost.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  if (!first) return '';
+  const like = `${escapeText(first.to)} in ${escapeText(first.id)}`;
+  return lost.length === 1
+    ? `1 import leads to no file in the scan: ${like}. Calls through it are missing.\n`
+    : `${lost.length} imports lead to no file in the scan, like ${like}. Calls through them are missing.\n`;
+}
+
+/**
+ * What the diff touches, compared with the project as it was at the base: the same files, with the
+ * changed ones as git has them. Nothing is checked out.
+ */
+function compareWithBase(
+  root: string,
+  document: CgraphDocument,
+  changes: GitChanges,
+  deleted: readonly string[],
+  io: Io,
+): { result: Touched; topLevel: TopLevelChange[]; base: CgraphDocument } {
+  const { before } = changes;
+  const edited = changes.files.filter((file) => adapterOf(file) !== undefined);
+  changes.load([...edited, ...deleted]);
+  const old = new Map(
+    [...edited, ...deleted].flatMap((file) => {
+      const text = before(file);
+      return text === undefined ? [] : [[file, text] as const];
+    }),
+  );
+  const isNew = new Set(edited.filter((file) => !old.has(file)));
+  const files = document.modules.map(({ id }) => id).filter((id) => !isNew.has(id));
+  const textOf = (file: string) => old.get(file);
+  const base =
+    old.size === 0
+      ? document
+      : analyzeFolder(
+          root,
+          timestamp(io),
+          undefined,
+          {},
+          {
+            files: [...files, ...deleted].sort(),
+            textOf,
+          },
+        ).document;
+  const whole: ChangedSpan[] = deleted.map((file) => ({ file }));
+  const written = topLevelChanges(root, document, changes.written);
+  const gone = topLevelChanges(root, base, [...changes.removed, ...whole], undefined, textOf);
+  const result = touchedBy(document, base, {
+    written: changes.written,
+    removed: [...changes.removed, ...whole],
+    readers: written.flatMap((change) => change.readers),
+    formerReaders: gone.flatMap((change) => change.readers),
+  });
+  return { result, topLevel: mergeTopLevel([...written, ...gone], document), base };
+}
+
+/** One entry per file, with the functions that are still there. */
+function mergeTopLevel(
+  changes: readonly TopLevelChange[],
+  { nodes }: CgraphDocument,
+): TopLevelChange[] {
+  const known = new Set(nodes.map((node) => node.id));
+  const byFile = new Map<string, TopLevelChange>();
+  for (const { file, names, readers } of changes) {
+    const same = byFile.get(file);
+    const merge = (a: readonly string[] = [], b: readonly string[] = []) =>
+      [...new Set([...a, ...b])].sort();
+    byFile.set(file, {
+      file,
+      names: merge(same?.names, names),
+      readers: merge(
+        same?.readers,
+        readers.filter((id) => known.has(id)),
+      ),
+    });
+  }
+  return [...byFile.values()].sort((a, b) => (a.file < b.file ? -1 : 1));
 }
 
 function folderOf(io: Io, dir: string | undefined): string {
@@ -85,7 +177,7 @@ export function createMain(io: Io): CommandDef {
       const { document, unchanged } = scanFolder(root, out, io);
       const { actions, features, nodes } = document.stats;
       io.out(
-        `${unchanged ? `${shown} is unchanged` : `Wrote ${shown}`}: ${plural(nodes, 'function')}, ${plural(actions, 'action')}, ${plural(features, 'feature')}.\n${describeCoverage(document)}`,
+        `${unchanged ? `${shown} is unchanged` : `Wrote ${shown}`}: ${plural(nodes, 'function')}, ${plural(actions, 'action')}, ${plural(features, 'feature')}.\n${describeCoverage(document)}${describeLostImports(document)}`,
       );
     },
   });
@@ -201,28 +293,33 @@ export function createMain(io: Io): CommandDef {
         throw new UsageError('Use --markdown and --json one at a time.');
       }
       const root = folderOf(io, args.dir);
-      const { spans, files, deleted: removed, before } = changesSince(root, args.base);
-      const deleted = removed.filter((file) => adapterOf(file) !== undefined);
-      if (deleted.length > 0) {
-        io.err(
-          `Couldn't map ${plural(deleted.length, 'deleted file')}: ${deleted.join(', ')}. Code that used ${deleted.length === 1 ? 'it' : 'them'} shows up only where it changed too.
-`,
-        );
-      }
+      const changes = changesSince(root, args.base);
+      const { spans, files, before } = changes;
+      const config = loadConfig(root);
+      const deleted = changes.deleted.filter((file) => wouldScan(root, config, file));
       const { document } = withListener(
         args.json ? { ...io, terminal: undefined } : io,
         (listener) => analyzeFolder(root, timestamp(io), undefined, listener),
       );
-      const topLevel = topLevelChanges(root, document, spans);
-      const config = changedConfig(document, files);
-      const setup = setupChanges(root, document, spans, before);
+      const { result, topLevel, base } = compareWithBase(root, document, changes, deleted, io);
+      const runsModule = new Set(
+        document.actions
+          .filter((action) => result.actions.includes(action.id))
+          .flatMap((action) => action.nodes),
+      );
+      const setup = setupChanges(
+        root,
+        document,
+        base,
+        files,
+        before,
+        (file) => result.isRewired || runsModule.has(`${file}#<module>`),
+      );
+      const settings = changedConfig(document, files);
       const imported = stillImported(document, deleted);
       const copies = unchangedCopies(root, document, spans, before);
-      const result = impact(
-        document,
-        spans,
-        topLevel.flatMap((change) => change.readers),
-      );
+      const changed = result.changed.length + result.gone.length;
+      const removed = result.removed.map((action) => action.id);
       const uncalled = uncalledAmong(document, result.actions);
       const within = Object.fromEntries(
         result.actions.flatMap((id) => {
@@ -232,7 +329,7 @@ export function createMain(io: Io): CommandDef {
       );
       if (args.json) {
         io.out(
-          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}), ...(copies.length > 0 ? { copies } : {}), ...(setup.length > 0 ? { setup } : {}), ...(imported.length > 0 ? { stillImported: imported } : {}), ...(uncalled.length > 0 ? { uncalled } : {}) }, null, 2)}\n`,
+          `${JSON.stringify({ base: args.base, files, deleted, changed: result.changed, affected: result.affected, actions: result.actions, features: result.features, unmapped: result.unmapped, ...(removed.length > 0 ? { removed } : {}), ...(result.gone.length > 0 ? { gone: result.gone } : {}), ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(settings.length > 0 ? { config: settings } : {}), ...(copies.length > 0 ? { copies } : {}), ...(setup.length > 0 ? { setup } : {}), ...(imported.length > 0 ? { stillImported: imported } : {}), ...(uncalled.length > 0 ? { uncalled } : {}) }, null, 2)}\n`,
         );
         return;
       }
@@ -240,14 +337,15 @@ export function createMain(io: Io): CommandDef {
         io.out(
           renderImpactComment({
             document,
-            files: files.length,
-            changed: result.changed.length,
+            files: files.length + deleted.length,
+            changed,
             actions: result.actions,
+            removed: result.removed.map((action) => action.name),
             within,
             unmapped: result.unmapped,
             deleted,
             topLevel,
-            config,
+            config: settings,
             copies,
             setup,
             stillImported: imported,
@@ -260,9 +358,9 @@ export function createMain(io: Io): CommandDef {
         ...describeStillImported(imported),
         ...describeSetup(setup, document),
         ...describeTopLevel(topLevel),
-        ...describeConfig(config),
+        ...describeConfig(settings),
       ];
-      if (result.changed.length === 0) {
+      if (changed === 0 && result.actions.length === 0 && removed.length === 0) {
         io.out(`${describeNoFunctions(deleted.length > 0, notes)}\n`);
         return;
       }
@@ -273,10 +371,13 @@ export function createMain(io: Io): CommandDef {
       ) =>
         ids.map((id) => `${list.find((item) => item.id === id)?.name ?? id}${more(id)}`).join(', ');
       io.out(
-        `${plural(files.length, 'file')} changed, touching ${plural(result.changed.length, 'function')}.\n` +
+        `${plural(files.length + deleted.length, 'file')} changed, touching ${plural(changed, 'function')}.\n` +
           `Actions: ${
             names(result.actions, document.actions, (id) => inViews(within[id])) || 'none found'
           }\n` +
+          (result.removed.length > 0
+            ? `Removed: ${result.removed.map((action) => action.name).join(', ')}\n`
+            : '') +
           `Features: ${names(result.features, document.features) || 'none found'}\n` +
           [
             ...describeUnmapped(

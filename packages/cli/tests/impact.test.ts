@@ -126,30 +126,16 @@ No known path runs one (src/lib/unused.js), two (src/lib/unused.js). Clario can 
     expect(JSON.parse(result.stdout).changed).toEqual(['src/services/auth.js#AuthService.login']);
   });
 
-  it('lists deleted files on stderr instead of dropping them silently', async () => {
+  it('maps a deleted file to what ran it, and lists it in the JSON', async () => {
     const dir = repo();
-    rmSync(join(dir, 'src/lib/logger.js'));
-    edit(dir, 'src/lib/token.js', "expiresIn: '1h'", "expiresIn: '2h'");
-
-    const result = await clario(['impact', '--base', 'HEAD'], { cwd: dir });
-    expect(result.code).toBe(0);
-    expect(result.stderr).toBe(
-      "Couldn't map 1 deleted file: src/lib/logger.js. Code that used it shows up only where it changed too.\n",
-    );
-    expect(result.stdout).toContain('Actions: POST /auth/login');
-
-    const json = await clario(['impact', '--base', 'HEAD', '--json'], { cwd: dir });
-    expect(JSON.parse(json.stdout).deleted).toEqual(['src/lib/logger.js']);
-  });
-
-  it('says files, plural, for several deleted files', async () => {
-    const dir = repo();
-    rmSync(join(dir, 'src/lib/logger.js'));
     rmSync(join(dir, 'src/repo/users.js'));
-    const result = await clario(['impact', '--base', 'HEAD'], { cwd: dir });
-    expect(result.stderr).toContain(
-      "Couldn't map 2 deleted files: src/lib/logger.js, src/repo/users.js.",
-    );
+    const result = await clario(['impact', '--base', 'HEAD', '--json'], { cwd: dir });
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      deleted: ['src/repo/users.js'],
+      gone: ['src/repo/users.js#findByEmail'],
+      actions: ['act:POST /auth/login'],
+    });
   });
 
   describe('--markdown', () => {
@@ -187,18 +173,6 @@ No known path runs one (src/lib/unused.js), two (src/lib/unused.js). Clario can 
 - \`POST /auth/login\`
 - \`POST /auth/logout\`
 `);
-    });
-
-    it('names deleted files it could not map', async () => {
-      const dir = repo();
-      rmSync(join(dir, 'src/lib/logger.js'));
-      rmSync(join(dir, 'src/repo/users.js'));
-      edit(dir, 'src/lib/token.js', "expiresIn: '1h'", "expiresIn: '2h'");
-      const result = await clario(['impact', '--base', 'HEAD', '--markdown'], { cwd: dir });
-      expect(result.stdout).toContain(
-        "\nCouldn't map 2 deleted files: `src/lib/logger.js`, `src/repo/users.js`. Code that used them shows up only where it changed too.\n",
-      );
-      expect(result.stdout).toContain('- `POST /auth/login`');
     });
 
     it('says plainly when nothing changed, and keeps the marker', async () => {
@@ -312,14 +286,26 @@ describe('parseDiff', () => {
     ]);
   });
 
+  it('does not take an added line for the name of a file', () => {
+    const text = diff('+++ b/a.js\n@@ -1,0 +2 @@\n+++ count;\n@@ -8 +10 @@\n-x\n+y\n');
+    expect(parseDiff(text)).toEqual([
+      { file: 'a.js', lines: [2, 2] },
+      { file: 'a.js', lines: [10, 10] },
+    ]);
+  });
+
   it('skips deleted files and handles names with spaces and quotes', () => {
     const text = [
       '--- a/gone.js',
       '+++ /dev/null',
       '@@ -1,2 +0,0 @@',
+      '-x',
+      '-y',
       '--- a/my file.js',
       '+++ b/my file.js\t',
       '@@ -1 +1 @@',
+      '-x',
+      '+++ y',
       '--- a/q.js',
       '+++ "b/we\\"ird.js"',
       '@@ -2 +2 @@',

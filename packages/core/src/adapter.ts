@@ -13,6 +13,11 @@ export interface ProjectInput {
    * `{ "~": "src" }` maps `~/lib/store` to `src/lib/store`.
    */
   aliases?: Readonly<Record<string, string>>;
+  /**
+   * The text of a file as it should be read, for one that is not on disk or was different there:
+   * a project as it was before a change. Undefined for the files to read from disk.
+   */
+  textOf?: (file: string) => string | undefined;
   /** Called for each file the adapter leaves out because it can't analyze it safely. */
   onSkip?: (file: string, reason: string) => void;
   /** Called for a file that is analyzed but may be incomplete, such as one with a syntax error. */
@@ -128,6 +133,8 @@ export interface Declaration {
 export interface SetupCall {
   /** Without layout, comments or the bodies of the functions it is given. */
   text: string;
+  /** Inclusive 1-based lines. */
+  lines: [start: number, end: number];
   /** Its result is kept or exported, so it may just make a value. */
   isValue?: true;
 }

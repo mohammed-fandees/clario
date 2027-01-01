@@ -16,14 +16,15 @@ const documentOf = (specs: Spec[]) => {
   return { document: { features, actions } as unknown as CgraphDocument, actions };
 };
 
-const render = (specs: Spec[], deleted: string[] = []) => {
+const render = (specs: Spec[], removed: string[] = []) => {
   const { document, actions } = documentOf(specs);
   return renderImpactComment({
     document,
     files: 3,
     changed: 3,
     actions: actions.map((action) => action.id),
-    deleted,
+    deleted: [],
+    removed,
   });
 };
 
@@ -45,7 +46,7 @@ describe('renderImpactComment', () => {
       ['src/a`b.js', 'src/new\nline.js'],
     );
     expect(text).toContain("**`we'ird name`**\n- `x'y`");
-    expect(text).toContain("`src/a'b.js`, `src/new line.js`");
+    expect(text).toContain("`src/a'b.js`\n- `src/new line.js`");
   });
 
   it('lists up to 50 actions, then counts the rest and the features they sit in', () => {
@@ -82,19 +83,19 @@ describe('renderImpactComment', () => {
       feature: `${long}${i}`,
       actions: Array.from({ length: 20 }, (_, j) => `${long}-${i}-${j}`),
     }));
-    const deleted = Array.from({ length: 500 }, (_, i) => `src/${long}${i}.js`);
-    const text = render(specs, deleted);
+    const removed = Array.from({ length: 500 }, (_, i) => `${long}${i}`);
+    const text = render(specs, removed);
     expect(text.length).toBeLessThan(40_000);
     expect(text.startsWith('<!-- clario-impact -->\n')).toBe(true);
     expect(text).toContain('more actions in');
-    expect(text).toContain('more deleted files');
+    expect(text).toContain('more removed actions');
   });
 
-  it('lists the first 20 deleted files and counts the rest', () => {
-    const deleted = Array.from({ length: 23 }, (_, i) => `src/f${i}.js`);
-    const text = render([{ feature: 'One', actions: ['a'] }], deleted);
-    expect(text).toContain("Couldn't map 23 deleted files: `src/f0.js`");
-    expect(text).toContain('`src/f19.js` and 3 more deleted files.');
-    expect(text).not.toContain('src/f20.js');
+  it('lists the first 50 removed actions and counts the rest', () => {
+    const removed = Array.from({ length: 53 }, (_, i) => `GET /${i}`);
+    const text = render([{ feature: 'One', actions: ['a'] }], removed);
+    expect(text).toContain('**Removed**\n- `GET /0`\n');
+    expect(text).toContain('- `GET /49`\n\nand 3 more removed actions.');
+    expect(text).not.toContain('GET /50');
   });
 });

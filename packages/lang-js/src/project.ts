@@ -27,6 +27,7 @@ export function createProject({
   root,
   files,
   aliases = {},
+  textOf,
   onSkip,
   onWarning,
   onProgress,
@@ -38,9 +39,10 @@ export function createProject({
   // The depth check and the program both read each file; the second read comes from memory.
   const texts = new Map<string, string | undefined>();
   const readFromDisk = host.readFile.bind(host);
+  const given = givenFiles(root, files, textOf, host);
   host.readFile = (name) => {
     if (name === REACT_TYPES) return REACT_DECLARATIONS;
-    if (!texts.has(name)) texts.set(name, readFromDisk(name));
+    if (!texts.has(name)) texts.set(name, given.textAt(name) ?? readFromDisk(name));
     return texts.get(name);
   };
 
@@ -78,9 +80,16 @@ export function createProject({
     languageTypes.set(key, file);
     return file;
   };
-  host.fileExists = (name) => !hidden(name) && fileExists(name);
+  host.fileExists = (name) =>
+    !hidden(name) && (given.textAt(name) !== undefined || fileExists(name));
+  // Resolution looks for a file only in a folder that is there, and a deleted one may not be.
+  const directoryExists = host.directoryExists?.bind(host);
+  host.directoryExists = (name) => given.hasFolder(name) || (directoryExists?.(name) ?? true);
 
-  const resolutionOf = resolutions(root, options, host);
+  const own = { root, ids: usable, textOf: (id: string) => host.readFile(join(root, id)) };
+  const resolutionOf = resolutions(root, options, host, own, (file, message) =>
+    onWarning?.(file, message),
+  );
   const aliasEntries = Object.entries(aliases).sort(([a], [b]) => b.length - a.length);
   /** What an alias from the Clario config stands for, as a path; the longest one wins. */
   const unaliased = (specifier: string): string | undefined => {
@@ -164,6 +173,31 @@ export function createProject({
       if (isBuiltin(specifier)) return `pkg:node:${specifier.replace(/^node:/, '')}`;
       return remember(specifier, containingFile, () => lookUp(specifier, containingFile));
     },
+  };
+}
+
+/** The files whose text was handed over, by where they would be on disk. */
+function givenFiles(
+  root: string,
+  files: readonly string[],
+  textOf: ProjectInput['textOf'],
+  host: ts.CompilerHost,
+): { textAt(name: string): string | undefined; hasFolder(name: string): boolean } {
+  const keyOf = (name: string) => host.getCanonicalFileName(name.replaceAll('\\', '/'));
+  const texts = new Map<string, string>();
+  const folders = new Set<string>();
+  for (const file of textOf ? files : []) {
+    const text = textOf?.(file);
+    if (text === undefined) continue;
+    const key = keyOf(join(root, file));
+    texts.set(key, text);
+    for (let at = key.lastIndexOf('/'); at > 0; at = key.lastIndexOf('/', at - 1)) {
+      folders.add(key.slice(0, at));
+    }
+  }
+  return {
+    textAt: (name) => (texts.size > 0 ? texts.get(keyOf(name)) : undefined),
+    hasFolder: (name) => folders.has(keyOf(name).replace(/\/$/, '')),
   };
 }
 
