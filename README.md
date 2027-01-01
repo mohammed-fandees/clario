@@ -40,7 +40,7 @@ Agents hit the same wall and open file after file to rebuild a picture they had 
 Clario builds that picture once. It reads your project, finds where it starts (routes, pages, clicks,
 commands, files that run by themselves), follows every call from there, and groups those paths into
 features. It writes all of it to one portable file, `project.cgraph`, that a person reads in the
-viewer, an agent reads in a few lines, and CI reads on every pull request. **It never runs your
+viewer, an agent asks for one path at a time, and CI reads on every pull request. **It never runs your
 code.** It only reads it.
 
 ## What's new
