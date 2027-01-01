@@ -176,7 +176,7 @@ Reached from
     expect(result.stdout).toBe(`# orphan
 Function at packages/math/src/add.js:7
 
-No callers
+No callers found
 Calls nothing
 
 not reached from any detected entry point

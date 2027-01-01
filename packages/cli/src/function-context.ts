@@ -122,7 +122,7 @@ export function functionDigest(
     `# ${shortName(node.id)}`,
     `Function at ${where(node)}`,
     '',
-    ...(callers.length > 0 ? ['Callers', ...capped(callers), ''] : ['No callers']),
+    ...(callers.length > 0 ? ['Callers', ...capped(callers), ''] : ['No callers found']),
     ...(callees.length > 0 ? ['Calls', ...capped(callees), ''] : ['Calls nothing', '']),
     ...(reached.length > 0
       ? ['Reached from', ...capped(reached)]

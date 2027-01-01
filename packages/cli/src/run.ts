@@ -8,16 +8,20 @@ import { mapPackages, packageAliases, projectRoots } from './alias.ts';
 import { changedConfig, describeConfig } from './config-changes.ts';
 import { renderContext } from './context.ts';
 import { describeCopies, unchangedCopies } from './copies.ts';
+import { describeNoFunctions, describeStillImported, stillImported } from './deleted.ts';
 import { escapeText } from './escape.ts';
 import { changesSince } from './git.ts';
 import { renderHelp } from './help.ts';
 import { inViews, renderImpactComment } from './impact-markdown.ts';
 import { EXIT_FAILURE, EXIT_USAGE, Failure, type Io, UsageError } from './io.ts';
 import { adapterOf } from './languages.ts';
+import { checkOptions } from './options.ts';
 import { findNode, related, shortName, where } from './query.ts';
 import { analyzeFolder, DEFAULT_OUT, scanFolder, timestamp, withListener } from './scan.ts';
+import { describeSetup, setupChanges, withoutSetup } from './setup.ts';
 import { describeIssues, readDocument } from './store.ts';
 import { describeTopLevel, topLevelChanges } from './top-level.ts';
+import { describeUncalled, uncalledAmong } from './uncalled.ts';
 import { describeUnmapped } from './unmapped.ts';
 import { UPDATE_COMMAND } from './update.ts';
 import { viewCommand } from './view/command.ts';
@@ -26,11 +30,19 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 /** Says how much of the project the paths explain; silent when there are no functions to cover. */
 function describeCoverage(doc: CgraphDocument): string {
-  const { functions, reached, unknownCalls } = coverage(doc);
+  const { functions, reached, onlyFromUncalled, cut, unknownCalls } = coverage(doc);
   if (functions === 0) return '';
   const share = Math.floor((reached / functions) * 100);
   const lost = unknownCalls > 0 ? ` ${plural(unknownCalls, 'call')} couldn't be followed.` : '';
-  return `Paths reach ${reached} of ${functions} of your own functions (${share}%).${lost}\n`;
+  const uncalled =
+    onlyFromUncalled > 0
+      ? `${onlyFromUncalled} of the functions reached ${onlyFromUncalled === 1 ? 'is' : 'are'} there only through exports nothing was found calling.\n`
+      : '';
+  const short =
+    cut > 0
+      ? `Paths stop at the depth limit before ${plural(cut, 'function')}. Raise maxDepth to follow them further.\n`
+      : '';
+  return `Paths reach ${reached} of ${functions} of your own functions (${share}%).${lost}\n${uncalled}${short}`;
 }
 
 function folderOf(io: Io, dir: string | undefined): string {
@@ -125,7 +137,9 @@ export function createMain(io: Io): CommandDef {
       }
       if (found.length === 0) {
         io.out(
-          `Nothing ${args.kind === 'callers' ? 'calls' : 'is called by'} ${escapeText(shortName(node.id))}.\n`,
+          args.kind === 'callers'
+            ? `No calls to ${escapeText(shortName(node.id))} were found. Clario can miss a call, so search the code before you treat it as unused.\n`
+            : `No calls were found in ${escapeText(shortName(node.id))}.\n`,
         );
         return;
       }
@@ -201,12 +215,15 @@ export function createMain(io: Io): CommandDef {
       );
       const topLevel = topLevelChanges(root, document, spans);
       const config = changedConfig(document, files);
+      const setup = setupChanges(root, document, spans, before);
+      const imported = stillImported(document, deleted);
       const copies = unchangedCopies(root, document, spans, before);
       const result = impact(
         document,
         spans,
         topLevel.flatMap((change) => change.readers),
       );
+      const uncalled = uncalledAmong(document, result.actions);
       const within = Object.fromEntries(
         result.actions.flatMap((id) => {
           const trail = viewTrail(document, id, result.changed);
@@ -215,7 +232,7 @@ export function createMain(io: Io): CommandDef {
       );
       if (args.json) {
         io.out(
-          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}), ...(copies.length > 0 ? { copies } : {}) }, null, 2)}\n`,
+          `${JSON.stringify({ base: args.base, files, deleted, ...result, ...(Object.keys(within).length > 0 ? { within } : {}), ...(topLevel.length > 0 ? { topLevel } : {}), ...(config.length > 0 ? { config } : {}), ...(copies.length > 0 ? { copies } : {}), ...(setup.length > 0 ? { setup } : {}), ...(imported.length > 0 ? { stillImported: imported } : {}), ...(uncalled.length > 0 ? { uncalled } : {}) }, null, 2)}\n`,
         );
         return;
       }
@@ -232,17 +249,21 @@ export function createMain(io: Io): CommandDef {
             topLevel,
             config,
             copies,
+            setup,
+            stillImported: imported,
+            uncalled,
           }),
         );
         return;
       }
-      const notes = [...describeTopLevel(topLevel), ...describeConfig(config)];
+      const notes = [
+        ...describeStillImported(imported),
+        ...describeSetup(setup, document),
+        ...describeTopLevel(topLevel),
+        ...describeConfig(config),
+      ];
       if (result.changed.length === 0) {
-        io.out(
-          notes.length > 0
-            ? `No functions changed. ${notes.join(' ')}\n`
-            : 'No functions changed, so no actions are affected.\n',
-        );
+        io.out(`${describeNoFunctions(deleted.length > 0, notes)}\n`);
         return;
       }
       const names = (
@@ -258,7 +279,12 @@ export function createMain(io: Io): CommandDef {
           }\n` +
           `Features: ${names(result.features, document.features) || 'none found'}\n` +
           [
-            ...describeUnmapped(result.unmapped, document, result.actions.length > 0),
+            ...describeUnmapped(
+              withoutSetup(result.unmapped, setup),
+              document,
+              result.actions.length > 0,
+            ),
+            ...describeUncalled(uncalled, document),
             ...describeCopies(copies),
             ...notes,
           ]
@@ -314,6 +340,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       io.out(`${await renderHelp(main, name, commands)}\n`);
       return 0;
     }
+    checkOptions(rawArgs, commands);
     await runCommand(main, { rawArgs });
     return 0;
   } catch (error) {

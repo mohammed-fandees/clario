@@ -61,7 +61,7 @@ describe('clario query', () => {
     const dir = await scanned();
     const result = await clario(['query', 'callers', 'src/routes/auth.js#<module>'], { cwd: dir });
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('Nothing calls');
+    expect(result.stdout).toContain('No calls to ');
   });
 
   it('reads another file with --file', async () => {
@@ -160,12 +160,22 @@ describe('clario query across workspace packages', () => {
     expect(await ids(dir, 'callers', 'packages/math/src/legacy.js#scale')).toEqual([]);
   });
 
+  it('says what it found when a function calls nothing', async () => {
+    const dir = await workspace();
+    const result = await clario(['query', 'callees', 'packages/math/src/add.js#unused'], {
+      cwd: dir,
+    });
+    expect(result.stdout).toBe('No calls were found in unused.\n');
+  });
+
   it('says so when nothing calls a function', async () => {
     const dir = await workspace();
     const result = await clario(['query', 'callers', 'packages/math/src/add.js#unused'], {
       cwd: dir,
     });
-    expect(result.stdout).toBe('Nothing calls unused.\n');
+    expect(result.stdout).toBe(
+      'No calls to unused were found. Clario can miss a call, so search the code before you treat it as unused.\n',
+    );
   });
 
   it('finds the packages next to the map, wherever it is run from', async () => {

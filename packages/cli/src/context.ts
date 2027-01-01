@@ -1,3 +1,4 @@
+import { isUncalledExport } from '@clario/core';
 import {
   type CgraphAction,
   type CgraphDocument,
@@ -105,6 +106,12 @@ function pathDigest(
   return lines;
 }
 
+/** An export is an action when no caller was found, which is not the same as having none. */
+const noCaller = (action: CgraphAction): string[] =>
+  isUncalledExport(action)
+    ? ['No call to it was found. Clario can miss a call, so check who uses it.']
+    : [];
+
 /** Merged handlers stay visible: how many there are, and where. */
 function alsoStarts(doc: CgraphDocument, { also = [] }: CgraphAction): string[] {
   if (also.length === 0) return [];
@@ -200,7 +207,7 @@ export function renderContext(
   const action = matches[0];
   if (action) {
     const owner = doc.features.find((f) => f.id === action.feature);
-    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...alsoStarts(doc, action), ...pathDigest(doc, action, isWhole)].join('\n')}\n`;
+    return `${[`# ${action.name}`, `Action in ${owner?.name ?? action.feature}`, ...noCaller(action), ...alsoStarts(doc, action), ...pathDigest(doc, action, isWhole)].join('\n')}\n`;
   }
 
   const view = doc.views?.find((item) => item.id.toLowerCase() === wanted);
