@@ -3,10 +3,11 @@ import { settle } from './values.ts';
 
 /** These give back the component they are given. */
 const WRAPPERS = new Set(['pkg:react#memo', 'pkg:react#forwardRef']);
-const LAZY = 'pkg:react#lazy';
+/** `next/dynamic` is the one export of `next` that is given a function that loads a file. */
+const LAZY = new Set(['pkg:react#lazy', 'pkg:next#default']);
 const MAX_WRAPPERS = 8;
 
-/** The function behind a component: through `memo`, `forwardRef` and `lazy`. */
+/** The function behind a component: through `memo`, `forwardRef`, `lazy` and `dynamic`. */
 export function componentOf(ref: ValueRef | undefined): string | undefined {
   let current = settle(ref);
   for (let hops = 0; current && hops < MAX_WRAPPERS; hops++) {
@@ -14,7 +15,7 @@ export function componentOf(ref: ValueRef | undefined): string | undefined {
     if (current.kind !== 'call' || current.site.target === undefined) return undefined;
     const given = settle(current.site.args[0]);
     if (WRAPPERS.has(current.site.target)) current = given;
-    else if (current.site.target === LAZY && given?.kind === 'function') {
+    else if (LAZY.has(current.site.target) && given?.kind === 'function') {
       current = settle(given.loads);
     } else return undefined;
   }

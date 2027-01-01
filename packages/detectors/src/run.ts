@@ -41,6 +41,7 @@ export interface PluginInput {
   graph: Graph;
   calls: readonly CallSite[];
   packageJson?: PackageInfo;
+  exported?: NonNullable<Parameters<NonNullable<Plugin['detect']>>[0]['exported']>;
   programs?: readonly string[];
   active?: readonly string[];
 }
@@ -55,7 +56,7 @@ export interface PluginResult {
 
 /** Lets every plugin whose library the project uses add its edges, then its entries. */
 export function runPlugins(
-  { graph: linked, calls, packageJson, programs, active }: PluginInput,
+  { graph: linked, calls, packageJson, exported, programs, active }: PluginInput,
   plugins: readonly Plugin[] = PLUGINS,
 ): PluginResult {
   const imported = new Set(
@@ -81,6 +82,7 @@ export function runPlugins(
       graph,
       calls,
       found: [...found.values()],
+      ...(exported ? { exported } : {}),
       ...(programs ? { programs } : {}),
       ...(active ? { active } : {}),
       ...(packageJson ? { packageJson } : {}),

@@ -20,6 +20,7 @@ export const adapterOf = (
 export interface Analyzed {
   graph: Graph;
   calls: CallSite[];
+  exported: Record<string, Record<string, string>>;
   programs: string[];
   active: string[];
 }
@@ -36,6 +37,7 @@ export function analyzeFiles(
   return {
     graph: assembleGraph(results),
     calls: results.flatMap((result) => result.calls),
+    exported: Object.assign({}, ...results.map((result) => result.exported ?? {})),
     programs: results.flatMap((result) => result.programs ?? []),
     active: results.flatMap((result) => result.active ?? []),
   };

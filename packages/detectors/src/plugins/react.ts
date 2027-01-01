@@ -33,7 +33,7 @@ const EVENT_PROP = /^on[A-Z]/;
  */
 export const react: Plugin = {
   id: 'react',
-  packages: ['react', 'react-dom'],
+  packages: ['react', 'react-dom', 'next'],
   link({ calls }) {
     const edges: EdgeDraft[] = [];
     const used = new Set<CallSite>();

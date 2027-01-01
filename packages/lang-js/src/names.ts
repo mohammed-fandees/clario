@@ -159,6 +159,33 @@ export class Names {
     return null;
   }
 
+  /** The function behind a name, also one a wrapper was given or taken out of an object. */
+  functionNamed(symbol: ts.Symbol): string | null {
+    const direct = this.functionOfSymbol(symbol, false);
+    if (direct) return direct;
+    const resolved =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    const declaration = resolved.valueDeclaration;
+    if (!declaration || !this.moduleOfFile.has(declaration.getSourceFile().fileName)) return null;
+    if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
+      const value = unwrap(declaration.initializer);
+      const kept = ts.isCallExpression(value)
+        ? wrappedFunction(value, this.packagesOf(declaration.getSourceFile()))?.fn
+        : undefined;
+      const id = kept && !loadsOnly(kept) ? this.declarations.get(kept) : undefined;
+      if (id !== undefined) return id;
+    }
+    const held = this.members.functionNamed(resolved);
+    if (held) return held;
+    for (const { declaration: made } of this.checker
+      .getTypeOfSymbol(resolved)
+      .getCallSignatures()) {
+      const id = made && this.declarations.get(made);
+      if (id) return id;
+    }
+    return null;
+  }
+
   private functionOfDeclaration(declaration: ts.Node, isNew: boolean): string | null {
     const direct = this.declarations.get(declaration);
     if (direct) return direct;
@@ -202,6 +229,9 @@ export class Names {
       chain.unshift(root.name.text);
       root = unwrap(root.expression);
     }
+    // `require('express').Router()` takes the package where it uses it.
+    const required = requiredModule(root);
+    if (required) return this.externalModule(required, root, chain);
     if (!ts.isIdentifier(root)) return null;
     const symbol = this.checker.getSymbolAtLocation(root);
     const origin = symbol ? importOrigin(symbol) : null;
@@ -218,10 +248,14 @@ export class Names {
   }
 
   /** `require('express')()`: the package itself is called. */
-  private externalModule(specifier: ts.StringLiteralLike, from: ts.Node): Target | null {
+  private externalModule(
+    specifier: ts.StringLiteralLike,
+    from: ts.Node,
+    chain: readonly string[] = [],
+  ): Target | null {
     const module = this.project.resolveSpecifier(specifier.text, from.getSourceFile().fileName);
     if (!module.startsWith('pkg:') && !module.startsWith('unresolved:')) return null;
-    return { kind: 'external', module, path: 'default', confidence: 'certain' };
+    return { kind: 'external', module, path: chain.join('.') || 'default', confidence: 'certain' };
   }
 
   /** What `require('./routes')` gives: the file's `module.exports`. */

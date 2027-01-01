@@ -1,4 +1,4 @@
-import type { Plugin } from '@clario/core';
+import type { Plugin, ValueRef } from '@clario/core';
 import { segments } from '../facts/paths.ts';
 import {
   pathsOf,
@@ -7,6 +7,7 @@ import {
   routeEntries,
   writtenPath,
 } from '../facts/routes.ts';
+import { settle } from '../facts/values.ts';
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'all']);
 
@@ -21,7 +22,7 @@ export const hono: Plugin = {
     routeEntries(calls, {
       detector: 'hono',
       creators: new Set(['pkg:hono#Hono', 'pkg:@hono/zod-openapi#OpenAPIHono']),
-      chained: new Set([...HTTP_METHODS, 'on', 'use', 'route', 'onError', 'notFound']),
+      chained: new Set([...HTTP_METHODS, 'on', 'use', 'route', 'onError', 'notFound', 'openapi']),
       baseMethod: 'basePath',
       read,
       covers,
@@ -40,6 +41,7 @@ function read({ method, args, itemsIn }: RouterCall): Registration[] {
       ? [{ kind: 'route', methods, paths, items: itemsIn(args.slice(2)) }]
       : [];
   }
+  if (method === 'openapi') return described(args, itemsIn);
   const first = plain(pathsOf(args[0]));
   const items = itemsIn(first ? args.slice(1) : args);
   if (method === 'use') return [{ kind: 'use', paths: first ?? ['*'], items }];
@@ -50,6 +52,25 @@ function read({ method, args, itemsIn }: RouterCall): Registration[] {
   }
   const paths = first ?? writtenPath(args[0]);
   return paths ? [{ kind: 'route', methods: [method.toUpperCase()], paths, items }] : [];
+}
+
+/** `app.openapi(createRoute({ method, path, middleware }), handler)`, where `{id}` is `:id`. */
+function described(args: readonly ValueRef[], itemsIn: RouterCall['itemsIn']): Registration[] {
+  const made = settle(args[0]);
+  const route = made?.kind === 'call' ? settle(made.site.args[0]) : made;
+  if (route?.kind !== 'object') return [];
+  const { method, path, middleware } = route.props;
+  const methods = pathsOf(method)?.map((name) => name.toUpperCase());
+  const paths = pathsOf(path) ?? writtenPath(path);
+  if (!methods || !paths) return [];
+  return [
+    {
+      kind: 'route',
+      methods,
+      paths: paths.map((item) => item.replace(/(?<!\$)\{(\w+)\}/g, ':$1')),
+      items: itemsIn([...(middleware ? [middleware] : []), ...args.slice(1, 2)]),
+    },
+  ];
 }
 
 /** `/items/:id{[0-9]+}` is `/items/:id`: the pattern only says which ids there are. */

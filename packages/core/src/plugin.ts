@@ -29,6 +29,8 @@ export interface DetectInput {
   graph: Graph;
   calls: readonly CallSite[];
   packageJson?: PackageInfo;
+  /** The function behind each export that has one, by module and name. */
+  exported?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Modules the adapter found to be programs: files meant to be started directly. */
   programs?: readonly string[];
   /** Modules that do something when they are loaded, besides declaring things. */
