@@ -55,6 +55,7 @@ export class Markup {
     private readonly values: Values,
     private readonly functionsIn: FunctionsIn,
     private readonly addEdge: (edge: EdgeDraft & { at: Position }) => void,
+    private readonly addLost: (from: string, at: Position, via: string) => void,
   ) {}
 
   link(element: Element, sourceFile: ts.SourceFile, owner: () => string): CallSite {
@@ -95,15 +96,21 @@ export class Markup {
       }
     }
     if (args.length > 0) site.written = args;
-    if (component) {
+    const drawn = component ? [component] : this.names.componentsBehind(element.tagName);
+    for (const to of drawn) {
       this.addEdge({
         from: owner(),
-        to: component,
+        to,
         kind: 'renders',
         at,
         ...(args.length > 0 ? { args } : {}),
-        confidence: 'certain',
+        confidence: component ? 'certain' : drawn.length === 1 ? 'likely' : 'guess',
       });
+    }
+    if (drawn.length === 0 && this.names.isLostComponent(element.tagName)) {
+      const from = owner();
+      const report = () => this.addLost(from, at, element.tagName.getText(sourceFile));
+      if (!this.callsProp(element.tagName as ts.Expression, report)) report();
     }
     return site;
   }

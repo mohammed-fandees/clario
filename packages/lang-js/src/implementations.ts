@@ -23,8 +23,13 @@ export class Implementations {
     const symbol = this.checker.getSymbolAtLocation(owner.name);
     if (!symbol) return [];
     const text = name.getText();
-    return this.below(symbol).flatMap((declaration) =>
-      declaration.members.filter((item) => item.name?.getText() === text),
+    return this.under(symbol, text);
+  }
+
+  /** Members called `name` in every class below a type: what may run instead of the type's own. */
+  under(type: ts.Symbol, name: string): ts.ClassElement[] {
+    return this.below(type).flatMap((declaration) =>
+      declaration.members.filter((item) => item.name?.getText() === name),
     );
   }
 
