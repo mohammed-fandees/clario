@@ -30,6 +30,7 @@ const toy: LanguageAdapter = {
   declarations: (_file, text) => [
     { names: ['LIMIT'], lines: [1, 1], text: text.split('\n')[0] ?? '' },
   ],
+  setup: () => [],
   analyze: ({ files }) => ({
     modules: files.map((id) => ({ id, language: 'toy', imports: [], exports: ['play'] })),
     nodes: files.map((id) => spanned(id, 'play')),

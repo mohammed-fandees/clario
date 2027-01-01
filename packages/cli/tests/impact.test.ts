@@ -87,6 +87,7 @@ Features: Auth
     expect(result.stdout).toBe(`1 file changed, touching 1 function.
 Actions: list
 Features: List
+No call to list was found, so it counts as an action itself. Clario can miss a call, so check who uses it.
 `);
   });
 

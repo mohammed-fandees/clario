@@ -37,8 +37,22 @@ describe('clario scan', () => {
     });
     const result = await clario(['scan'], { cwd: dir });
     expect(result.stdout).toBe(
-      "Wrote project.cgraph: 4 functions, 1 action, 1 feature.\nPaths reach 2 of 3 of your own functions (66%). 1 call couldn't be followed.\n",
+      "Wrote project.cgraph: 4 functions, 1 action, 1 feature.\nPaths reach 2 of 3 of your own functions (66%). 1 call couldn't be followed.\n2 of the functions reached are there only through exports nothing was found calling.\n",
     );
+  });
+
+  it('says when the depth limit cuts paths short', async () => {
+    const dir = writeProject({
+      'package.json': '{"name":"deep","bin":"run.js"}',
+      'run.js':
+        'one();\nfunction one() { two(); }\nfunction two() { three(); }\nfunction three() {}\n',
+      'clario.config.json': '{"maxDepth":2}',
+    });
+    const result = await clario(['scan'], { cwd: dir });
+    expect(result.stdout).toContain(
+      'Paths stop at the depth limit before 1 function. Raise maxDepth to follow them further.\n',
+    );
+    expect(result.stdout).not.toContain('only through');
   });
 
   it('finds Express routes when the types of Express are installed', async () => {

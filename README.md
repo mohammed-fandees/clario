@@ -75,7 +75,9 @@ Wrote project.cgraph: 18 functions, 2 actions, 1 feature.
 Paths reach 8 of 8 of your own functions (100%). 1 call couldn't be followed.
 ```
 
-The second line says how much of your code the map explains. A scan of a big project shows how far it
+The second line says how much of your code the map explains, and how many calls it could not follow.
+When part of that is reached only from exports nothing was found calling, or a path stops at the depth
+limit, a line of its own says so. A scan of a big project shows how far it
 is while it runs.
 
 Then ask about one feature:
@@ -145,6 +147,10 @@ them, uncommitted work included. It also says:
 - which part of a long page a change is in: `/orders in OrderTable > RefundDialog`;
 - when a function changed and an exact copy of it in another file did not;
 - which changed functions no known path runs, so "none found" never passes for "safe";
+- what to check when the calls that set up routes or middleware changed, since one that was removed is
+  not in the map any more;
+- which files still import one that was deleted;
+- which functions count as actions only because no call to them was found;
 - which config files changed (`package.json`, `.env`, YAML, TOML), since the map does not cover them.
 
 A changed top-level `const` counts as a change to the functions that read it.

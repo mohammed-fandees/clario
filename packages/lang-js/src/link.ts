@@ -18,6 +18,7 @@ import { Names, type Target } from './names.ts';
 import { isActive, isProgram } from './programs.ts';
 import { createProject } from './project.ts';
 import { moduleLinks } from './resolve.ts';
+import { topLevelSetup } from './setup.ts';
 import {
   isAwaited,
   isAwaitedInGroup,
@@ -94,6 +95,7 @@ export const jsAdapter: LanguageAdapter = {
   extensions: Object.keys(SCRIPT_KINDS),
   layout,
   declarations: topLevelDeclarations,
+  setup: topLevelSetup,
   analyze: analyzeProject,
 };
 

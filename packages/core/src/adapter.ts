@@ -114,6 +114,14 @@ export interface Declaration {
   text: string;
 }
 
+/** A call made when a file is loaded, as text that changes only when what it sets up does. */
+export interface SetupCall {
+  /** Without layout, comments or the bodies of the functions it is given. */
+  text: string;
+  /** Its result is kept or exported, so it may just make a value. */
+  isValue?: true;
+}
+
 /** What a language's projects look like on disk. */
 export interface ProjectLayout {
   /** The file that makes a folder a package: `package.json`. */
@@ -140,5 +148,7 @@ export interface LanguageAdapter {
   readonly layout: ProjectLayout;
   /** What a file declares at its top level besides functions. */
   declarations(file: string, text: string): Declaration[];
+  /** The calls a file makes at its top level, to tell what a change sets up differently. */
+  setup(file: string, text: string): SetupCall[];
   analyze(input: ProjectInput): AnalysisResult;
 }

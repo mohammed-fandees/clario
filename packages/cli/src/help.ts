@@ -29,6 +29,7 @@ const COMMANDS: Record<string, CommandHelp> = {
       'Skips node_modules, build output, tests and whatever .gitignore lists, and says which folders it skipped.',
       'A file with a syntax error is reported and the rest is still mapped.',
       'Prints how many of your functions the paths reach, and how many calls it could not follow.',
+      'Says how many are reached only from exports nothing was found calling: a missed call looks the same.',
       'The same code gives the same file, so the map is safe to commit.',
       'Settings (include, exclude, aliases, feature names) go in clario.config.json.',
     ],
@@ -57,6 +58,7 @@ const COMMANDS: Record<string, CommandHelp> = {
       ['clario query callers login -j', 'The same answer as JSON, for scripts'],
     ],
     notes: [
+      'No calls found is not proof that there are none: Clario can miss one.',
       'If a name matches several functions, the message lists their ids so you can pick one.',
       'Run it from the project folder, or point to the map with -f.',
     ],
@@ -94,6 +96,8 @@ const COMMANDS: Record<string, CommandHelp> = {
     notes: [
       'A changed top-level const, class or enum counts as a change to the functions that read it.',
       'A changed function that no known path runs is named, so you can check who uses it.',
+      'When calls that set up routes or middleware change, it names the actions to check.',
+      'A deleted file is not mapped, but the files that still import it are named.',
       'A function whose exact copy in another file was left as it was is named, with the copy.',
       'Changed config files (package.json, YAML, .env) are listed, since the map does not cover them.',
       'The GitHub Action runs this on every pull request and keeps one comment up to date.',

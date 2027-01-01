@@ -1,7 +1,10 @@
 import type { CgraphDocument } from '@clario/schema';
 import { describeConfig } from './config-changes.ts';
 import { describeCopies, type UnchangedCopies } from './copies.ts';
+import { describeNoFunctions, describeStillImported, type StillImported } from './deleted.ts';
+import { describeSetup, type SetupChange, withoutSetup } from './setup.ts';
 import { describeTopLevel, type TopLevelChange } from './top-level.ts';
+import { describeUncalled } from './uncalled.ts';
 import { describeUnmapped } from './unmapped.ts';
 
 /** The hidden first line the GitHub Action looks for, to edit its own comment instead of adding another. */
@@ -26,6 +29,9 @@ export interface ImpactComment {
   topLevel?: readonly TopLevelChange[];
   config?: readonly string[];
   copies?: readonly UnchangedCopies[];
+  setup?: readonly SetupChange[];
+  stillImported?: readonly StillImported[];
+  uncalled?: readonly string[];
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -55,19 +61,17 @@ function deletedLine(deleted: readonly string[]): string {
 
 /** A pull request comment: actions grouped under the feature they belong to. */
 export function renderImpactComment(input: ImpactComment): string {
-  const { document, deleted, topLevel = [] } = input;
+  const { document, deleted, topLevel = [], setup = [] } = input;
   const blocks = [HEADING];
   const topLines = [
+    ...describeStillImported(input.stillImported ?? [], code),
+    ...describeSetup(setup, document, code),
     ...describeTopLevel(topLevel, code),
     ...describeConfig(input.config ?? [], code),
   ];
 
   if (input.changed === 0) {
-    blocks.push(
-      topLines.length > 0
-        ? `No functions changed. ${topLines.join(' ')}`
-        : 'No functions changed, so no actions are affected.',
-    );
+    blocks.push(describeNoFunctions(deleted.length > 0, topLines));
   } else {
     blocks.push(
       `${plural(input.files, 'file')} changed, touching ${plural(input.changed, 'function')}.`,
@@ -97,7 +101,15 @@ export function renderImpactComment(input: ImpactComment): string {
       );
     }
     if (hit.length === 0) blocks.push('No known action runs the changed code.');
-    blocks.push(...describeUnmapped(input.unmapped ?? [], document, hit.length > 0, code));
+    blocks.push(
+      ...describeUnmapped(
+        withoutSetup(input.unmapped ?? [], setup),
+        document,
+        hit.length > 0,
+        code,
+      ),
+      ...describeUncalled(input.uncalled ?? [], document, code),
+    );
     const copies = describeCopies(input.copies ?? [], code);
     if (copies.length > 0) blocks.push(copies.map((line) => `- ${line}`).join('\n'));
     if (topLines.length > 0) blocks.push(topLines.join('\n'));

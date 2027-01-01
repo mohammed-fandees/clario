@@ -41,4 +41,23 @@ describe('coverage', () => {
   it('counts the calls nothing is known about', () => {
     expect(coverage({ ...graph, actions }).unknownCalls).toBe(2);
   });
+
+  it('counts what only exports without a caller lead to, through views as well', () => {
+    const route = { ...trigger, detector: 'express' };
+    const both = [
+      ...actions,
+      ...actions.map((action) => ({ ...action, id: 'act:r', trigger: route, nodes: [A] })),
+    ];
+    const views = [{ id: 'view:l', name: 'l', entry: LOST, nodes: [LOST], steps: [] }];
+    expect(coverage({ ...graph, actions, views }).onlyFromUncalled).toBe(3);
+    expect(coverage({ ...graph, actions: both }).onlyFromUncalled).toBe(1);
+    const through = [{ id: 'view:a', name: 'a', entry: A, nodes: [A, LOST], steps: [] }];
+    expect(coverage({ ...graph, actions: both, views: through }).onlyFromUncalled).toBe(1);
+  });
+
+  it('counts the functions a path stops right before', () => {
+    const short = actions.map((action) => ({ ...action, nodes: [E] }));
+    expect(coverage({ ...graph, actions: short }).cut).toBe(1);
+    expect(coverage({ ...graph, actions }).cut).toBe(0);
+  });
 });
