@@ -22,16 +22,39 @@ function readIgnoreFile(dir: string): string {
   }
 }
 
-/**
- * Project-relative source paths with forward slashes, sorted so scans don't depend on disk order.
- * `onSkip` hears about each folder left out that a user could expect to find in the map.
- */
-export function discoverSources(
+/** Whether a file that is not on disk, such as a deleted one, would be scanned if it were. */
+export function wouldScan(
   root: string,
   config: Pick<ClarioConfig, 'include' | 'exclude'>,
-  onSkip?: (folder: string, reason: string) => void,
+  file: string,
   languages: readonly LanguageAdapter[] = LANGUAGES,
-): string[] {
+): boolean {
+  const { layouts, alwaysSkipped, isIgnored, isIncluded } = rulesOf(config, languages);
+  const parts = file.split('/');
+  const files: IgnoreFile[] = [];
+  for (const [i, name] of parts.entries()) {
+    const base = parts
+      .slice(0, i)
+      .map((part) => `${part}/`)
+      .join('');
+    const folder = join(root, base);
+    const text = readIgnoreFile(folder);
+    if (text) files.push({ base, rules: ignore().add(text) });
+    if (i === parts.length - 1) break;
+    const isLeftOut = layouts.some(
+      ({ manifest, besideManifest }) =>
+        Object.hasOwn(besideManifest, name) && (i === 0 || existsSync(join(folder, manifest))),
+    );
+    if (alwaysSkipped.has(name) || isLeftOut || isIgnored(`${base}${name}/`, files)) return false;
+  }
+  return adapterOf(file, languages) !== undefined && !isIgnored(file, files) && isIncluded(file);
+}
+
+/** What the config and the languages leave out, whichever way the files are come by. */
+function rulesOf(
+  config: Pick<ClarioConfig, 'include' | 'exclude'>,
+  languages: readonly LanguageAdapter[],
+) {
   const layouts = languages.map((language) => language.layout);
   const alwaysSkipped = new Set([
     ...ALWAYS_SKIPPED,
@@ -41,9 +64,6 @@ export function discoverSources(
     .add(layouts.flatMap((layout) => layout.excludes))
     .add([...config.exclude]);
   const included = config.include.length > 0 ? ignore().add([...config.include]) : undefined;
-  const found: string[] = [];
-  const skipped: [string, string][] = [];
-
   // A `.gitignore` applies below its own folder, and a deeper one has the last word.
   const isIgnored = (path: string, files: readonly IgnoreFile[]): boolean => {
     let ignored = configured.ignores(path);
@@ -55,6 +75,23 @@ export function discoverSources(
     }
     return ignored;
   };
+  const isIncluded = (path: string): boolean => included?.ignores(path) ?? true;
+  return { layouts, alwaysSkipped, isIgnored, isIncluded };
+}
+
+/**
+ * Project-relative source paths with forward slashes, sorted so scans don't depend on disk order.
+ * `onSkip` hears about each folder left out that a user could expect to find in the map.
+ */
+export function discoverSources(
+  root: string,
+  config: Pick<ClarioConfig, 'include' | 'exclude'>,
+  onSkip?: (folder: string, reason: string) => void,
+  languages: readonly LanguageAdapter[] = LANGUAGES,
+): string[] {
+  const { layouts, alwaysSkipped, isIgnored, isIncluded } = rulesOf(config, languages);
+  const found: string[] = [];
+  const skipped: [string, string][] = [];
 
   const walk = (dir: string, prefix: string, parent: readonly IgnoreFile[]): void => {
     const text = readIgnoreFile(dir);
@@ -83,7 +120,7 @@ export function discoverSources(
       } else if (entry.isFile()) {
         if (!adapterOf(entry.name, languages)) continue;
         if (isIgnored(path, files)) continue;
-        if (included && !included.ignores(path)) continue;
+        if (!isIncluded(path)) continue;
         found.push(path);
       }
     }

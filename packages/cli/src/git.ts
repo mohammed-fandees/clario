@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { devNull } from 'node:os';
 import type { ChangedSpan } from '@clario/core';
-import { parseDiff } from './diff.ts';
+import { parseDiff, splitDiff } from './diff.ts';
 import { Failure, UsageError } from './io.ts';
 
 /**
@@ -36,15 +36,25 @@ const NO_EXEC_ENV = {
 /** Diff drivers, textconv and submodule status checks all run programs from config. */
 const DIFF_FLAGS = ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all'] as const;
 
-type Git = (args: readonly string[]) => string;
+interface Piped {
+  input: string;
+  encoding: 'latin1';
+}
+type Git = (args: readonly string[], piped?: Piped) => string;
 
-function spawnGit(cwd: string, env: NodeJS.ProcessEnv, args: readonly string[]): string {
+function spawnGit(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  args: readonly string[],
+  piped?: Piped,
+): string {
   return execFileSync('git', ['--no-pager', ...args], {
     cwd,
     env,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [piped ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    ...piped,
   });
 }
 
@@ -97,7 +107,7 @@ function git(cwd: string): Git {
     if ((error as { status?: unknown }).status !== 1) throw error;
   }
   const env = { ...base, ...configEnv([...NO_EXEC_CONFIG, ...namedOverrides(names)]) };
-  return (args) => spawnGit(cwd, env, args);
+  return (args, piped) => spawnGit(cwd, env, args, piped);
 }
 
 function reason(error: unknown): string {
@@ -106,10 +116,17 @@ function reason(error: unknown): string {
 }
 
 export interface GitChanges {
+  /** Changed lines as they are now; for lines only taken out, those around the gap. */
   spans: ChangedSpan[];
+  /** The same without the gaps, and new files whole. */
+  written: ChangedSpan[];
+  /** Lines only taken out, by their numbers at the base. Deleted files are not in it. */
+  removed: ChangedSpan[];
   files: string[];
-  /** Files the diff removed: their functions are gone from the scan, so nothing maps to them. */
+  /** Files the diff removed. */
   deleted: string[];
+  /** Reads the text of these files at the base at once, since each look on its own starts git. */
+  load: (files: readonly string[]) => void;
   /** A file's text at the base; undefined for one that was not there. */
   before: (file: string) => string | undefined;
 }
@@ -177,13 +194,47 @@ export function changesSince(cwd: string, base: string): GitChanges {
     .split('\0')
     .filter(Boolean);
 
-  const spans = [...parseDiff(diff), ...untracked.map((file) => ({ file }))];
+  const added = untracked.map((file) => ({ file }));
+  const spans = [...parseDiff(diff), ...added];
+  const { written, removed } = splitDiff(diff);
+  const texts = new Map<string, string | undefined>();
   const before = (file: string): string | undefined => {
-    try {
-      return run(['cat-file', 'blob', `${from}:./${file}`]);
-    } catch {
-      return undefined;
+    if (!texts.has(file)) {
+      try {
+        texts.set(file, run(['cat-file', 'blob', `${from}:./${file}`]));
+      } catch {
+        texts.set(file, undefined);
+      }
+    }
+    return texts.get(file);
+  };
+  const load = (files: readonly string[]): void => {
+    const wanted = files.filter((file) => !texts.has(file) && !file.includes('\n'));
+    if (wanted.length === 0) return;
+    const input = wanted.map((file) => `${from}:./${file}\n`).join('');
+    // Sizes are in bytes, and latin1 keeps each byte a character.
+    const all = run(['cat-file', '--batch'], { input, encoding: 'latin1' });
+    let at = 0;
+    for (const file of wanted) {
+      const end = all.indexOf('\n', at);
+      const size = / blob (\d+)$/.exec(all.slice(at, end))?.[1];
+      at = end + 1;
+      if (size === undefined) {
+        texts.set(file, undefined);
+        continue;
+      }
+      const text = all.slice(at, at + Number(size));
+      texts.set(file, Buffer.from(text, 'latin1').toString('utf8'));
+      at += Number(size) + 1;
     }
   };
-  return { spans, files: [...new Set(spans.map((span) => span.file))].sort(), deleted, before };
+  return {
+    spans,
+    load,
+    written: [...written, ...added],
+    removed,
+    files: [...new Set(spans.map((span) => span.file))].sort(),
+    deleted,
+    before,
+  };
 }

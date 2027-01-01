@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>See what your AI actually built.</b><br />
-  One map of every entry point and call path in your project,<br />
+  One map of where your project starts and the calls that run from there,<br />
   for you, your AI agents and the people who review your code.
 </p>
 
@@ -152,8 +152,9 @@ them, uncommitted work included. It also says:
 - which part of a long page a change is in: `/orders in OrderTable > RefundDialog`;
 - when a function changed and an exact copy of it in another file did not;
 - which changed functions no known path runs, so "none found" never passes for "safe";
-- what to check when the calls that set up routes or middleware changed, since one that was removed is
-  not in the map any more;
+- which routes, pages and commands are gone, and which ones a middleware was added to or taken from,
+  by comparing with the paths as they were at the base;
+- what to check when a setting or a package's middleware changed, which no path shows;
 - which files still import one that was deleted;
 - which functions count as actions only because no call to them was found;
 - which config files changed (`package.json`, `.env`, YAML, TOML), since the map does not cover them.

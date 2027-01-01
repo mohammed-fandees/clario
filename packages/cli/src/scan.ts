@@ -34,15 +34,22 @@ export interface Listener {
   onProgress?: (stage: Stage, share?: number) => void;
 }
 
+/** A project as it was: the files it had, and the text of those that are not like that on disk. */
+export interface Earlier {
+  files: readonly string[];
+  textOf: (file: string) => string | undefined;
+}
+
 /** The whole pipeline: discover, extract, link, detect entries, derive, assemble the document. */
 export function analyzeFolder(
   root: string,
   generatedAt: string,
   config?: ClarioConfig,
   listener: Listener = {},
+  earlier?: Earlier,
 ): Analysis {
   const settings = config ?? loadConfig(root);
-  const files = discoverSources(root, settings, listener.onSkip);
+  const files = earlier?.files ?? discoverSources(root, settings, listener.onSkip);
   if (files.length === 0) {
     throw new Failure(
       `No JavaScript or TypeScript files found in ${root}. Is this the right folder?`,
@@ -54,6 +61,7 @@ export function analyzeFolder(
     root,
     files,
     aliases: settings.aliases,
+    ...(earlier ? { textOf: earlier.textOf } : {}),
     ...listener,
   });
   listener.onProgress?.('derive');
@@ -87,7 +95,7 @@ export function analyzeFolder(
     modules: graph.modules.map((module) => ({
       ...module,
       hash: `sha1:${createHash('sha1')
-        .update(readFileSync(resolve(root, module.id)))
+        .update(earlier?.textOf(module.id) ?? readFileSync(resolve(root, module.id)))
         .digest('hex')}`,
     })),
     nodes: derived.nodes,

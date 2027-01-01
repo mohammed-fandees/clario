@@ -31,6 +31,7 @@ const COMMANDS: Record<string, CommandHelp> = {
       'Prints how many of your functions the paths reach, and how many calls it could not follow.',
       'Says how many are reached only from exports nothing was found calling: a missed call looks the same.',
       'The same code gives the same file, so the map is safe to commit.',
+      'Says how many imports lead to no file in the scan, since calls through them are missing.',
       'Settings (include, exclude, aliases, feature names) go in clario.config.json.',
     ],
     page: 'scan',
@@ -66,7 +67,7 @@ const COMMANDS: Record<string, CommandHelp> = {
   },
   context: {
     details: [
-      'Prints a short digest of the map that fits in an AI agent’s context: the whole project,',
+      "Prints a short digest of the map that fits in an AI agent's context: the whole project,",
       'or one feature, action or function. Put the command in AGENTS.md so the agent asks Clario',
       'instead of reading your files.',
     ],
@@ -96,8 +97,8 @@ const COMMANDS: Record<string, CommandHelp> = {
     notes: [
       'A changed top-level const, class or enum counts as a change to the functions that read it.',
       'A changed function that no known path runs is named, so you can check who uses it.',
-      'When calls that set up routes or middleware change, it names the actions to check.',
-      'A deleted file is not mapped, but the files that still import it are named.',
+      'Compares the paths with those at the base: routes, pages and commands that are gone are named,\n    and so are those a middleware was added to or taken from. Nothing is checked out.',
+      "When a setting or a package's middleware changes, it names the actions to check.",
       'A function whose exact copy in another file was left as it was is named, with the copy.',
       'Changed config files (package.json, YAML, .env) are listed, since the map does not cover them.',
       'The GitHub Action runs this on every pull request and keeps one comment up to date.',

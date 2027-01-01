@@ -1,5 +1,11 @@
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
+import {
+  aliasesByFiles,
+  describeMissingBase,
+  missingBase,
+  type OwnFiles,
+} from './written-configs.ts';
 
 const CONFIG_FILES = ['tsconfig.json', 'jsconfig.json'];
 
@@ -48,6 +54,27 @@ function aliasesIn(folder: string): ts.CompilerOptions | undefined {
     .find((options) => options && hasAliases(options));
 }
 
+/** Aliases worked out for a config whose base is not there, telling `warn` about it. */
+function aliasesWithoutBase(
+  folder: string,
+  own: OwnFiles,
+  warn: (file: string, message: string) => void,
+): ts.CompilerOptions | undefined {
+  for (const name of CONFIG_FILES) {
+    const file = ts.sys.resolvePath(join(folder, name)).replaceAll('\\', '/');
+    if (!ts.sys.fileExists(file)) continue;
+    const base = missingBase(file);
+    const aliases = base === undefined ? undefined : aliasesByFiles(folder, own);
+    if (base === undefined || !aliases) return undefined;
+    warn(relative(own.root, file).replaceAll('\\', '/'), describeMissingBase(base, aliases));
+    const paths = Object.fromEntries(
+      [...aliases].map(([alias, target]) => [`${alias}/*`, [`./${target}/*`]]),
+    );
+    return aliases.size > 0 ? { paths, pathsBasePath: dirname(file) } : undefined;
+  }
+  return undefined;
+}
+
 export interface Resolution {
   options: ts.CompilerOptions;
   cache: ts.ModuleResolutionCache;
@@ -61,6 +88,8 @@ export function resolutions(
   root: string,
   base: ts.CompilerOptions,
   host: ts.CompilerHost,
+  own: OwnFiles,
+  warn: (file: string, message: string) => void,
 ): (file: string) => Resolution {
   const make = (options: ts.CompilerOptions): Resolution => ({
     options,
@@ -72,10 +101,10 @@ export function resolutions(
     const known = byFolder.get(folder);
     if (known) return known;
     const above = dirname(folder);
-    const own = aliasesIn(folder);
+    const said = aliasesIn(folder) ?? aliasesWithoutBase(folder, own, warn);
     let found: Resolution;
-    if (own) {
-      const { paths, baseUrl, pathsBasePath } = own;
+    if (said) {
+      const { paths, baseUrl, pathsBasePath } = said;
       const { paths: _, baseUrl: __, pathsBasePath: ___, ...rest } = base;
       found = make({
         ...rest,

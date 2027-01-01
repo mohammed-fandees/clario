@@ -43,27 +43,29 @@ const shop = {
   'src/list.js': 'export function list(req, res) {\n  res.end();\n}\n',
 };
 
-const SETUP =
-  'What src/app.js sets up changed. Clario does not trace a route or middleware added or removed there to the actions it affects, so check GET /admin/users, GET /open.';
-
 describe('clario impact: what a file sets up', () => {
   it.each([
-    ['a middleware removed', "app.use('/admin', auth);\n", ''],
-    ['a middleware added', "app.get('/open'", "app.use('/open', auth);\napp.get('/open'"],
-    ['a handler swapped', "app.get('/admin/users', list);", "app.get('/admin/users', auth);"],
-    ['a path renamed', "app.get('/open'", "app.get('/public'"],
-  ])('says what to check for %s', async (_what, from, to) => {
+    ['a middleware removed', "app.use('/admin', auth);\n", '', 'GET /admin/users'],
+    [
+      'a middleware added',
+      "app.get('/open'",
+      "app.use('/open', auth);\napp.get('/open'",
+      'GET /open',
+    ],
+    [
+      'a handler swapped',
+      "app.get('/admin/users', list);",
+      "app.get('/admin/users', auth);",
+      'GET /admin/users',
+    ],
+    ['a path renamed', "app.get('/open'", "app.get('/public'", 'GET /public\nRemoved: GET /open'],
+  ])('tells %s by the action it affects', async (_what, from, to, actions) => {
     const dir = commit(shop);
     edit(dir, 'src/app.js', from, to);
     const text = await impact(dir);
-    expect(text).toContain(SETUP.replace('/open', to.includes('/public') ? '/public' : '/open'));
+    expect(text).toContain(`Actions: ${actions}\n`);
+    expect(text).not.toContain('sets up changed');
     expect(text).not.toContain('No known path runs the top-level code');
-  });
-
-  it('names only the actions that are left when a route is removed', async () => {
-    const dir = commit(shop);
-    edit(dir, 'src/app.js', "app.get('/open', (req, res) => {\n  res.end();\n});\n", '');
-    expect(await impact(dir)).toContain('so check GET /admin/users.\n');
   });
 
   it('stays quiet for an edit inside a handler, an import, or the layout of the code', async () => {
@@ -74,19 +76,16 @@ describe('clario impact: what a file sets up', () => {
     expect(await impact(dir)).not.toContain('sets up changed');
   });
 
-  it('says what to check when the file only mounts what others define', async () => {
-    const dir = commit({
-      'package.json': manifest,
-      'src/app.js':
-        "import express from 'express';\nimport { auth } from './auth.js';\nimport { users } from './users.js';\nconst app = express();\napp.use(auth);\napp.use('/users', users);\n",
-      'src/auth.js': shop['src/auth.js'],
-      'src/users.js':
-        "import { Router } from 'express';\nexport const users = Router();\nusers.get('/', (req, res) => res.end());\n",
-    });
-    edit(dir, 'src/app.js', 'app.use(auth);\n', '');
-    expect(await impact(dir)).toContain(
-      'What src/app.js sets up changed. Clario does not trace a route or middleware added or removed there to the actions it affects, so check what depends on it.',
-    );
+  it('says what to check when a setting changed, in the JSON and the comment too', async () => {
+    const dir = commit(shop);
+    edit(dir, 'src/app.js', "console.log('ready');", "app.set('trust proxy', 1);");
+    const note = (quote: string) =>
+      `What ${quote}src/app.js${quote} sets up changed in a way the paths do not show, such as a setting or a package's middleware, so check ${quote}GET /admin/users${quote}, ${quote}GET /open${quote}.`;
+    expect(await impact(dir)).toContain(note(''));
+    expect(await impact(dir, '--markdown')).toContain(note('`'));
+    expect(JSON.parse(await impact(dir, '--json')).setup).toEqual([
+      { file: 'src/app.js', actions: ['act:GET /admin/users', 'act:GET /open'] },
+    ]);
   });
 
   it('sees a route leave a chain that is kept in a variable', async () => {
@@ -96,18 +95,7 @@ describe('clario impact: what a file sets up', () => {
         "import { Hono } from 'hono';\nexport const app = new Hono()\n  .get('/a', (c) => c.text('a'))\n  .get('/b', (c) => c.text('b'));\n",
     });
     edit(dir, 'src/app.ts', "\n  .get('/b', (c) => c.text('b'))", '');
-    expect(await impact(dir)).toContain('so check GET /a.');
-  });
-
-  it('is in the JSON and the comment', async () => {
-    const dir = commit(shop);
-    edit(dir, 'src/app.js', "app.use('/admin', auth);\n", '');
-    expect(JSON.parse(await impact(dir, '--json')).setup).toEqual([
-      { file: 'src/app.js', actions: ['act:GET /admin/users', 'act:GET /open'] },
-    ]);
-    expect(await impact(dir, '--markdown')).toContain(
-      'What `src/app.js` sets up changed. Clario does not trace a route or middleware added or removed there to the actions it affects, so check `GET /admin/users`, `GET /open`.',
-    );
+    expect(await impact(dir)).toContain('Removed: GET /b\n');
   });
 });
 
@@ -116,11 +104,10 @@ describe('clario impact: deleted files', () => {
     const dir = commit(shop);
     rmSync(join(dir, 'src/auth.js'));
     const text = await impact(dir);
-    expect(text).toBe(
-      'No functions changed in the files that are left. src/auth.js is gone, but src/app.js still imports it.\n',
-    );
+    expect(text).toContain('Actions: GET /admin/users\n');
+    expect(text).toContain('src/auth.js is gone, but src/app.js still imports it.\n');
     expect(await impact(dir, '--markdown')).toContain(
-      'No functions changed in the files that are left. `src/auth.js` is gone, but `src/app.js` still imports it.',
+      '`src/auth.js` is gone, but `src/app.js` still imports it.',
     );
     expect(JSON.parse(await impact(dir, '--json')).stillImported).toEqual([
       { file: 'src/auth.js', by: ['src/app.js'] },
@@ -144,11 +131,11 @@ describe('clario impact: deleted files', () => {
     ]);
   });
 
-  it('asks to check when no import is left', async () => {
-    const dir = commit({ ...shop, 'src/job.js': 'export function job() {}\n' });
-    rmSync(join(dir, 'src/job.js'));
+  it('says what a deleted file without functions held', async () => {
+    const dir = commit({ ...shop, 'src/sizes.js': 'export const SIZES = [1, 2];\n' });
+    rmSync(join(dir, 'src/sizes.js'));
     expect(await impact(dir)).toBe(
-      'No functions changed in the files that are left. Check what used the deleted code.\n',
+      'No functions changed in the files that are left. Top-level code changed in src/sizes.js (SIZES), and no function in the map reads it.\n',
     );
   });
 });

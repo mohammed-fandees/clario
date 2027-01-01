@@ -14,7 +14,6 @@ const HEADING = '## Clario impact';
 
 // GitHub rejects a comment over 65,536 characters. These caps keep the worst case near 30,000.
 const MAX_ACTIONS = 50;
-const MAX_DELETED = 20;
 const MAX_NAME = 200;
 
 export interface ImpactComment {
@@ -22,6 +21,8 @@ export interface ImpactComment {
   files: number;
   changed: number;
   actions: readonly string[];
+  /** Names of the actions that are gone. */
+  removed?: readonly string[];
   /** For an action whose views hold the change, the views on the way to it. */
   within?: Readonly<Record<string, readonly string[]>>;
   deleted: readonly string[];
@@ -51,14 +52,6 @@ export const inViews = (
   quote: (text: string) => string = (text) => text,
 ): string => (trail && trail.length > 0 ? ` in ${quote(trail.join(' > '))}` : '');
 
-function deletedLine(deleted: readonly string[]): string {
-  const listed = deleted.slice(0, MAX_DELETED).map(code).join(', ');
-  const rest = deleted.length - MAX_DELETED;
-  const more = rest > 0 ? ` and ${plural(rest, 'more deleted file')}` : '';
-  const pronoun = deleted.length === 1 ? 'it' : 'them';
-  return `Couldn't map ${plural(deleted.length, 'deleted file')}: ${listed}${more}. Code that used ${pronoun} shows up only where it changed too.`;
-}
-
 /** A pull request comment: actions grouped under the feature they belong to. */
 export function renderImpactComment(input: ImpactComment): string {
   const { document, deleted, topLevel = [], setup = [] } = input;
@@ -70,7 +63,8 @@ export function renderImpactComment(input: ImpactComment): string {
     ...describeConfig(input.config ?? [], code),
   ];
 
-  if (input.changed === 0) {
+  const { removed = [] } = input;
+  if (input.changed === 0 && input.actions.length === 0 && removed.length === 0) {
     blocks.push(describeNoFunctions(deleted.length > 0, topLines));
   } else {
     blocks.push(
@@ -100,7 +94,14 @@ export function renderImpactComment(input: ImpactComment): string {
         `and ${plural(omitted.length, 'more action')} in ${plural(features.size, 'feature')}.`,
       );
     }
-    if (hit.length === 0) blocks.push('No known action runs the changed code.');
+    if (removed.length > 0) {
+      const shown = removed.slice(0, MAX_ACTIONS).map((name) => `- ${code(name)}`);
+      const rest = removed.length - shown.length;
+      const more = rest > 0 ? `\n\nand ${plural(rest, 'more removed action')}.` : '';
+      blocks.push(`**Removed**\n${shown.join('\n')}${more}`);
+    }
+    if (hit.length === 0 && removed.length === 0)
+      blocks.push('No known action runs the changed code.');
     blocks.push(
       ...describeUnmapped(
         withoutSetup(input.unmapped ?? [], setup),
@@ -115,6 +116,5 @@ export function renderImpactComment(input: ImpactComment): string {
     if (topLines.length > 0) blocks.push(topLines.join('\n'));
   }
 
-  if (deleted.length > 0) blocks.push(deletedLine(deleted));
   return `${IMPACT_MARKER}\n${blocks.join('\n\n')}\n`;
 }

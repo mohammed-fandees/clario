@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ChangedSpan, LanguageAdapter, SetupCall } from '@clario/core';
+import type { LanguageAdapter, SetupCall } from '@clario/core';
 import { type CgraphDocument, edgeBehavior } from '@clario/schema';
 import { escapeText } from './escape.ts';
 import { adapterOf, LANGUAGES } from './languages.ts';
@@ -14,40 +14,62 @@ export interface SetupChange {
   actions: string[];
 }
 
-/** The calls that are in one list and not in the other, however often each is made. */
-function differing(before: readonly SetupCall[], after: readonly SetupCall[]): SetupCall[] {
-  const left = [...after];
-  const gone = before.filter((call) => {
-    const at = left.findIndex(({ text }) => text === call.text);
+/** The calls of `calls` that `others` does not have, however often each is made. */
+function missingFrom(others: readonly SetupCall[], calls: readonly SetupCall[]): SetupCall[] {
+  const left = others.map(({ text }) => text);
+  return calls.filter(({ text }) => {
+    const at = left.indexOf(text);
     if (at >= 0) left.splice(at, 1);
     return at < 0;
   });
-  return [...gone, ...left];
+}
+
+/** `app.use(cors())`: a call inside the statement, after its start, that leads into a package. */
+function givesFromPackage(
+  doc: Pick<CgraphDocument, 'edges'>,
+  file: string,
+  { lines }: SetupCall,
+): boolean {
+  const inside = doc.edges.filter(
+    ({ from, at }) =>
+      from === `${file}#<module>` && at !== undefined && at[0] >= lines[0] && at[0] <= lines[1],
+  );
+  const columns = inside.flatMap(({ at }) => (at?.[0] === lines[0] ? [at[1]] : []));
+  const start = Math.min(...columns);
+  return inside.some(
+    ({ to, at }) => to.startsWith('pkg:') && !(at?.[0] === lines[0] && at[1] === start),
+  );
 }
 
 /**
- * Routes and middleware are wired by calls at the top of a file. Taking one out leaves nothing in
- * the map to point at, so the calls are compared with those at the base. A new file has no base:
- * all it sets up is in the map.
+ * Files whose top-level calls changed in a way the paths do not show. Routes and middleware of the
+ * project are told by comparing paths; `app.use(cors())` runs code of a package, and a setting runs
+ * none. A new file has no base: all it sets up is in the map.
  */
 export function setupChanges(
   root: string,
   doc: Pick<CgraphDocument, 'modules' | 'edges' | 'actions'>,
-  changes: readonly ChangedSpan[],
+  base: Pick<CgraphDocument, 'edges'>,
+  files: readonly string[],
   before: (file: string) => string | undefined,
+  isTraced: (file: string) => boolean,
   languages: readonly LanguageAdapter[] = LANGUAGES,
 ): SetupChange[] {
   const results: SetupChange[] = [];
-  for (const file of [...new Set(changes.map((change) => change.file))].sort()) {
+  for (const file of [...files].sort()) {
     const adapter = adapterOf(file, languages);
     if (!adapter || !doc.modules.some((module) => module.id === file)) continue;
     const old = before(file);
     if (old === undefined) continue;
-    const changed = differing(
-      adapter.setup(file, old),
-      adapter.setup(file, readFileSync(join(root, file), 'utf8')),
-    );
-    if (changed.length === 0) continue;
+    const was = adapter.setup(file, old);
+    const is = adapter.setup(file, readFileSync(join(root, file), 'utf8'));
+    const gone = missingFrom(is, was);
+    const written = missingFrom(was, is);
+    const changed = [...gone, ...written];
+    const usesPackage =
+      gone.some((call) => givesFromPackage(base, file, call)) ||
+      written.some((call) => givesFromPackage(doc, file, call));
+    if (changed.length === 0 || (isTraced(file) && !usesPackage)) continue;
 
     const handed = new Set(
       doc.edges.flatMap((edge) =>
@@ -80,6 +102,6 @@ export function describeSetup(
     const names = actions.map((id) => quote(doc.actions.find((a) => a.id === id)?.name ?? id));
     const more = names.length - MAX_LISTED;
     const listed = `${names.slice(0, MAX_LISTED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-    return `What ${quote(file)} sets up changed. Clario does not trace a route or middleware added or removed there to the actions it affects, so check ${listed || 'what depends on it'}.`;
+    return `What ${quote(file)} sets up changed in a way the paths do not show, such as a setting or a package's middleware, so check ${listed || 'what depends on it'}.`;
   });
 }

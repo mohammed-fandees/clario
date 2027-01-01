@@ -28,6 +28,7 @@ export function topLevelChanges(
   doc: Pick<CgraphDocument, 'modules' | 'nodes'>,
   changes: readonly ChangedSpan[],
   languages: readonly LanguageAdapter[] = LANGUAGES,
+  textOf: (file: string) => string | undefined = () => undefined,
 ): TopLevelChange[] {
   const results: TopLevelChange[] = [];
   const texts = new Map<string, string[]>();
@@ -35,7 +36,7 @@ export function topLevelChanges(
     let lines = texts.get(file);
     if (!lines) {
       try {
-        lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/);
+        lines = (textOf(file) ?? readFileSync(join(root, file), 'utf8')).split(/\r?\n/);
       } catch {
         lines = [];
       }
