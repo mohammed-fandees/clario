@@ -45,6 +45,9 @@ code.** It only reads it.
 
 ## What's new
 
+- **Fewer gaps, and plainer about the rest** (0.23.2 to 0.23.4). Calls on what a `Map`, a promise or a
+  ref holds, `await import()`, `next/dynamic`, Hono's `openapi` and nested Commander commands are
+  followed. `scan`, `query` and `impact` say when an answer may be incomplete.
 - **Functions out of hooks, contexts and stores** (0.23). `const { can } = useRole()`,
   `useAuth().logout()` and `useStore((s) => s.show)` lead to the function behind them.
 - **Shared components and wrapped functions** (0.22). `<Button />` on `forwardRef(…)` and
@@ -127,13 +130,15 @@ serves on `127.0.0.1` only, and only the files the map lists.
 
 ### Give your agent the map
 
-`clario context` prints a feature or an action in a few hundred tokens: where it starts, each call
-in order, and what it passes along. Give it any other function to see its callers, what it calls and
-which entry points reach it. Point your agent at it from `AGENTS.md` or `CLAUDE.md`:
+`clario context` prints one action, such as a route or a click: where it starts, each call in order,
+and what it passes along. Most take a few hundred tokens. A feature prints all of its actions: half
+take under a thousand, a big one can take tens of thousands. So run `clario context` on its own
+for the list, then ask for one action. Give it any other function to see its callers, what it calls
+and which entry points reach it. Point your agent at it from `AGENTS.md` or `CLAUDE.md`:
 
 ```md
-This project has a Clario map. Before changing a feature, run
-`npx clario context <feature>` to see its entry points and call paths.
+This project has a Clario map. Run `npx clario context` for its features and actions.
+Before changing one, run `npx clario context "<action>"` to see its call path.
 Run `npx clario scan` again after you change how code is wired together.
 ```
 
@@ -174,9 +179,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: mohammed-fandees/clario/action@<full sha> # clario@0.23.0
+      - uses: mohammed-fandees/clario/action@<full sha> # clario@0.23.4
         with:
-          version: 0.23.0
+          version: 0.23.4
 ```
 
 The full commit SHA of a [release](https://github.com/mohammed-fandees/clario/releases) pins the action,
