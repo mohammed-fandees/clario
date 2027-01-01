@@ -1,5 +1,11 @@
 # clario
 
+## 0.23.5
+
+### Patch Changes
+
+- a309efe: The README on npm says what `clario context` prints for an action and for a feature.
+
 ## 0.23.4
 
 ### Patch Changes
