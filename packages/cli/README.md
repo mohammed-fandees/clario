@@ -19,6 +19,9 @@ npx clario impact --base origin/main     # the actions and features a branch tou
 npx clario validate                      # check a .cgraph file against the format
 ```
 
+For an agent, ask for one action: most take a few hundred tokens. A feature prints all of its actions,
+and a big one can take tens of thousands.
+
 Needs Node 22 or newer. Works on JavaScript and TypeScript projects, and knows Express, Hono, Next.js,
 React, React Router, React Query and Commander.
 [What it reads in each](https://clario.fandees.tech/docs/frameworks/).
