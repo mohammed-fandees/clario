@@ -1,7 +1,7 @@
 import type { CallSite, ValueRef } from '@clario/core';
 import ts from 'typescript';
 import { calleeLabel, unwrap } from './extract.ts';
-import { loopRows } from './loops.ts';
+import { fromRow, loopRows } from './loops.ts';
 import type { Names } from './names.ts';
 import {
   alternatives,
@@ -44,7 +44,7 @@ export class Values {
     };
     this.sites.set(call, site);
     this.describing.add(site);
-    site.args = (call.arguments ?? []).map((arg) => this.valueOf(arg, owner, 0));
+    site.args = (call.arguments ?? []).map((arg) => this.argumentOf(arg, owner));
     if (ts.isPropertyAccessExpression(callee)) site.method = callee.name.text;
     const target = this.names.resolveCallee(callee, isNew, moduleId);
     if (target) {
@@ -64,7 +64,7 @@ export class Values {
   }
 
   /**
-   * A call made from a `forEach` over a literal list, with the callback's parameters replaced by
+   * A call made for each item of a literal list, with the names the loop gives an item replaced by
    * what each row holds: `routes.forEach(([method, path, handler]) => app[method](path, handler))`
    * is one `app.get(...)`-like fact per row. Detectors see them as separate calls.
    */
@@ -84,7 +84,7 @@ export class Values {
       let substituted = false;
       const pick = (expression: ts.Expression): ts.Expression => {
         const value = unwrap(expression);
-        const item = ts.isIdentifier(value) ? row.get(value.text) : undefined;
+        const item = fromRow(row, value);
         if (item) substituted = true;
         return item ?? value;
       };
@@ -101,6 +101,11 @@ export class Values {
       if (substituted) sites.push(site);
     }
     return sites;
+  }
+
+  /** `app.get('/a', ...guards, list)`: a list that is spread stands where its items go. */
+  private argumentOf(arg: ts.Expression, owner: string): ValueRef {
+    return this.valueOf(ts.isSpreadElement(arg) ? arg.expression : arg, owner, 0);
   }
 
   private valueOf(expression: ts.Expression, owner: string, depth: number): ValueRef {
@@ -138,8 +143,9 @@ export class Values {
       return {
         kind: 'function',
         node: fn,
-        ...(loads ? { loads } : {}),
+        ...(loads ?? {}),
         ...(given?.kind === 'function' ? { returns: given.node } : {}),
+        ...(given?.kind === 'object' ? { gives: given } : {}),
       };
     }
     const name = calleeName(value);
@@ -150,6 +156,8 @@ export class Values {
     if (external?.kind === 'external') {
       return { kind: 'package', target: `${external.module}#${external.path}` };
     }
+    const held = symbol && ts.isIdentifier(value) ? this.names.functionNamed(symbol) : null;
+    if (held) return { kind: 'function', node: held };
     return { kind: 'unknown', text: shorten(value.getText()) };
   }
 
@@ -173,17 +181,28 @@ export class Values {
 
   /**
    * The export `() => import('./page')` gives: the default one, or the one picked by
-   * `.then((m) => m.Page)` or `.then((m) => ({ default: m.Page }))`.
+   * `.then((m) => m.Page)` or `.then((m) => ({ default: m.Page }))`. Kept whole, the file as well.
    */
-  private loadedBy(value: ts.Expression, depth: number): ValueRef | null {
+  private loadedBy(
+    value: ts.Expression,
+    depth: number,
+  ): { loads?: ValueRef; file?: string } | null {
     if (depth >= MAX_BINDING_DEPTH || !ts.isArrowFunction(value)) return null;
     const found = importedBy(value);
     const file = found && this.names.checker.getSymbolAtLocation(found.specifier);
-    const symbol =
-      file && this.names.checker.getExportsOfModule(file).find((item) => item.name === found.name);
-    if (!symbol) return null;
+    if (!file) return null;
+    const source = file.valueDeclaration?.getSourceFile().fileName;
+    const id = source === undefined ? undefined : this.names.moduleOfFile.get(source);
+    const whole = found.name === 'default' && id !== undefined ? { file: id } : {};
+    const symbol = this.names.checker
+      .getExportsOfModule(file)
+      .find((item) => item.name === found.name);
+    if (!symbol) return whole;
     const node = this.names.functionOfSymbol(symbol, false);
-    return node ? { kind: 'function', node } : this.valueOfSymbol(symbol, depth + 1);
+    const loads: ValueRef | null = node
+      ? { kind: 'function', node }
+      : this.valueOfSymbol(symbol, depth + 1);
+    return loads ? { ...whole, loads } : whole;
   }
 
   private objectOf(value: ts.ObjectLiteralExpression, owner: string, depth: number): ValueRef {
@@ -198,8 +217,9 @@ export class Values {
         const symbol = this.names.checker.getShorthandAssignmentValueSymbol(property);
         const fn = symbol && this.names.functionOfSymbol(symbol, false);
         const named = symbol && this.valueOfSymbol(symbol, depth + 1);
-        props[name] = fn
-          ? { kind: 'function', node: fn }
+        const held = fn ?? (symbol && !named ? this.names.functionNamed(symbol) : null);
+        props[name] = held
+          ? { kind: 'function', node: held }
           : (named ?? { kind: 'unknown', text: name });
       } else {
         const node = this.names.declarations.get(property);

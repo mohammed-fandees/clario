@@ -93,6 +93,7 @@ export interface AnalysisResult {
   nodes: CgraphNode[];      // functions, plus external, dynamic and module-init nodes
   edges: EdgeDraft[];       // edges without ids
   calls: CallSite[];        // every call as a neutral fact, for plugins
+  exported?: Record<string, Record<string, string>>;  // the function behind each export, by module
   programs?: string[];      // files that are programs by their own account
   active?: string[];        // files that do something when they are loaded
 }
@@ -179,11 +180,11 @@ The work is split by question: `names.ts` says what a name stands for (a project
 | A call to something the project declares, whose code isn't found (`props.onSave()`) | the same, once per caller and callee | unknown |
 
 | `<Dialog title="x" />` where `Dialog` is a component of the project, function or class | `renders` from the component that wrote it, with the props as arguments. Elements (`<div>`) and components of packages give none | certain |
-| `<Dialog onSave={save} />`, `<button onClick={save}>`, both sides of `ready ? save : undefined` | `invokes` from the component that wrote it to `save` | likely; guess inside an object, or when the component isn't seen using the prop |
+| `<Dialog onSave={save} />`, `<button onClick={save}>`, `<Query>{(data) => …}</Query>`, both sides of `ready ? save : undefined` | `invokes` from the component that wrote it to `save` | likely; guess inside an object, or when the component isn't seen using the prop |
 
 A function given as a prop belongs to the component that wrote the element, not to the one that calls `onSave()`. A shared dialog would otherwise lead every screen that uses it to the handlers of all the others. In the dialog itself the call is not counted as unknown, as long as some element gives the prop.
 
-Every edge carries its call site in `at` and, for calls, the argument text (40 chars at most) mapped to the callee's parameter names (rest parameters included). Top-level code calls from a `<module>` node (`module-init`), added only for modules whose top level calls something. Globals, built-in methods and values of unknown type produce no edge, and neither does a call to a plain parameter: the callers that pass a function account for it. A call inside `list.forEach(([a, b]) => …)` or `list.forEach(({ a, b }) => …)`, where `list` is an array literal or a variable initialized to one (at most 200 rows), also yields one call fact per row with the parameters replaced by the row's values, so `routes.forEach(([method, path, handler]) => app[method](path, handler))` registers every route in the list. Any other list gives no extra facts.
+Every edge carries its call site in `at` and, for calls, the argument text (40 chars at most) mapped to the callee's parameter names (rest parameters included). Top-level code calls from a `<module>` node (`module-init`), added only for modules whose top level calls something. Globals, built-in methods and values of unknown type produce no edge, and neither does a call to a plain parameter: the callers that pass a function account for it. A call inside `list.forEach(([a, b]) => …)`, `list.forEach(({ a, b }) => …)`, `list.forEach((row) => …)` or a `for…of` with the same names, where `list` is an array literal or a variable initialized to one (at most 200 rows), also yields one call fact per row with the names, and `row.a` of a whole row, replaced by the row's values, so `routes.forEach(([method, path, handler]) => app[method](path, handler))` registers every route in the list. Any other list gives no extra facts.
 
 ### 4.3 Module resolution
 Implemented in `@clario/lang-js` (`resolveModules`); `packages/lang-js/tests/resolve.test.ts` is the specification.
@@ -235,7 +236,7 @@ Plugins never see syntax. Each adapter also returns `calls`: every call site as 
   - `list`: an array literal, with its items.
   - `object`: an object literal, by property. The props of an element hold what stands inside it as `children`.
   - `parameter`: what the function around the call is given, by function and position.
-  - `function` (with `loads` when all it does is import a file: the export it gives; and `returns` for the function an inline one gives back), `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
+  - `function` (with `loads` when all it does is import a file: the export it gives, and `file` for the file itself when it is kept whole; `returns` for the function an inline one gives back, `gives` for the object), `string` or `unknown`. Strings built from constants are worked out; a part known only at runtime stays as written (`${config.prefix}/users`).
 - `element`: set for markup, which is a call with one `object` of props.
 - `callable`: the value behind what is called or rendered, when its name leads to no function (`const Page = memo(View)`).
 - `written`: the props of an element as written, for the edge a plugin draws.
@@ -250,12 +251,12 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 | `events` | always | no entries; the `event` edges between `emit` and `on` (4.2) | — |
 | `node-bin` | `package.json` has `bin` | each bin file's `<module>` node; for a bin that only imports (`import ./server.js`), the `<module>` node of the nearest imported project file that has one | `bin`, `command` |
 | `express` | a file imports `express` | `app.METHOD(path, ...handlers)`, `router.route(path).METHOD(...)`, chained or not; prefixes from `use(prefix, router)`, nested and repeated mounts included; the handler is the last function argument, and what runs before it goes in `before` (see below) | `http`, `method`, `path`; for an error handler `event` with `event: "error"` |
-| `hono` | a file imports `hono` or `@hono/zod-openapi` | `app.METHOD(path, ...handlers)` and `app.on(methods, paths, ...handlers)`, chained or not, under the paths of `route(path, app)` and `basePath(path)`. The pattern of a parameter is left out of the name: `/items/:id{[0-9]+}` is `/items/:id`. `notFound` is `ALL /*` | `http`, `method`, `path`; for `onError` `event` with `event: "error"` |
-| `commander` | a file imports `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()` | `cli`, `command` |
-| `react` | a file imports `react` or `react-dom` | where an app is mounted, and the events that do something (see below) | `ui`, for an event with `event` |
+| `hono` | a file imports `hono` or `@hono/zod-openapi` | `app.METHOD(path, ...handlers)` and `app.on(methods, paths, ...handlers)`, chained or not, under the paths of `route(path, app)` and `basePath(path)`. The pattern of a parameter is left out of the name: `/items/:id{[0-9]+}` is `/items/:id`. `app.openapi(createRoute({ method, path, middleware }), handler)` with `{id}` as `:id`, and the handlers of `createHandlers(…)`. `notFound` is `ALL /*` | `http`, `method`, `path`; for `onError` `event` with `event: "error"` |
+| `commander` | a file imports `commander` | `.command('add <x>')…action(handler)` on `program` or a `new Command()`. A command of a command goes by both names, `db push`, also when it is made apart and given to `addCommand` | `cli`, `command` |
+| `react` | a file imports `react`, `react-dom` or `next` | where an app is mounted, and the events that do something (see below) | `ui`, for an event with `event` |
 | `react-router` | a file imports `react-router` or `react-router-dom` | a page per route, from route objects and `<Route>` elements, and each layout | `ui`, for a page with `path` |
 | `react-query` | a file imports `@tanstack/react-query` or `react-query` | no entries; what a mutation runs where `mutate` or `mutateAsync` is called on it (see below) | — |
-| `next` | a file imports `next` | from where a file is, in the `app` or `pages` folder of a package that uses Next.js: a page per `page` file with its layouts in `before`, each method a `route` file exports, `error`, `not-found` and `loading` files, each layout, and the middleware. In `pages`: each page behind `_app` and `getServerSideProps`, and `api` files. `[id]` is `:id`, `[...slug]` is `:slug*`, and groups `(shop)` and slots `@side` are left out of the address. `generateMetadata` and the like go in `also` | `ui` with `path`; `http`, `method`, `path`; `event` for errors and the middleware |
+| `next` | a file imports `next` | from where a file is, in the `app` or `pages` folder of a package that uses Next.js: a page per `page` file with its layouts in `before`, each method a `route` file exports, also from another file or under a new name, `error`, `not-found` and `loading` files, each layout, and the middleware. In `pages`: each page behind `_app` and `getServerSideProps`, and `api` files. `[id]` is `:id`, `[...slug]` is `:slug*`, and groups `(shop)` and slots `@side` are left out of the address. `generateMetadata` and the like go in `also` | `ui` with `path`; `http`, `method`, `path`; `event` for errors and the middleware |
 | `script` | always, before `fallback` | the `<module>` node of each file that is a program by its own account: it starts with a shebang, or tests whether it is the main module (`require.main === module`, `import.meta.main`, `import.meta.url` against `process.argv`). The adapter reports these as `programs` | `bin`, `command` = the file name without extension |
 | `start` | always, before `fallback` | the `<module>` node of each file that does something when it is loaded, that no scanned file imports, and that leads to functions nothing found before it does. So a project whose framework no plugin knows still has paths. The adapter reports such files as `active`: a call made for its effect at the top level (`render(…)`, `Deno.serve(…)`, `process.exitCode = await main()`), or a made thing or handlers as the default export (`export default app`, `export default { fetch }`). A constant made by a call (`const Tabs = forwardRef(…)`) is not one. An `index` or `main` is named with its folder: `send-notification/index` | `bin` |
 | `fallback` | always, last | exported functions and methods with no caller in the project, not already found; a guess that top-level code runs one is not a caller | `export` |
@@ -268,7 +269,7 @@ So `users.get('/', list)` on `const users = express.Router()` reads as "a `get` 
 
 A function with four parameters given to `use` is an error handler and gets an action of its own, `on error`. Any other function given to `use` that no route comes after answers requests itself (a 404 page, a GraphQL endpoint) and becomes `ALL <path>`. A path nobody can tell is shown as written.
 
-**React.** `createRoot(…).render()`, `hydrateRoot` and `ReactDOM.render` give `App start`. Components behind `memo`, `forwardRef` and `lazy(() => import('./page'))` are rendered like any other. A `useCallback` function runs where it is called or handed over; the guess that the component runs it is taken back, except in a hook, which may return it to code nobody can tell. What `useEffect` is given back is run by the effect, to clean up.
+**React.** `createRoot(…).render()`, `hydrateRoot` and `ReactDOM.render` give `App start`. Components behind `memo`, `forwardRef`, `lazy(() => import('./page'))` and `dynamic` of Next.js are rendered like any other. A `useCallback` function runs where it is called or handed over; the guess that the component runs it is taken back, except in a hook, which may return it to code nobody can tell. What `useEffect` is given back is run by the effect, to clean up.
 
 A function given as a prop is linked with `invokes` from the component that writes it, and `via` names the prop, so a step reads "run by onClick" and not as if rendering ran it.
 
@@ -278,7 +279,7 @@ A function given to an `on…` prop is an action, named by its component, the ev
 
 Calls at one place are ordered by turn: the call itself, what it was given to run, and what runs once it settles.
 
-**React Router.** `createBrowserRouter([…])` and its kin, `useRoutes`, `<Routes>` and `createRoutesFromElements` give a page per route, named by its whole path. The page is the innermost component of the route's element, also through `lazy`; the layouts and guards around it go in `before`, as middleware does. A layout (the element of a route with children) has an action of its own, `RootLayout · layout`. Redirects have no component, so they are left out.
+**React Router.** `createBrowserRouter([…])` and its kin, `useRoutes`, `<Routes>` and `createRoutesFromElements` give a page per route, named by its whole path. The page is the innermost component of the route's element, also through `lazy`, where a file kept whole gives its export `Component`; the layouts and guards around it go in `before`, as middleware does. A layout (the element of a route with children) has an action of its own, `RootLayout · layout`. Redirects have no component, so they are left out.
 
 Plugins run in that order, and each sees what earlier ones found. Later: `fastify`, `koa`, `nestjs` and `yargs`.
 

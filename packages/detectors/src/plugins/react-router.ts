@@ -1,4 +1,4 @@
-import type { CallSite, DetectedEntry, Plugin, ValueRef } from '@clario/core';
+import type { CallSite, DetectedEntry, DetectInput, Plugin, ValueRef } from '@clario/core';
 import { componentOf, propsOf } from '../facts/components.ts';
 import { joinPath } from '../facts/paths.ts';
 import { creatingCall, settle } from '../facts/values.ts';
@@ -36,7 +36,8 @@ interface Around {
 export const reactRouter: Plugin = {
   id: 'react-router',
   packages: PACKAGES,
-  detect({ calls }) {
+  detect({ calls, exported = {} }) {
+    const drawnBy = (route: Readonly<Record<string, ValueRef>>) => componentsOf(route, exported);
     const entries: DetectedEntry[] = [];
     const seen = new Set<string>();
     const layouts = new Set<string>();
@@ -101,12 +102,19 @@ function listOf(ref: ValueRef, depth = 0): Readonly<Record<string, ValueRef>>[] 
 }
 
 /** The project components a route draws, from the outside in. */
-function drawnBy(route: Readonly<Record<string, ValueRef>>): string[] {
+function componentsOf(
+  route: Readonly<Record<string, ValueRef>>,
+  exported: NonNullable<DetectInput['exported']>,
+): string[] {
   const named = componentOf(route.Component ?? route.component);
   if (named !== undefined) return [named];
   const lazy = settle(route.lazy);
-  if (lazy?.kind === 'function' && lazy.loads) {
-    const loaded = componentOf(lazy.loads);
+  if (lazy?.kind === 'function') {
+    const given = settle(lazy.gives);
+    // A whole file is read by the names of a route: what it draws is its export `Component`.
+    const loaded =
+      (lazy.file === undefined ? undefined : exported[lazy.file]?.Component) ??
+      componentOf(given?.kind === 'object' ? given.props.Component : lazy.loads);
     return loaded === undefined ? [] : [loaded];
   }
   return nestedIn(route.element ?? route.render);

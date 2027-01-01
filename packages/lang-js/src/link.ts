@@ -16,7 +16,7 @@ import { layout } from './layout.ts';
 import { isElement, Markup } from './markup.ts';
 import { Names, type Target } from './names.ts';
 import { isActive, isProgram } from './programs.ts';
-import { createProject } from './project.ts';
+import { createProject, type Project } from './project.ts';
 import { moduleLinks } from './resolve.ts';
 import { topLevelSetup } from './setup.ts';
 import {
@@ -85,9 +85,24 @@ export function analyzeProject(input: ProjectInput): AnalysisResult {
     nodes: [...nodes, ...linked.nodes],
     edges: linked.edges,
     calls: linked.calls,
+    exported: exportedFunctions(project, linker.names),
     programs: project.ids.filter((id) => isProgram(project.sourceFile(id))),
     active: project.ids.filter((id) => isActive(project.sourceFile(id))),
   };
+}
+
+function exportedFunctions(project: Project, names: Names): Record<string, Record<string, string>> {
+  const found: Record<string, Record<string, string>> = {};
+  for (const id of project.ids) {
+    const module = names.checker.getSymbolAtLocation(project.sourceFile(id));
+    if (!module) continue;
+    const functions = names.checker.getExportsOfModule(module).flatMap((symbol) => {
+      const node = names.functionNamed(symbol);
+      return node ? [[symbol.name, node] as const] : [];
+    });
+    if (functions.length > 0) found[id] = Object.fromEntries(functions);
+  }
+  return found;
 }
 
 export const jsAdapter: LanguageAdapter = {
@@ -111,7 +126,7 @@ class Linker {
   private readonly markup: Markup;
 
   constructor(
-    private readonly names: Names,
+    readonly names: Names,
     nodes: readonly CgraphNode[],
   ) {
     this.nodesById = new Map(nodes.map((node) => [node.id, node]));

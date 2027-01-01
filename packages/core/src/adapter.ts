@@ -42,9 +42,17 @@ export type ValueRef =
   | { kind: 'call'; site: CallSite }
   /**
    * `loads` is set when all it does is import a file: the export it gives, `() => import('./page')`.
-   * `returns` is the function an inline one gives back.
+   * `file` is that file, for a library that reads exports of it by name.
+   * `returns` is the function an inline one gives back, and `gives` the object.
    */
-  | { kind: 'function'; node: string; loads?: ValueRef; returns?: string }
+  | {
+      kind: 'function';
+      node: string;
+      loads?: ValueRef;
+      file?: string;
+      returns?: string;
+      gives?: ValueRef;
+    }
   /** A constant string. Parts only known at runtime stay as written: `${config.prefix}/users`. */
   | { kind: 'string'; value: string }
   | { kind: 'list'; items: ValueRef[] }
@@ -100,6 +108,8 @@ export interface AnalysisResult {
   nodes: CgraphNode[];
   edges: EdgeDraft[];
   calls: CallSite[];
+  /** The function behind each export that has one, by module: also one another file defines. */
+  exported?: Record<string, Record<string, string>>;
   /** Modules that run as a program when started directly (a shebang, or a main-module check). */
   programs?: string[];
   /** Modules that do something when they are loaded, besides declaring things. */

@@ -1,4 +1,4 @@
-import type { DetectedEntry, Graph, Plugin } from '@clario/core';
+import type { DetectedEntry, DetectInput, Graph, Plugin } from '@clario/core';
 import type { CgraphNode } from '@clario/schema';
 import { joinPath } from '../facts/paths.ts';
 
@@ -29,8 +29,8 @@ interface RoutedFile {
 export const next: Plugin = {
   id: 'next',
   packages: ['next'],
-  detect({ graph }) {
-    const find = finder(graph);
+  detect({ graph, exported = {} }) {
+    const find = finder(graph, exported);
     const users = graph.modules
       .filter((module) => module.imports.some((item) => item.from === 'pkg:next'))
       .map((module) => module.id);
@@ -151,7 +151,7 @@ function addressOf(parts: readonly string[]): string {
 }
 
 /** Looks up the functions of a file by the part they play in it. */
-function finder(graph: Graph) {
+function finder(graph: Graph, exported: NonNullable<DetectInput['exported']>) {
   const modules = new Map(graph.modules.map((module) => [module.id, module]));
   const tops = new Map<string, CgraphNode[]>();
   for (const node of graph.nodes) {
@@ -161,7 +161,12 @@ function finder(graph: Graph) {
     tops.set(node.module, [...(tops.get(node.module) ?? []), node]);
   }
   const named = (module: string, names: readonly string[]): string[] =>
-    names.flatMap((name) => tops.get(module)?.find((node) => symbolOf(node.id) === name)?.id ?? []);
+    names.flatMap(
+      (name) =>
+        tops.get(module)?.find((node) => symbolOf(node.id) === name)?.id ??
+        exported[module]?.[name] ??
+        [],
+    );
 
   /** The default export: by that name, else the exported function that is no helper of the page. */
   const main = (module: string, seen: ReadonlySet<string> = new Set()): string | undefined => {

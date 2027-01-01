@@ -80,6 +80,20 @@ export class Markup {
         }
       }
     }
+    for (const child of childFunctions(element)) {
+      if (component) this.supplied.add(keyOf(component, 'children'));
+      for (const { id: node, at: where, nested } of this.functionsIn(child, sourceFile)) {
+        this.given.push({
+          owner: owner(),
+          node,
+          at: where,
+          nested,
+          component,
+          prop: 'children',
+          site,
+        });
+      }
+    }
     if (args.length > 0) site.written = args;
     if (component) {
       this.addEdge({
@@ -131,6 +145,17 @@ export class Markup {
     if (found) this.used.add(keyOf(found.component, found.prop));
     return found;
   }
+}
+
+/** What stands between the tags in braces and can be a function: `<Query>{(data) => …}</Query>`. */
+function childFunctions(element: Element): ts.Expression[] {
+  const whole = element.parent;
+  if (!ts.isJsxOpeningElement(element) || !ts.isJsxElement(whole)) return [];
+  return whole.children
+    .flatMap((child) =>
+      ts.isJsxExpression(child) && child.expression ? alternatives(child.expression) : [],
+    )
+    .filter((part) => !ts.isCallExpression(part));
 }
 
 /** The expression of `onSave={save}`; undefined for `title="Edit"`, `disabled` and markup. */

@@ -48,6 +48,11 @@ export class Members {
     return this.functionOf(callee, new Trail());
   }
 
+  /** The function a name stands for, when its declaration alone does not say. */
+  functionNamed(symbol: ts.Symbol): string | null {
+    return this.functionOfSymbol(this.resolved(symbol), new Trail());
+  }
+
   private functionOf(expression: ts.Expression, trail: Trail): string | null {
     const value = unwrap(expression);
     const direct = this.project.declarations.get(value);
