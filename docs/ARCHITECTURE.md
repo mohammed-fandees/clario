@@ -158,6 +158,10 @@ The work is split by question: `names.ts` says what a name stands for (a project
 |---|---|---|
 | `add(x)`, `this.reset()`, `api.ping()`, `Clock.now()` | `call` to the declaration the checker finds, through imports, `require`, re-exports and object shorthand | certain |
 | `store.save()` with the receiver type inferred | `call` | likely in JavaScript, certain in TypeScript (declared types) |
+| `all.get(id)?.save()`, `for (const one of all) one.save()`, `(await load()).save()`, `ref.current.save()`: what a built-in type, a ref, state or a context holds | `call` to the method of the type it holds | certain in TypeScript |
+| `const m = await import('./file')` and `m.save()`, also taken apart or in `.then((m) => m.save())` | `call` to the export | certain or likely |
+| `save.call(self, a)`, `save.apply(self, list)`, `save.bind(self)(a)` | `call` to `save`, with the arguments it gets; none for `apply` | as for `save()` |
+| `` sql`select 1` `` where `sql` is the project's own | `call` to `sql`, without arguments | certain |
 | `new Store()` | `new` to `Store.constructor`; no edge when the class has none | certain |
 | `(() => { … })()` | `call` from the code around it | certain |
 | `await x()` | `await: true` on the edge (drives step ordering) | — |
@@ -184,7 +188,7 @@ Every edge carries its call site in `at` and, for calls, the argument text (40 c
 ### 4.3 Module resolution
 Implemented in `@clario/lang-js` (`resolveModules`); `packages/lang-js/tests/resolve.test.ts` is the specification.
 
-One TypeScript program per project, with the project's own `tsconfig.json` or `jsconfig.json` on top of `moduleResolution: "bundler"`. Aliases (`paths`, `baseUrl`) come from the config nearest to each file that has any, also when it only refers to the one that does (`tsconfig.app.json`), so every app of a monorepo keeps its own `@/`. That covers ESM, CommonJS `require`, `exports` maps, `paths` aliases, index files and extension probing. The program loads only the scanned files (`noResolve`, no lib or `@types`), so large `node_modules` trees cost nothing.
+One TypeScript program per project, with the project's own `tsconfig.json` or `jsconfig.json` on top of `moduleResolution: "bundler"`. Aliases (`paths`, `baseUrl`) come from the config nearest to each file that has any, also when it only refers to the one that does (`tsconfig.app.json`), so every app of a monorepo keeps its own `@/`. That covers ESM, CommonJS `require`, `exports` maps, `paths` aliases, index files and extension probing. The program loads only the scanned files and the types of the language itself (`noResolve`, no `@types`), so large `node_modules` trees cost nothing, and the map is the same whether packages are installed or not. The language's types come with TypeScript (`lib.esnext`, without the DOM) and say what a list, a `Map`, a `Promise` or an `import()` gives back, which is what a call on it needs. `packages/lang-js/src/react-types.ts` holds the few declarations of React that say the same of refs, state and contexts.
 
 Each import specifier resolves in this order:
 

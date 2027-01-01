@@ -157,7 +157,7 @@ describe('clario impact: functions no call was found to', () => {
   const engine = {
     'package.json': '{"name":"voice"}',
     'src/main.js':
-      "export async function start() {\n  const m = await import('./engine.js');\n  m.retry();\n}\n",
+      "import * as engine from './engine.js';\nexport function start(name) {\n  engine[name]();\n}\n",
     'src/engine.js': 'export function retry() {\n  return 1;\n}\n',
   };
 
