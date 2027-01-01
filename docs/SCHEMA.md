@@ -147,4 +147,4 @@ Type-only imports and exports are left out: they don't exist at runtime. `module
 
 ## Size
 
-A TypeScript monorepo of 136,000 lines gives a map of about 15 MB, most of it the graph layer. Agents should not read a file like that: `clario context` and `clario query` print the part one question needs. A big map is no reason to shrink the format.
+A TypeScript monorepo of 110,000 lines gives a map of about 16 MB, and a denser one of 154,000 lines about 56 MB, most of it the graph layer. Agents should not read a file like that: `clario context` and `clario query` print the part one question needs. A big map is no reason to shrink the format.

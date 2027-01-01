@@ -332,7 +332,7 @@ The map records, per call edge, the **argument expressions** (truncated) and map
 
 **Version note (checked 2026-12-08):** `typescript@7` (native Go compiler) is the npm `latest` and the repo uses it for type-checking, but its programmatic API is still published only under `typescript/unstable/*`. `@clario/lang-js` therefore depends on `typescript@6` (the last JS-based release, stable Compiler API) as a regular dependency. The adapter boundary keeps the later move to the TS 7 API a contained change once it is stable.
 
-One `ts.Program` covers the whole project, with the `paths` of each app's own tsconfig. A monorepo of 136,000 lines scans in about 15 seconds. If that stops being enough, the next steps are a cache per file by content hash and worker threads.
+One `ts.Program` covers the whole project, with the `paths` of each app's own tsconfig. A monorepo of 110,000 lines scans in about 15 seconds on a laptop, and one of 154,000 in just under 30. If that stops being enough, the next steps are a cache per file by content hash and worker threads.
 
 ### 5.2 Graph rendering — decision
 
@@ -436,7 +436,7 @@ Help is built in `packages/cli/src/help.ts` on top of citty's usage: `clario -h`
 - `/api/open` accepts JSON only, refuses a body over 4 KB with 413 (counting bytes as they arrive, so a request that does not declare its length is cut off too), passes the real path to the editor as one argument with `shell: false` (on Windows it finds `Code.exe` behind `code.cmd`, since only a shell can start a `.cmd`), and never reports the editor's error text to the browser.
 - The server reads the map on every request, so `clario scan` in another terminal shows up in the open page. Nothing in it runs the analyzed code.
 
-Agents should call `clario context` / `clario query` rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small.
+Agents should call `clario context` / `clario query` rather than read a whole `.cgraph` file. On a large repo the full file will exceed any sensible token budget; targeted queries keep context small. On eight real projects half of the actions took under 250 tokens and nine in ten under 1,400, by the rule of four characters to a token. A feature holds all of its actions: half took under 1,000, the biggest 26,000.
 
 ---
 
