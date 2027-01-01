@@ -136,6 +136,7 @@ class Linker {
       this.values,
       (expression, sourceFile) => this.functionsIn(expression, sourceFile),
       (edge) => this.addEdge(edge),
+      (from, at, via) => this.addDynamic(from, from.slice(0, from.indexOf('#')), at, via),
     );
   }
 
@@ -146,6 +147,13 @@ class Linker {
       const current = declared ? () => declared : owner;
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
         this.linkCall(node, sourceFile, id, current);
+      } else if (ts.isPropertyAccessExpression(node)) {
+        for (const target of this.names.accessors(node, id)) {
+          if (target.kind !== 'project') continue;
+          const at = position(sourceFile, node.name);
+          const { id: to, confidence } = target;
+          this.addEdge({ from: current(), to, kind: 'call', at, confidence });
+        }
       } else if (ts.isTaggedTemplateExpression(node)) {
         this.linkTemplate(node, sourceFile, id, current);
       } else if (isElement(node)) {
@@ -230,8 +238,14 @@ class Linker {
     }
 
     const target = this.names.resolveCallee(callee, ts.isNewExpression(call), moduleId);
+    const replaced: Target[] =
+      target?.kind === 'project'
+        ? this.names
+            .replacements(callee)
+            .map((other) => ({ kind: 'project', id: other, confidence: 'guess' }))
+        : [];
     const reached = target
-      ? [target]
+      ? [target, ...replaced]
       : this.names.indirectTargets(callee, ts.isNewExpression(call));
     for (const item of reached) {
       const to = item.kind === 'project' ? item.id : this.external(item);

@@ -161,6 +161,13 @@ The work is split by question: `names.ts` says what a name stands for (a project
 | `store.save()` with the receiver type inferred | `call` | likely in JavaScript, certain in TypeScript (declared types) |
 | `all.get(id)?.save()`, `for (const one of all) one.save()`, `(await load()).save()`, `ref.current.save()`: what a built-in type, a ref, state or a context holds | `call` to the method of the type it holds | certain in TypeScript |
 | `const m = await import('./file')` and `m.save()`, also taken apart or in `.then((m) => m.save())` | `call` to the export | certain or likely |
+| `(ready ? save : skip)()`, also through `const run = ready ? save : skip`; `<Shown />` the same way | `call` or `renders` to each side that is a function of the project | likely for one, guess for several |
+| `<Shown />` on `const Shown = Page`, or on what a wrapper of the project or of a package makes of it | `renders` to the component | certain for a package's wrapper, else likely |
+| `make(1)(2)` | `call` to `make`, and to the function it gives back | certain, likely |
+| `later()` on `const later = debounce(save)`, where `debounce` is from a package | `call` to `save` | likely |
+| `user.name` and `user.name = x` on a getter and a setter | `call` to the accessor | certain in TypeScript, likely in JavaScript |
+| `one.step()` where classes below the type of `one` replace `step` | `call` to the method of the type, and to each replacement. None for an object seen being made, `new Base().step()`, or for `super.step()` | certain, guess |
+| `const Shown = PAGES[kind]` and `<Shown />`, or a component out of a list | `dynamic` to `<dynamic>`, when the components are the project's own | unknown |
 | `save.call(self, a)`, `save.apply(self, list)`, `save.bind(self)(a)` | `call` to `save`, with the arguments it gets; none for `apply` | as for `save()` |
 | `` sql`select 1` `` where `sql` is the project's own | `call` to `sql`, without arguments | certain |
 | `new Store()` | `new` to `Store.constructor`; no edge when the class has none | certain |

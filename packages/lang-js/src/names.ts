@@ -6,6 +6,7 @@ import { languageOf } from './languages.ts';
 import { MAKERS, Members } from './members.ts';
 import type { Project } from './project.ts';
 import {
+  alternatives,
   calleeName,
   ENDERS,
   importOrigin,
@@ -34,13 +35,18 @@ export class Names {
   private readonly packages = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
   private readonly implementations: Implementations;
   private readonly members: Members;
+  /** Names some getter or setter of the project has; few property reads need a closer look. */
+  private readonly accessorNames = new Set<string>();
 
   constructor(
     private readonly project: Project,
     readonly declarations: ReadonlyMap<ts.Node, string>,
   ) {
     this.checker = project.checker;
-    for (const [declaration, id] of declarations) this.declarationsById.set(id, declaration);
+    for (const [declaration, id] of declarations) {
+      this.declarationsById.set(id, declaration);
+      if (ts.isAccessor(declaration)) this.accessorNames.add(declaration.name.getText());
+    }
     for (const id of project.ids) this.moduleOfFile.set(project.sourceFile(id).fileName, id);
     const files = () => project.ids.map((id) => project.sourceFile(id));
     this.implementations = new Implementations(this.checker, files);
@@ -84,7 +90,8 @@ export class Names {
   /**
    * The function behind a name that was given to a wrapper from a package: `load` for
    * `const getUser = cache(load)` written in place. A wrapper of the project is followed through
-   * its own code instead, and a function that only imports a file is what `lazy` waits for.
+   * its own code instead, and a function that only imports a file is what `lazy` waits for. One
+   * given by its name counts as well: `const later = debounce(save)`, `const Page = observer(View)`.
    */
   private keptFunction(symbol: ts.Symbol): { id: string; wrapper: string } | null {
     const resolved =
@@ -100,8 +107,11 @@ export class Names {
     if (!name || this.externalTarget(wrapper)?.kind !== 'external') return null;
     const file = declaration.getSourceFile();
     const fn = wrappedFunction(value, this.packagesOf(file))?.fn;
-    const id = fn && !loadsOnly(fn) ? this.declarations.get(fn) : undefined;
-    return id === undefined ? null : { id, wrapper: name.getText(file) };
+    const [first] = value.arguments;
+    const id = fn
+      ? !loadsOnly(fn) && this.declarations.get(fn)
+      : first && this.functionTarget(first);
+    return id ? { id, wrapper: name.getText(file) } : null;
   }
 
   /**
@@ -109,7 +119,11 @@ export class Names {
    * the one held by the object it is taken from, the classes that implement a declared method, or the package that made the object.
    */
   indirectTargets(callee: ts.Expression, isNew: boolean): Target[] {
-    if (isNew || !calleeName(callee)) return [];
+    if (isNew) return [];
+    const picked = this.choices(callee, (part) => this.functionTarget(part));
+    if (picked.length > 0) return oneOf(picked);
+    const isResult = ts.isCallExpression(callee);
+    if (!calleeName(callee) && !isResult) return [];
     const declared = this.checker
       .getTypeAtLocation(callee)
       .getCallSignatures()
@@ -118,6 +132,8 @@ export class Names {
       const id = this.declarations.get(declaration);
       if (id) return [{ kind: 'project', id, confidence: 'likely' }];
     }
+    // What a package gives back is its own, whatever function it was given.
+    if (isResult) return [];
     const held = this.members.functionBehind(callee);
     if (held) return [{ kind: 'project', id: held, confidence: 'likely' }];
     const name = calleeName(callee);
@@ -129,12 +145,71 @@ export class Names {
           .flatMap((item) => this.functionOfDeclaration(item, false) ?? []),
       ),
     );
-    if (ids.size > 0) {
-      const confidence = ids.size === 1 ? 'likely' : 'guess';
-      return [...ids].map((id) => ({ kind: 'project', id, confidence }));
-    }
+    if (ids.size > 0) return oneOf([...ids]);
     const made = this.instanceTarget(callee);
     return made ? [made] : [];
+  }
+
+  /**
+   * The functions behind `(ready ? save : skip)()`, also when the choice is kept in a variable.
+   * Empty when nothing is chosen between.
+   */
+  private choices(
+    expression: ts.Expression,
+    find: (part: ts.Expression) => string | null,
+  ): string[] {
+    const kept = ts.isIdentifier(expression)
+      ? this.checker.getSymbolAtLocation(expression)?.valueDeclaration
+      : undefined;
+    const value =
+      kept && ts.isVariableDeclaration(kept) && ts.isIdentifier(kept.name)
+        ? kept.initializer
+        : expression;
+    const parts = value ? alternatives(value) : [];
+    return parts.length > 1 ? [...new Set(parts.flatMap((part) => find(part) ?? []))] : [];
+  }
+
+  /**
+   * Methods that replace the one a call names, in the classes below the type it is made on. Left
+   * out when the object is seen being made, since its class is known then.
+   */
+  replacements(callee: ts.Expression): string[] {
+    if (!ts.isPropertyAccessExpression(callee)) return [];
+    const receiver = unwrap(callee.expression);
+    if (receiver.kind === ts.SyntaxKind.SuperKeyword || this.isMadeHere(receiver)) return [];
+    const type = this.checker.getTypeAtLocation(receiver).getSymbol();
+    if (!type || !(type.flags & ts.SymbolFlags.Class)) return [];
+    return this.implementations
+      .under(type, callee.name.text)
+      .flatMap((member) => this.functionOfDeclaration(member, false) ?? []);
+  }
+
+  private isMadeHere(receiver: ts.Expression): boolean {
+    if (ts.isNewExpression(receiver)) return true;
+    const name = calleeName(receiver);
+    const symbol = name && this.checker.getSymbolAtLocation(name);
+    if (!symbol) return false;
+    const { valueDeclaration: made } =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    // The class itself, for a static method, is as sure as an object of it.
+    if (made && ts.isClassLike(made)) return true;
+    const value =
+      made && (ts.isVariableDeclaration(made) || ts.isPropertyDeclaration(made))
+        ? made.initializer
+        : undefined;
+    return value !== undefined && ts.isNewExpression(unwrap(value));
+  }
+
+  /** The getter a property read runs, and the setter a write runs; both for `count += 1`. */
+  accessors(access: ts.PropertyAccessExpression, moduleId: string): Target[] {
+    if (!this.accessorNames.has(access.name.text)) return [];
+    const declared = this.checker.getSymbolAtLocation(access.name)?.declarations ?? [];
+    const { reads, writes } = useOf(access);
+    return declared.flatMap((item): Target[] => {
+      const isRun = ts.isGetAccessor(item) ? reads : ts.isSetAccessor(item) && writes;
+      const id = isRun ? this.declarations.get(item) : undefined;
+      return id ? [{ kind: 'project', id, confidence: this.confidenceOf(access, moduleId) }] : [];
+    });
   }
 
   /** A function given as a value: an inline function or a name that refers to one. */
@@ -283,9 +358,66 @@ export class Names {
     return true;
   }
 
+  /**
+   * The components a tag may draw when its name is not one of them: each side of `const Shown =
+   * ready ? Page : Wait`, `Page` of `const Shown = Page`, or what `withTheme(Page)` gives back.
+   */
+  componentsBehind(tag: ts.JsxTagNameExpression): string[] {
+    const name = tagName(tag);
+    if (!name) return [];
+    const picked = this.choices(name, (part) => this.componentNamed(part));
+    if (picked.length > 0) return picked;
+    const made = ts.isIdentifier(name) ? this.variableOf(name) : null;
+    const value = made && ts.isIdentifier(made.name) && made.initializer;
+    if (!value || !(ts.isIdentifier(unwrap(value)) || ts.isCallExpression(unwrap(value))))
+      return [];
+    return this.drawnByType(name).slice(0, 1);
+  }
+
+  /** The functions of the project the type of a name was inferred from. */
+  private drawnByType(name: ts.Expression): string[] {
+    const type = this.checker.getTypeAtLocation(name);
+    const signatures = (type.isUnion() ? type.types : [type]).flatMap((t) => t.getCallSignatures());
+    return signatures.flatMap(
+      ({ declaration }) => (declaration && this.declarations.get(declaration)) ?? [],
+    );
+  }
+
+  /**
+   * Whether a tag draws a component of the project nobody can tell: one picked by a key, or out of
+   * a list. One from a package has no code to miss, and a prop is known where it is given.
+   */
+  isLostComponent(tag: ts.JsxTagNameExpression): boolean {
+    const name = tagName(tag);
+    if (!name) return false;
+    if (this.drawnByType(name).length > 0) return true;
+    const kept = this.checker.getSymbolAtLocation(name)?.valueDeclaration;
+    const picked =
+      kept && ts.isVariableDeclaration(kept) && kept.initializer && unwrap(kept.initializer);
+    if (!picked || !ts.isElementAccessExpression(picked)) return false;
+    const table = unwrap(picked.expression);
+    const value = ts.isIdentifier(table) ? this.variableOf(table)?.initializer : undefined;
+    const object = value && unwrap(value);
+    return (
+      object !== undefined &&
+      ts.isObjectLiteralExpression(object) &&
+      object.properties.some(
+        (property) =>
+          (ts.isPropertyAssignment(property) &&
+            this.componentNamed(property.initializer) !== null) ||
+          this.functionOfDeclaration(property, false) !== null,
+      )
+    );
+  }
+
   /** The function a tag renders: the component itself, or the `render` of a class. */
   componentOf(tag: ts.JsxTagNameExpression): string | null {
     const name = tagName(tag);
+    return name && this.componentNamed(name);
+  }
+
+  private componentNamed(expression: ts.Expression): string | null {
+    const name = calleeName(unwrap(expression));
     const symbol = name && this.checker.getSymbolAtLocation(name);
     if (!symbol) return null;
     const resolved =
@@ -445,6 +577,27 @@ export class Names {
     }
     return languageOf(moduleId) === 'typescript' ? 'certain' : 'likely';
   }
+}
+
+/** One function is likely; of several, only one runs. */
+const oneOf = (ids: readonly string[]): Target[] =>
+  ids.map((id) => ({ kind: 'project', id, confidence: ids.length === 1 ? 'likely' : 'guess' }));
+
+/** Whether a property is read, written, or both: `count += 1`, `count++`. */
+function useOf(access: ts.PropertyAccessExpression): { reads: boolean; writes: boolean } {
+  const { parent } = access;
+  if (ts.isBinaryExpression(parent) && parent.left === access) {
+    const { kind } = parent.operatorToken;
+    if (kind === ts.SyntaxKind.EqualsToken) return { reads: false, writes: true };
+    const writes = kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+    return { reads: true, writes };
+  }
+  const steps = ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent);
+  const writes =
+    steps &&
+    (parent.operator === ts.SyntaxKind.PlusPlusToken ||
+      parent.operator === ts.SyntaxKind.MinusMinusToken);
+  return { reads: true, writes };
 }
 
 /** `() => import('./page')`, and with `.then(…)` after it. */
