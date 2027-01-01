@@ -1,5 +1,11 @@
 # @clario/lang-js
 
+## 0.13.4
+
+### Patch Changes
+
+- 14582fb: Calls that were missing without a mark are in the map: both sides of `ready ? save : skip`, the function in `make(1)(2)`, a named function kept by a package such as `debounce(save)`, getters and setters, and methods that a subclass replaces. Components drawn under another name or through a wrapper are linked, and one picked by a key or out of a list is marked `unknown`.
+
 ## 0.13.3
 
 ### Patch Changes
